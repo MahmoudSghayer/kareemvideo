@@ -5,6 +5,7 @@ import { AreaChart } from "@/components/admin/charts/AreaChart";
 import { Donut } from "@/components/admin/charts/Donut";
 import { shortDay } from "@/components/admin/charts/scale";
 import { Icon } from "@/components/admin/icons";
+import { BrokenNote } from "@/components/admin/ui/Broken";
 import { Button } from "@/components/admin/ui/Button";
 import { Notice } from "@/components/admin/ui/Composite";
 import { RelativeTime } from "@/components/admin/ui/Data";
@@ -14,6 +15,9 @@ import { Panel, SectionLabel } from "@/components/admin/ui/Panel";
 import { AssetPreview } from "@/components/admin/ui/UploadParts";
 import { formatBytes, formatDuration } from "@/lib/admin/format";
 import type { StatsOverview } from "@/lib/content/types";
+import { derivedTypeLabel } from "../downloads/model";
+import { CoverThumb } from "../downloads/TypeChip";
+import { useDownloadDetail } from "../downloads/useDownloadDetail";
 import { storageSlices } from "./model";
 
 function Sprockets() {
@@ -174,6 +178,19 @@ function TopList({ top }: { top: StatsOverview["downloads"]["top"] }) {
   );
 }
 
+function DownloadThumb({ id, updatedAt }: { id: string; updatedAt: string }) {
+  const detail = useDownloadDetail(id, true, updatedAt);
+  if (!detail) return <span className="h-10 w-16 flex-none rounded-xl bg-white/[.05]" />;
+  return (
+    <CoverThumb
+      cover={detail.cover}
+      label={detail.fileTypeLabel ?? derivedTypeLabel(detail)}
+      seed={detail.slug}
+      className="h-10 w-16 !rounded-xl"
+    />
+  );
+}
+
 function RecentEdits({ items }: { items: StatsOverview["recentContent"] }) {
   return (
     <Panel eyebrow="Activity" title="Recent edits">
@@ -184,9 +201,15 @@ function RecentEdits({ items }: { items: StatsOverview["recentContent"] }) {
           {items.slice(0, 5).map((item) => (
             <li key={`${item.type}-${item.id}`} className="border-t border-white/[.07]">
               <Link href={item.adminPath} className="flex items-center gap-4 py-3 hover:text-orange-light">
-                <span className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-gradient-to-br from-white/[.1] to-white/[.02] text-body">
-                  <Icon name={item.type === "portfolio" ? "portfolio" : "downloads"} size={16} />
-                </span>
+                {item.type === "download" ? (
+                  <DownloadThumb id={item.id} updatedAt={item.updatedAt} />
+                ) : (
+                  <span className="flex h-10 w-16 flex-none items-center justify-center">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-white/[.1] to-white/[.02] text-body">
+                      <Icon name="portfolio" size={16} />
+                    </span>
+                  </span>
+                )}
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-[14px] font-semibold">{item.title}</span>
                   <span className="text-[12px] text-muted">
@@ -243,6 +266,16 @@ function RecentUploads({ assets }: { assets: StatsOverview["recentUploads"] }) {
                   </span>
                 </span>
               </Link>
+              {asset.broken && (
+                <BrokenNote
+                  className="mt-2"
+                  action={
+                    <Button variant="secondary" size="sm" icon="upload" href={asset.usage[0]?.adminPath ?? "/admin/files"}>
+                      {asset.usage.length ? "Replace" : "See in Files"}
+                    </Button>
+                  }
+                />
+              )}
             </li>
           ))}
         </ul>

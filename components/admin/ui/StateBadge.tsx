@@ -1,5 +1,5 @@
 // What visitors actually get, from the API's publicState.
-import { Badge } from "@/components/admin/ui";
+import { Badge } from "./Badge";
 import type { PublicState } from "@/lib/content/types";
 
 export function StateBadge({ state, className }: { state: PublicState; className?: string }) {

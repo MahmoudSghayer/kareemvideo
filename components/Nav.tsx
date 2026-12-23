@@ -22,7 +22,7 @@ const INDICATOR_BASE = 100;
 export function Nav({ hasDownloads }: { hasDownloads: boolean }) {
   const links = hasDownloads ? LINKS : LINKS.filter((l) => l.id !== "downloads");
   const { t, lang, toggle } = useLang();
-  const pathname = usePathname();
+  const pathname = usePathname() ?? "";
   const navRef = useRef<HTMLElement | null>(null);
   const scrubRef = useRef<HTMLDivElement | null>(null);
   const linksRef = useRef<HTMLDivElement | null>(null);

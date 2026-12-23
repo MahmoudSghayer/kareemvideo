@@ -20,7 +20,13 @@ const counters = [
   { id: "brands", color: "#F2EFE8", labelKey: "stat_brands", rd: 180 },
 ] as const;
 
-export function About({ stats }: { stats: SiteSettings["stats"] }) {
+export function About({
+  stats,
+  available,
+}: {
+  stats: SiteSettings["stats"];
+  available: boolean;
+}) {
   const { t } = useLang();
   const sectionRef = useRef<HTMLElement | null>(null);
 
@@ -181,34 +187,36 @@ export function About({ stats }: { stats: SiteSettings["stats"] }) {
               }}
             />
           </div>
-          <div
-            style={{
-              position: "absolute",
-              bottom: -18,
-              right: -10,
-              background: "#08090C",
-              border: "1px solid rgba(255,255,255,.12)",
-              borderRadius: 100,
-              padding: "10px 18px",
-              display: "flex",
-              alignItems: "center",
-              gap: 9,
-              boxShadow: "0 12px 40px rgba(0,0,0,.6)",
-            }}
-          >
-            <span
+          {available ? (
+            <div
               style={{
-                width: 8,
-                height: 8,
+                position: "absolute",
+                bottom: -18,
+                right: -10,
+                background: "#08090C",
+                border: "1px solid rgba(255,255,255,.12)",
                 borderRadius: 100,
-                background: "#4ade80",
-                animation: "pulseDot 2.4s infinite",
+                padding: "10px 18px",
+                display: "flex",
+                alignItems: "center",
+                gap: 9,
+                boxShadow: "0 12px 40px rgba(0,0,0,.6)",
               }}
-            />
-            <span style={{ ...mono, fontSize: 11, letterSpacing: ".08em", color: "#cfd3da" }}>
-              {t("about_open")}
-            </span>
-          </div>
+            >
+              <span
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: 100,
+                  background: "#4ade80",
+                  animation: "pulseDot 2.4s infinite",
+                }}
+              />
+              <span style={{ ...mono, fontSize: 11, letterSpacing: ".08em", color: "#cfd3da" }}>
+                {t("about_open")}
+              </span>
+            </div>
+          ) : null}
         </Reveal>
 
         {/* bio */}

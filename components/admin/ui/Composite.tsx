@@ -11,6 +11,7 @@ import type { ReactNode } from "react";
 import { PALETTE_KEYS, PALETTES, type PaletteKey } from "@/lib/content/palettes";
 import { cx } from "@/lib/admin/cx";
 import { Icon, type IconName } from "../icons";
+import { StickySide } from "./StickySide";
 
 export interface BulkAction {
   label: string;
@@ -120,7 +121,7 @@ export function EditorLayout({ children, side, footer }: { children: ReactNode; 
     <div className="flex flex-col gap-6">
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex min-w-0 flex-col gap-6">{children}</div>
-        <aside className="flex min-w-0 flex-col gap-5 xl:sticky xl:top-4 xl:max-h-[calc(100dvh-32px)] xl:overflow-y-auto">{side}</aside>
+        <StickySide>{side}</StickySide>
       </div>
       {footer && <div className="flex flex-wrap items-center justify-between gap-4 border-t border-white/[.07] pt-6 text-[13.5px] text-muted">{footer}</div>}
     </div>

@@ -27,7 +27,8 @@ import { deleteAssetQuietly } from "./cover";
 import { filterCuts, plural, type CutFilters, type StatusFilter } from "./model";
 import { PreviewPicker } from "./PreviewPicker";
 import { DropVeil, QuickAddList, usePageDrop, useQuickAdd } from "./QuickAdd";
-import { StateBadge } from "./StateBadge";
+import { BrokenNote } from "@/components/admin/ui/Broken";
+import { StateBadge } from "@/components/admin/ui/StateBadge";
 import { Thumb } from "./Thumb";
 
 type Kind = "video" | "image";
@@ -280,6 +281,12 @@ export function MediaLibrary({
                   <span className="truncate font-anton text-[21px] uppercase leading-tight text-ink">{item.title}</span>
                   <span className="truncate font-mono text-[11px] uppercase tracking-[.14em] text-mono">{facts(item)}</span>
                 </div>
+                {item.media?.broken && (
+                  <BrokenNote action={<Button variant="secondary" size="sm" icon="refresh" onClick={() => setReplacing(item.id)}>Replace file</Button>} />
+                )}
+                {item.cover?.broken && (
+                  <BrokenNote name={item.cover.originalName} action={<Button variant="secondary" size="sm" icon="imagePlus" onClick={() => setCovering(item.id)}>Replace image</Button>} />
+                )}
                 <div className="flex items-center justify-between border-t border-white/[.07] pt-2">
                   <IconButton icon="edit" label={`Edit ${item.title}`} href={`/admin/portfolio/${item.id}`} />
                   <IconButton icon="refresh" label={`Replace the file of ${item.title}`} onClick={() => setReplacing(item.id)} />

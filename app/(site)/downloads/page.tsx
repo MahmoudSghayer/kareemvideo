@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { DownloadsBrowser } from "@/components/downloads/DownloadsBrowser";
-import { NoScript } from "@/components/downloads/NoScript";
 import { getCachedDownloadsIndex } from "@/lib/content/public";
 
 export const revalidate = 300;
@@ -19,7 +18,6 @@ export default async function DownloadsPage() {
   const { categories, items } = await getCachedDownloadsIndex();
   return (
     <main>
-      <NoScript />
       <DownloadsBrowser categories={categories} items={items} />
     </main>
   );

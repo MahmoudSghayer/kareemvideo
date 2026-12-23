@@ -27,6 +27,7 @@ import type { AssetDTO, UploadPurpose } from "@/lib/admin/upload";
 import { acceptFor, describeAccept, extensionsFor } from "@/lib/admin/upload-core";
 import { Icon } from "../icons";
 import { useUploadLimits } from "./UploadLimits";
+import { BrokenNote } from "./Broken";
 import { Button } from "./Button";
 import { AssetPreview, assetFacts, useObjectUrl } from "./UploadParts";
 import { UploadProgressRow } from "./UploadProgressRow";
@@ -241,6 +242,7 @@ export const UploadField = forwardRef<UploadFieldHandle, UploadFieldProps>(funct
           </div>
         )}
       </div>
+      {value?.broken && !job && <BrokenNote />}
       <input
         ref={input}
         type="file"

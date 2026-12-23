@@ -31,7 +31,7 @@ function useOnline() {
 }
 
 export function AdminShell({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
+  const pathname = usePathname() ?? "";
   const [open, setOpen] = useState(false);
   const [leaf, setLeaf] = useState<string | null>(null);
   const online = useOnline();

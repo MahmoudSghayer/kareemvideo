@@ -8,17 +8,18 @@ import { Timeline } from "@/components/Timeline";
 import { Services } from "@/components/Services";
 import { Clients } from "@/components/Clients";
 import { Contact } from "@/components/Contact";
+import { FeaturedDownloadsSlot } from "@/components/downloads/FeaturedDownloadsSlot";
 import { getCachedHomeContent } from "@/lib/content/public";
 
 export const revalidate = 300;
 
 export default async function Page() {
-  const { settings, portfolio, services, clients } = await getCachedHomeContent();
+  const { settings, portfolio, services, clients, featuredDownloads } = await getCachedHomeContent();
   return (
     <main>
       <Hero available={settings.general.availableForWork} />
       <LogoMarquee logos={clients.marquee} />
-      <About stats={settings.stats} />
+      <About stats={settings.stats} available={settings.general.availableForWork} />
       <GradeSlider />
       <Work
         items={portfolio.items}
@@ -29,7 +30,12 @@ export default async function Page() {
       <Timeline scenes={settings.experience.scenes} />
       <Services services={services} />
       <Clients clients={clients.wall} />
-      <Contact social={settings.social} />
+      <FeaturedDownloadsSlot items={featuredDownloads} />
+      <Contact
+        social={settings.social}
+        available={settings.general.availableForWork}
+        sectionNumber={featuredDownloads.length ? "08" : "07"}
+      />
     </main>
   );
 }

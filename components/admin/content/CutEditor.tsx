@@ -1,5 +1,7 @@
 "use client";
 
+import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -13,7 +15,6 @@ import {
   Panel,
   SegmentedControl,
   Select,
-  StatusPill,
   SwatchPicker,
   Switch,
   TagInput,
@@ -24,6 +25,7 @@ import {
   useToast,
   useUnsavedChangesGuard,
 } from "@/components/admin/ui";
+import { StateBadge } from "@/components/admin/ui/StateBadge";
 import { Breadcrumb } from "@/components/admin/shell/Breadcrumb";
 import { api, isApiError, type ApiError } from "@/lib/admin/api";
 import type { AssetDTO } from "@/lib/admin/upload";
@@ -33,6 +35,9 @@ import { CategoryDialog } from "./CategoryDialog";
 import { deletionNote, errorMessage } from "./cut-actions";
 import { changesFrom, draftFrom, mediaOf, missingToPublish, payloadOf, type CutDraft } from "./draft";
 import { PreviewPicker } from "./PreviewPicker";
+
+// The real site card brings the site's animation code with it; the form should not wait for that.
+const CutPreview = dynamic(() => import("./CutPreview").then((m) => m.CutPreview), { ssr: false });
 
 const TYPES = [
   { value: "video" as const, label: "Video", icon: "videos" as const },
@@ -63,6 +68,7 @@ export function CutEditor({
   const [failure, setFailure] = useState<ApiError | null>(null);
   const [saving, setSaving] = useState<"draft" | "published" | null>(null);
   const [busy, setBusy] = useState({ media: false, cover: false });
+  const [pendingCover, setPendingCover] = useState<File | null>(null);
   const [newCategory, setNewCategory] = useState(false);
   const [gone, setGone] = useState(false);
   const localVideo = useRef<File | null>(null);
@@ -70,6 +76,7 @@ export function CutEditor({
 
   const set = (change: Partial<CutDraft>) => setDraft((current) => ({ ...current, ...change }));
   const published = item?.status === "published";
+  const state = item?.publicState ?? "draft";
   const changed = Object.keys(changesFrom(draft, item)).length > 0;
   const dirty = !gone && changed;
   const uploading = busy.media || busy.cover;
@@ -184,7 +191,7 @@ export function CutEditor({
         back={{ href: "/admin/portfolio", label: "All cuts" }}
         actions={
           <span className="flex items-center gap-3 text-[13.5px] text-muted">
-            <StatusPill status={published ? "published" : "draft"} />
+            <StateBadge state={state} />
             <span aria-live="polite">{dirty ? "Unsaved changes" : ""}</span>
           </span>
         }
@@ -193,11 +200,21 @@ export function CutEditor({
       <EditorLayout
         side={
           <>
-            <Panel eyebrow="Publish" actions={<StatusPill status={published ? "published" : "draft"} />} className="!gap-4 !p-6">
+            <Panel eyebrow="Publish" actions={<StateBadge state={state} />} className="!gap-4 !p-6">
               <p className="m-0 text-[14px] leading-relaxed text-body">
-                {published ? "This cut is published. Saved changes go straight to the site." : "Only you can see this cut until you publish it."}
+                {state === "live" ? (
+                  "This cut is live. Saved changes go straight to the site."
+                ) : state === "hidden_category" ? (
+                  <>
+                    Published, but hidden: its category is switched off.{" "}
+                    <Link href="/admin/categories" className="!text-orange-light underline underline-offset-4">
+                      Open Categories
+                    </Link>
+                  </>
+                ) : (
+                  "Only you can see this cut until you publish it."
+                )}
               </p>
-              {item?.publicState === "hidden_category" && <Notice tone="amber" icon="eyeOff">Its category is switched off, so visitors do not see it.</Notice>}
               {blocked && (
                 <ul className="m-0 flex list-none flex-col gap-1.5 rounded-2xl bg-orange/[.08] p-3.5 text-[13px] text-orange-light" aria-label="Missing before publishing">
                   {missing.map((reason) => (
@@ -229,6 +246,13 @@ export function CutEditor({
               </div>
               {uploading && <p className="m-0 text-[13px] text-mono">Saving waits for the upload to finish.</p>}
             </Panel>
+
+            <CutPreview
+              draft={draft}
+              pending={pendingCover ?? (busy.media && draft.mediaType === "image" && !draft.cover ? chosen.current : null)}
+              position={position}
+              total={total}
+            />
 
             <Panel className="!gap-5 !p-6">
               <Field label="Category" error={errors.categoryId?.[0]}>
@@ -322,6 +346,7 @@ export function CutEditor({
             onPicked={pickCover}
             onRemove={removeCover}
             onBusyChange={setCoverBusy}
+            onPendingFile={setPendingCover}
             error={errors.coverAssetId?.[0]}
           />
         </Panel>

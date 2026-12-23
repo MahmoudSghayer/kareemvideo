@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@/components/admin/icons";
-import { IconButton, useConfirm, type SessionUploads } from "@/components/admin/ui";
+import { BrokenNote } from "@/components/admin/ui/Broken";
+import { Button, IconButton, useConfirm, type SessionUploads } from "@/components/admin/ui";
 import { UploadProgressRow } from "@/components/admin/ui/UploadProgressRow";
 import { isApiError } from "@/lib/admin/api";
 import { formatBytes } from "@/lib/admin/format";
@@ -109,6 +110,15 @@ export function FileRow({
         <InlineText value={file.label ?? ""} onSave={save("label")} label={`Label for ${name}`} placeholder="Label (optional)" maxLength={80} />
         <InlineText value={file.platform ?? ""} onSave={save("platform")} label={`Platform for ${name}`} placeholder="All platforms" maxLength={40} list="ka-platforms" />
       </div>
+      {file.asset.broken && jobs.length === 0 && (
+        <BrokenNote
+          action={
+            <Button variant="secondary" size="sm" icon="upload" onClick={() => input.current?.click()}>
+              Replace
+            </Button>
+          }
+        />
+      )}
       {jobs.map((job) => (
         <UploadProgressRow key={job.key} job={job} onCancel={() => cancel(job.key)} onRetry={() => retry(job.key)} />
       ))}

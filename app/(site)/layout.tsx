@@ -10,6 +10,7 @@ import { Cursor } from "@/components/Cursor";
 import { Loader } from "@/components/Loader";
 import { Nav } from "@/components/Nav";
 import { Footer } from "@/components/Footer";
+import { NoScript } from "@/components/NoScript";
 import { personJsonLd } from "@/lib/jsonld";
 import { SITE_URL } from "@/lib/site";
 
@@ -51,6 +52,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(personJsonLd(settings)).replace(/</g, "\\u003c") }}
       />
+      <NoScript />
       <LangProvider overrides={settings.textOverrides}>
         <LenisProvider>
           <MotionProvider>

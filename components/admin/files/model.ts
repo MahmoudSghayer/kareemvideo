@@ -5,7 +5,8 @@ export interface Filters {
   q: string;
   kind: "" | AssetAdminDTO["kind"];
   bucket: "" | "public" | "private";
-  usage: "all" | "used" | "unused";
+  /** "broken" is worked out here: the API has no such filter. */
+  usage: "all" | "used" | "unused" | "broken";
 }
 
 export const NO_FILTERS: Filters = { q: "", kind: "", bucket: "", usage: "all" };
@@ -16,9 +17,24 @@ export function assetsPath(filters: Filters, cursor?: string): string {
   if (filters.q.trim()) params.set("q", filters.q.trim());
   if (filters.kind) params.set("kind", filters.kind);
   if (filters.bucket) params.set("bucket", filters.bucket);
-  if (filters.usage !== "all") params.set("usage", filters.usage);
+  if (filters.usage === "used" || filters.usage === "unused") params.set("usage", filters.usage);
   if (cursor) params.set("cursor", cursor);
   return `/api/admin/assets?${params}`;
+}
+
+/** Every broken file matching the other filters, by walking all pages of the list. */
+export async function findBroken(
+  filters: Filters,
+  get: (path: string) => Promise<{ assets: AssetAdminDTO[]; nextCursor: string | null }>,
+): Promise<AssetAdminDTO[]> {
+  const found: AssetAdminDTO[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await get(assetsPath(filters, cursor).replace(`limit=${PAGE}`, "limit=100"));
+    found.push(...page.assets.filter((a) => a.broken));
+    cursor = page.nextCursor ?? undefined;
+  } while (cursor);
+  return found;
 }
 
 export function measure(asset: AssetAdminDTO): string {

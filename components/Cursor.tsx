@@ -14,7 +14,7 @@ export function Cursor() {
   const dotRef = useRef<HTMLDivElement | null>(null);
   const labelRef = useRef<HTMLSpanElement | null>(null);
   const resetRef = useRef<() => void>(() => {});
-  const pathname = usePathname();
+  const pathname = usePathname() ?? "";
   const reduced = usePrefersReducedMotion();
   // A ref, so a preference change does not restart the follow loop and lose its position.
   const easeRef = useRef(0.18);

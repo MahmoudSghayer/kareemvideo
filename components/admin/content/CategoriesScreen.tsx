@@ -24,7 +24,7 @@ import type { CategoryDTO, CategoryScope, PaletteKey, PublicState } from "@/lib/
 import { CategoryDialog } from "./CategoryDialog";
 import { errorMessage } from "./cut-actions";
 import { applyOrder, paletteBackground, plural } from "./model";
-import { StateBadge } from "./StateBadge";
+import { StateBadge } from "@/components/admin/ui/StateBadge";
 
 export interface CategoryItem {
   id: string;

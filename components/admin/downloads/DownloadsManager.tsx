@@ -34,10 +34,19 @@ import { formatBytes } from "@/lib/admin/format";
 import { useResource } from "@/lib/admin/use-resource";
 import type { BulkResult, CategoryDTO, DownloadDTO } from "@/lib/content/types";
 import { errorMessage, warmDownloadPage } from "./common";
-import { matchesStatus, statusView, versionLabel, type StatusFilter } from "./model";
+import { matchesStatus, statusView, versionLabel, type StatusFilter, derivedTypeLabel } from "./model";
+import { BrokenNote } from "@/components/admin/ui/Broken";
 import { CoverThumb } from "./TypeChip";
+import { useDownloadDetail } from "./useDownloadDetail";
 
 const DELETE_WARNING = "Every version’s files, the cover and the screenshots are deleted from storage. This cannot be undone.";
+
+function RowThumb({ item }: { item: DownloadDTO }) {
+  // The row carries no files, so a type taken from the main file has to be asked for.
+  const detail = useDownloadDetail(item.id, !item.cover?.url && !item.fileTypeLabel, item.updatedAt);
+  const label = item.fileTypeLabel ?? (detail ? derivedTypeLabel(detail) : "FILE");
+  return <CoverThumb cover={item.cover} label={label} seed={item.slug} className="h-14 w-[84px] sm:h-[78px] sm:w-[124px]" />;
+}
 
 export function DownloadsManager({ initial, categories }: { initial: DownloadDTO[]; categories: CategoryDTO[] }) {
   const router = useRouter();
@@ -171,12 +180,18 @@ export function DownloadsManager({ initial, categories }: { initial: DownloadDTO
         <span className="flex-none">{handle}</span>
         <span className="hidden w-6 flex-none font-mono text-[11px] text-mono xl:block">{String(index + 1).padStart(2, "0")}</span>
         <Link href={`/admin/downloads/${item.id}`} tabIndex={-1} aria-hidden="true" className="flex-none">
-          <CoverThumb cover={item.cover} label={typeLabel} className="h-14 w-[84px] sm:h-[78px] sm:w-[124px]" />
+          <RowThumb item={item} />
         </Link>
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <Link href={`/admin/downloads/${item.id}`} className="truncate py-3 font-anton text-[20px] uppercase leading-none lg:py-0 tracking-[.01em] text-ink hover:text-orange-light sm:text-[22px]">
             {item.title}
           </Link>
+          {item.cover?.broken && (
+            <BrokenNote
+              name={item.cover.originalName}
+              action={<Button variant="secondary" size="sm" icon="upload" href={`/admin/downloads/${item.id}`}>Replace cover</Button>}
+            />
+          )}
           {item.summary && <span className="hidden truncate text-[13px] text-body md:block">{item.summary}</span>}
           <span className="font-mono text-[10.5px] uppercase tracking-[.14em] text-mono">{facts.join("  ·  ")}</span>
           <span className="flex flex-wrap items-center gap-2">

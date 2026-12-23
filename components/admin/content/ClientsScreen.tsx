@@ -20,6 +20,7 @@ import {
   useToast,
 } from "@/components/admin/ui";
 import { api, isApiError, type ApiError } from "@/lib/admin/api";
+import { BrokenNote } from "@/components/admin/ui/Broken";
 import type { AssetDTO } from "@/lib/admin/upload";
 import type { ClientDTO } from "@/lib/content/types";
 import { errorMessage } from "./cut-actions";
@@ -226,6 +227,9 @@ export function ClientsScreen({ clients: initial }: { clients: ClientDTO[] }) {
                 </div>
                 <span className="w-full break-words text-[14px] font-bold text-ink">{client.name}</span>
                 {client.industry && <span className="w-full break-words font-mono text-[10.5px] uppercase tracking-[.1em] text-mono">{client.industry}</span>}
+                {client.logo?.broken && (
+                  <BrokenNote action={<Button variant="secondary" size="sm" icon="upload" onClick={() => setEditing(client)}>Replace logo</Button>} />
+                )}
                 <span className="mt-auto flex flex-wrap justify-center gap-1.5 pt-1">
                   {client.showInWall && <Badge tone="teal">Wall</Badge>}
                   {client.showInMarquee && <Badge tone="orange">Marquee</Badge>}

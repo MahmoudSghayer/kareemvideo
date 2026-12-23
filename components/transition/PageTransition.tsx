@@ -17,7 +17,7 @@ export const useTransitionNavigate = () => useContext(Ctx);
 
 export function PageTransitionProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const pathname = usePathname();
+  const pathname = usePathname() ?? "";
   const smooth = useSmoothScroll();
   const panelRef = useRef<HTMLDivElement | null>(null);
   const tcRef = useRef<HTMLSpanElement | null>(null);

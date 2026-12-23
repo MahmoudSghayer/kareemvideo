@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { DownloadView } from "@/components/downloads/DownloadView";
-import { NoScript } from "@/components/downloads/NoScript";
 import { getCachedDownloadBySlug, getCachedPublishedDownloadSlugs } from "@/lib/content/public";
 
 export const revalidate = 300;
@@ -34,7 +33,6 @@ export default async function DownloadPage({ params }: Props) {
   if (!download) notFound();
   return (
     <main>
-      <NoScript />
       <DownloadView download={download} />
     </main>
   );

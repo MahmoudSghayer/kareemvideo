@@ -44,7 +44,11 @@ export const versionLabel = (version: string) => (/^\d/.test(version) ? `v${vers
 
 /** What the site prints when the label is left empty. */
 export function derivedTypeLabel(download: DownloadDetailDTO): string {
-  const current = download.versions.find((v) => v.isCurrent);
+  // As lib/content/public.ts picks it: only servable files, and an older version stands in.
+  const listed = download.versions
+    .map((v) => ({ isCurrent: v.isCurrent, files: v.files.filter((f) => !f.asset.broken) }))
+    .filter((v) => v.files.length > 0);
+  const current = listed.find((v) => v.isCurrent) ?? listed[0];
   const main = current?.files.find((f) => f.isPrimary) ?? current?.files[0];
   return main?.asset.ext.toUpperCase() ?? "FILE";
 }

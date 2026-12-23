@@ -55,8 +55,10 @@ const SOCIALS = [
 export function Contact({
   social,
   sectionNumber = "07",
+  available,
 }: {
   social: SiteSettings["social"];
+  available: boolean;
   sectionNumber?: string;
 }) {
   const links = SOCIALS.filter(([key]) => social[key]);
@@ -181,7 +183,7 @@ export function Contact({
         <SectionTag num={sectionNumber} labelKey="sec_contact" center />
         <SplitHeading
           style={{
-            margin: "0 0 20px",
+            margin: available ? "0 0 20px" : "0 0 56px",
             textAlign: "center",
             fontFamily: anton,
             fontWeight: 400,
@@ -206,26 +208,28 @@ export function Contact({
             },
           ]}
         />
-        <Reveal style={{ display: "flex", justifyContent: "center", marginBottom: 56 }}>
-          <span
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 9,
-              padding: "9px 18px",
-              border: "1px solid rgba(74,222,128,.3)",
-              borderRadius: 100,
-              background: "rgba(74,222,128,.06)",
-              ...mono,
-              fontSize: 12,
-              letterSpacing: ".08em",
-              color: "#9be8b4",
-            }}
-          >
-            <span style={{ width: 8, height: 8, borderRadius: 100, background: "#4ade80", animation: "pulseDot 2.4s infinite" }} />
-            {t("contact_avail")}
-          </span>
-        </Reveal>
+        {available ? (
+          <Reveal style={{ display: "flex", justifyContent: "center", marginBottom: 56 }}>
+            <span
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 9,
+                padding: "9px 18px",
+                border: "1px solid rgba(74,222,128,.3)",
+                borderRadius: 100,
+                background: "rgba(74,222,128,.06)",
+                ...mono,
+                fontSize: 12,
+                letterSpacing: ".08em",
+                color: "#9be8b4",
+              }}
+            >
+              <span style={{ width: 8, height: 8, borderRadius: 100, background: "#4ade80", animation: "pulseDot 2.4s infinite" }} />
+              {t("contact_avail")}
+            </span>
+          </Reveal>
+        ) : null}
 
         <div data-contact-grid style={{ display: "grid", gap: "clamp(30px,4vw,56px)", alignItems: "start" }}>
           {/* form */}

@@ -11,7 +11,7 @@ import { StudioLogo } from "./Logo";
 import { useLock } from "./use-lock";
 
 export function SidebarContent({ onNavigate, header }: { onNavigate?: () => void; header?: React.ReactNode }) {
-  const pathname = usePathname();
+  const pathname = usePathname() ?? "";
   const active = activeNavItem(pathname)?.href;
   const nav = useRef<HTMLElement>(null);
   const [indicator, setIndicator] = useState<{ top: number; height: number } | null>(null);

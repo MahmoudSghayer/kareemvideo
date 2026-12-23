@@ -12,6 +12,8 @@ import { useSessionUploads, type SessionUploads } from "@/lib/admin/session-uplo
 import type { AssetDTO, UploadPurpose } from "@/lib/admin/upload";
 import { acceptFor, describeAccept } from "@/lib/admin/upload-core";
 import { Icon } from "../icons";
+import { BrokenNote } from "./Broken";
+import { Button } from "./Button";
 import { IconButton } from "./IconButton";
 import { SortableGrid, SortableList } from "./SortableList";
 import { useDropZone } from "./UploadField";
@@ -52,8 +54,9 @@ export function MultiUploadField({
   valueRef.current = value;
 
   const emit = (next: AssetDTO[]) => {
-    valueRef.current = next;
-    onChange(next);
+    // The server refuses a list that still holds a broken file, so any change leaves them behind.
+    valueRef.current = next.filter((a) => !a.broken);
+    onChange(valueRef.current);
   };
 
   const chosen = useRef(new Map<string, number>());
@@ -177,6 +180,20 @@ export function MultiUploadField({
           {addTile}
         </>
       )}
+
+      {value
+        .filter((asset) => asset.broken)
+        .map((asset) => (
+          <BrokenNote
+            key={asset.id}
+            name={asset.originalName}
+            action={
+              <Button variant="secondary" size="sm" icon="upload" onClick={browse} disabled={disabled}>
+                Upload again
+              </Button>
+            }
+          />
+        ))}
 
       {jobs.map((job) => (
         <UploadProgressRow key={job.key} job={job} onCancel={() => cancel(job.key)} onRetry={() => retry(job.key)} />

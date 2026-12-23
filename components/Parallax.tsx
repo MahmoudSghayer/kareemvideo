@@ -11,7 +11,7 @@ import { usePrefersReducedMotion } from "@/lib/motion/useReducedMotion";
 // data-parallax-from="top" measures from the document top (hero layers) instead
 // of from the viewport centre.
 export function Parallax() {
-  const pathname = usePathname();
+  const pathname = usePathname() ?? "";
   const reduced = usePrefersReducedMotion();
 
   useEffect(() => {

@@ -123,6 +123,8 @@ export function Skills({
                     <div
                       data-meter={m.value}
                       style={{
+                        // Read by NoScript, which has no other way to reach the value.
+                        ["--meter" as string]: `${m.value}%`,
                         height: "100%",
                         width: 0,
                         background: TONES[m.tone],

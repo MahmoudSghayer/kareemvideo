@@ -148,8 +148,10 @@ export function Tooltip({ content, children, className }: { content: ReactNode; 
         id={id}
         role="tooltip"
         className={cx(
-          "pointer-events-none invisible absolute bottom-full left-1/2 z-30 mb-2 w-max max-w-[260px] -translate-x-1/2 rounded-lg border border-white/[.12] bg-[#15171d] px-2.5 py-1.5 text-center text-[12px] normal-case tracking-normal text-ink opacity-0 shadow-panel transition-opacity",
-          !dismissed && "group-focus-within/tip:visible group-focus-within/tip:opacity-100 group-hover/tip:visible group-hover/tip:opacity-100",
+          "pointer-events-none absolute bottom-full left-1/2 z-30 mb-2 w-max max-w-[260px] -translate-x-1/2 rounded-lg border border-white/[.12] bg-[#15171d] px-2.5 py-1.5 text-center text-[12px] normal-case tracking-normal text-ink shadow-panel",
+          // Not merely invisible: a hidden tip at the edge of a phone would still widen the page.
+          "hidden",
+          !dismissed && "group-focus-within/tip:block group-hover/tip:block",
         )}
       >
         {content}

@@ -4,10 +4,11 @@
 
 import Link from "next/link";
 import { useState, type DragEvent, type ReactNode } from "react";
-import { Checkbox, DropdownMenu, Icon, IconButton, ProgressBar, RelativeTime, StatusPill, type SortableRenderContext } from "@/components/admin/ui";
+import { Button, Checkbox, DropdownMenu, Icon, IconButton, ProgressBar, RelativeTime, StatusPill, type SortableRenderContext } from "@/components/admin/ui";
 import { cx } from "@/lib/admin/cx";
 import type { PortfolioItemDTO } from "@/lib/content/types";
-import { StateBadge } from "./StateBadge";
+import { BrokenNote } from "@/components/admin/ui/Broken";
+import { StateBadge } from "@/components/admin/ui/StateBadge";
 import { Thumb } from "./Thumb";
 
 export interface CutRowProps {
@@ -105,6 +106,21 @@ function AddPreview({ onClick, uploading, title }: { onClick: () => void; upload
   );
 }
 
+/** For a cut whose picture or file was taken off the site, with the way to replace it. */
+function CutBroken({ item, onPickCover }: { item: CutRowProps["item"]; onPickCover: () => void }) {
+  const action = (label: string, props: { href: string } | { onClick: () => void }) => (
+    <Button variant="secondary" size="sm" icon="upload" {...props}>
+      {label}
+    </Button>
+  );
+  return (
+    <>
+      {item.media?.broken && <BrokenNote name={item.media.originalName} action={action("Replace file", { href: `/admin/portfolio/${item.id}` })} />}
+      {item.cover?.broken && <BrokenNote name={item.cover.originalName} action={action("Replace image", { onClick: onPickCover })} />}
+    </>
+  );
+}
+
 const Chip = ({ children, className }: { children: ReactNode; className?: string }) => (
   <span className={cx("inline-flex h-[26px] max-w-full items-center truncate rounded-full border border-white/[.14] px-3 text-[12px] text-body", className)}>{children}</span>
 );
@@ -150,6 +166,7 @@ export function FeaturedCard(props: CutRowProps & { movable: boolean }) {
           {item.title}
         </Link>
         {item.metaLine && <span className="font-mono text-[11px] uppercase tracking-[.14em] text-teal">{item.metaLine}</span>}
+        <CutBroken item={item} onPickCover={props.onPickCover} />
         <span className="flex flex-wrap gap-1.5 max-lg:hidden">
           {item.tags.slice(0, 3).map((tag) => (
             <Chip key={tag}>{tag}</Chip>
@@ -200,6 +217,7 @@ export function CutRow(props: CutRowProps) {
         {item.metaLine && <span className="truncate font-mono text-[11px] uppercase tracking-[.14em] text-mono">{item.metaLine}</span>}
         {!item.hasPreview && <AddPreview onClick={props.onPickCover} uploading={uploading} title={item.title} />}
         {item.hasPreview && uploading !== undefined && <ProgressBar value={uploading} label={`Uploading the preview image for ${item.title}`} className="max-w-[180px]" />}
+        <CutBroken item={item} onPickCover={props.onPickCover} />
         <span className="xl:hidden">
           <StateBadge state={item.publicState} />
         </span>

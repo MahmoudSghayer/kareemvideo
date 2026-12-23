@@ -23,13 +23,14 @@ import {
   useConfirm,
   useToast,
 } from "@/components/admin/ui";
+import { BrokenNote } from "@/components/admin/ui/Broken";
 import { AssetPreview } from "@/components/admin/ui/UploadParts";
 import { api, isAbortError, type ApiError } from "@/lib/admin/api";
 import { cx } from "@/lib/admin/cx";
 import { formatBytes, formatDateTime } from "@/lib/admin/format";
 import type { AssetAdminDTO, StatsOverview } from "@/lib/content/types";
 import { errorMessage } from "../downloads/common";
-import { assetsPath, facts, measure, NO_FILTERS, USAGE_LABEL, usedIn, type Filters } from "./model";
+import { assetsPath, facts, findBroken, measure, NO_FILTERS, USAGE_LABEL, usedIn, type Filters } from "./model";
 
 type Page = { assets: AssetAdminDTO[]; nextCursor: string | null };
 type Storage = StatsOverview["storage"] & { files: number };
@@ -165,6 +166,7 @@ export function FilesLibrary({ first, storage }: { first: Page; storage: Storage
   const [cursor, setCursor] = useState(first.nextCursor);
   const [loading, setLoading] = useState<"first" | "more" | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
+  const [brokenCount, setBrokenCount] = useState(0);
   const [openId, setOpenId] = useState<string | null>(null);
   const request = useRef<AbortController | null>(null);
   const open = assets.find((a) => a.id === openId);
@@ -177,7 +179,11 @@ export function FilesLibrary({ first, storage }: { first: Page; storage: Storage
     setLoading(after ? "more" : "first");
     setError(null);
     try {
-      const page = await api.get<Page>(assetsPath(next, after), { signal: controller.signal });
+      const get = (path: string) => api.get<Page>(path, { signal: controller.signal });
+      const page =
+        next.usage === "broken"
+          ? { assets: await findBroken(next, get), nextCursor: null }
+          : await get(assetsPath(next, after));
       setAssets((old) => (after ? [...old, ...page.assets] : page.assets));
       setCursor(page.nextCursor);
     } catch (cause) {
@@ -192,6 +198,18 @@ export function FilesLibrary({ first, storage }: { first: Page; storage: Storage
     const timer = setTimeout(() => void load(filters), filters.q ? 250 : 0);
     return () => clearTimeout(timer);
   }, [filters, load]);
+
+  // The chip only exists when there is something behind it.
+  useEffect(() => {
+    let live = true;
+    findBroken(NO_FILTERS, (path) => api.get<Page>(path)).then(
+      (found) => live && setBrokenCount(found.length),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [storage]);
 
   const set = (change: Partial<Filters>) => setFilters((f) => ({ ...f, ...change }));
 
@@ -223,7 +241,7 @@ export function FilesLibrary({ first, storage }: { first: Page; storage: Storage
           }
         />
       )}
-      <a
+      {!asset.broken && <a
         href={`/api/admin/assets/${asset.id}/download`}
         target="_blank"
         rel="noopener"
@@ -232,7 +250,7 @@ export function FilesLibrary({ first, storage }: { first: Page; storage: Storage
         className="flex h-11 w-11 items-center justify-center rounded-full !text-muted hover:bg-white/[.07] hover:!text-ink lg:h-9 lg:w-9"
       >
         <Icon name="downloads" size={17} />
-      </a>
+      </a>}
       <IconButton
         icon="trash"
         tone="danger"
@@ -242,6 +260,13 @@ export function FilesLibrary({ first, storage }: { first: Page; storage: Storage
       />
     </span>
   );
+
+  const replace = (asset: AssetAdminDTO) =>
+    asset.usage[0] ? (
+      <Button variant="secondary" size="sm" icon="upload" href={asset.usage[0].adminPath}>
+        Replace
+      </Button>
+    ) : undefined;
 
   const thumb = (asset: AssetAdminDTO, className: string) => (
     <button type="button" onClick={() => setOpenId(asset.id)} aria-label={`Details of ${asset.originalName}`} className={cx("block", className)}>
@@ -284,6 +309,7 @@ export function FilesLibrary({ first, storage }: { first: Page; storage: Storage
               { value: "all", label: "All" },
               { value: "used", label: "In use" },
               { value: "unused", label: "Unused" },
+              ...(brokenCount ? [{ value: "broken" as const, label: "Broken", count: brokenCount }] : []),
             ]}
           />
           <Select pill aria-label="Kind" value={filters.kind} onChange={(e) => set({ kind: e.target.value as Filters["kind"] })} options={KINDS} />
@@ -350,6 +376,7 @@ export function FilesLibrary({ first, storage }: { first: Page; storage: Storage
               <span className="flex min-h-6 items-center px-1">
                 <UsageLine asset={asset} />
               </span>
+              {asset.broken && <BrokenNote action={replace(asset)} />}
               <span className="-mb-1 flex justify-end">{actions(asset)}</span>
             </li>
           ))}
@@ -375,6 +402,7 @@ export function FilesLibrary({ first, storage }: { first: Page; storage: Storage
                 </span>
                 <Where asset={asset} />
                 {actions(asset)}
+                {asset.broken && <BrokenNote className="basis-full" action={replace(asset)} />}
               </li>
             ))}
             {loading === "more" &&
@@ -400,6 +428,7 @@ export function FilesLibrary({ first, storage }: { first: Page; storage: Storage
               <IconButton icon="close" label="Close" onClick={() => setOpenId(null)} />
             </div>
             <AssetPreview src={open.url} kind={open.kind} ext={open.ext} className="aspect-video w-full flex-none rounded-2xl" />
+            {open.broken && <BrokenNote action={replace(open)} />}
             <h2 className="m-0 break-all font-anton text-[22px] font-normal uppercase leading-tight text-ink">{open.originalName}</h2>
             <dl className="m-0 text-[13.5px]">
               {[
@@ -437,10 +466,12 @@ export function FilesLibrary({ first, storage }: { first: Page; storage: Storage
             </div>
             <div className="flex flex-wrap gap-2">
               {open.url && <CopyButton value={open.url} label="Copy public link" />}
-              <a href={`/api/admin/assets/${open.id}/download`} target="_blank" rel="noopener" className={buttonClass("secondary", "sm")}>
-                <Icon name="downloads" size={15} />
-                Download
-              </a>
+              {!open.broken && (
+                <a href={`/api/admin/assets/${open.id}/download`} target="_blank" rel="noopener" className={buttonClass("secondary", "sm")}>
+                  <Icon name="downloads" size={15} />
+                  Download
+                </a>
+              )}
               <Button variant="danger" size="sm" icon="trash" disabled={open.usage.length > 0} onClick={() => remove(open)}>
                 Delete
               </Button>

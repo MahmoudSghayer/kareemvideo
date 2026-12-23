@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Icon } from "@/components/admin/icons";
+import { StateBadge } from "@/components/admin/ui/StateBadge";
 import { Breadcrumb } from "@/components/admin/shell/Breadcrumb";
 import {
   Button,
@@ -24,6 +26,7 @@ import {
   useToast,
   useUnsavedChangesGuard,
 } from "@/components/admin/ui";
+import { FileTypePoster } from "@/components/downloads/FileTypePoster";
 import { api, isApiError, type ApiError } from "@/lib/admin/api";
 import type { AssetDTO, CategoryDTO, DownloadDetailDTO } from "@/lib/content/types";
 import { errorMessage, warmDownloadPage } from "./common";
@@ -144,20 +147,11 @@ export function DownloadEditor({ initial, categories: initialCategories }: { ini
   const blockers = publishBlockers(download);
   const refused = error?.code === "not_publishable" ? ((error.details.details as { reasons?: string[] } | undefined)?.reasons ?? error.details.reasons) : undefined;
   const category = categories.find((c) => c.id === download.categoryId);
-  const hidden = download.publicState === "hidden_category";
-  const stateBadge =
-    download.publicState === "live"
-      ? { text: "Published", tone: "bg-teal/[.12] text-teal" }
-      : download.publicState === "no_files"
-        ? { text: "No files yet", tone: "bg-danger/[.14] text-danger" }
-        : hidden
-          ? { text: "Hidden", tone: "bg-[#FFC15C]/[.14] text-[#FFC15C]" }
-          : { text: "Draft", tone: "bg-white/[.07] text-body" };
-
   return (
     <>
       <Breadcrumb label={download.title} />
       <PageHeader
+        actions={<StateBadge state={download.publicState} />}
         number="03"
         eyebrow="Downloads · Edit item"
         title={download.title}
@@ -175,8 +169,8 @@ export function DownloadEditor({ initial, categories: initialCategories }: { ini
             <Panel className="!gap-4 !p-5 sm:!p-6">
               <div className="flex items-center justify-between gap-3">
                 <span className="font-mono text-[11px] font-medium uppercase tracking-[.2em] text-mono">Publish</span>
-                <span data-state={download.publicState} className={`inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 font-mono text-[10.5px] font-medium uppercase tracking-[.16em] ${stateBadge.tone}`}>
-                  {stateBadge.text}
+                <span data-state={download.publicState} className="inline-flex">
+                  <StateBadge state={download.publicState} />
                 </span>
               </div>
               {download.publicState === "live" && (
@@ -187,9 +181,20 @@ export function DownloadEditor({ initial, categories: initialCategories }: { ini
                   <span className="break-all font-mono text-[11px] text-teal">/downloads/{download.slug}</span>
                 </a>
               )}
-              {hidden && (
+              {download.publicState !== "no_files" && (
                 <p className="m-0 text-[13px] leading-relaxed text-body">
-                  Visitors cannot see it: the category “{category?.name}” is hidden.
+                  {download.publicState === "live" ? (
+                    "This download is live. Saved changes go straight to the site."
+                  ) : download.publicState === "hidden_category" ? (
+                    <>
+                      Published, but hidden: its category is switched off.{" "}
+                      <Link href="/admin/categories" className="!text-orange-light underline underline-offset-4">
+                        Open Categories
+                      </Link>
+                    </>
+                  ) : (
+                    "Only you can see this download until you publish it."
+                  )}
                 </p>
               )}
               {download.publicState === "no_files" && (
@@ -227,7 +232,12 @@ export function DownloadEditor({ initial, categories: initialCategories }: { ini
             </Panel>
 
             <SectionLabel>Cover</SectionLabel>
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-3">
+              {!cover?.url && !coverBusy && (
+                <div data-poster="" className="overflow-hidden rounded-2xl">
+                  <FileTypePoster label={form.fileTypeLabel.trim() || derivedTypeLabel(download)} seed={download.slug} />
+                </div>
+              )}
               <UploadField
                 label="Picture on the card"
                 purpose="cover"

@@ -104,6 +104,10 @@ export function LoginScreen({ next }: { next: string }) {
               <p role="alert" className="m-0 max-w-[300px] text-[15px] leading-relaxed text-body">
                 Sign-in is paused to keep the studio safe. Try again when the timer ends.
               </p>
+              <div className="flex max-w-[300px] flex-col gap-1.5 text-[13.5px] leading-relaxed text-muted">
+                <p className="m-0">A browser that has signed in before is not affected by a lock caused by others, so try that one.</p>
+                <p className="m-0">The setup token resets the code, using the link below.</p>
+              </div>
             </div>
           ) : (
             <>

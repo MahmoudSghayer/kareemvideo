@@ -5,6 +5,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Icon, ProgressBar, useUploadLimits } from "@/components/admin/ui";
+import { BrokenNote } from "@/components/admin/ui/Broken";
 import { cx } from "@/lib/admin/cx";
 import type { AssetDTO } from "@/lib/admin/upload";
 import { acceptFor, describeAccept, toUploadError } from "@/lib/admin/upload-core";
@@ -26,6 +27,8 @@ export interface PreviewPickerProps {
   onPicked: (asset: AssetDTO) => void | Promise<void>;
   onRemove: () => void | Promise<void>;
   onBusyChange?: (busy: boolean) => void;
+  /** The picture being uploaded, so a preview can show it before it has a URL. */
+  onPendingFile?: (file: File | null) => void;
   error?: ReactNode;
 }
 
@@ -36,7 +39,7 @@ const CORNERS = [
   "bottom-3.5 right-3.5 rounded-br-lg border-b-2 border-r-2",
 ];
 
-export function PreviewPicker({ title, mediaType, palette, cover, media, localVideo, onPicked, onRemove, onBusyChange, error }: PreviewPickerProps) {
+export function PreviewPicker({ title, mediaType, palette, cover, media, localVideo, onPicked, onRemove, onBusyChange, onPendingFile, error }: PreviewPickerProps) {
   const limits = useUploadLimits();
   const input = useRef<HTMLInputElement>(null);
   const controller = useRef<AbortController | null>(null);
@@ -65,6 +68,7 @@ export function PreviewPicker({ title, mediaType, palette, cover, media, localVi
     const current = new AbortController();
     controller.current = current;
     setProgress(0);
+    onPendingFile?.(file);
     try {
       const asset = await uploadCover(file, limits, { signal: current.signal, onProgress: (p) => setProgress(p.fraction) });
       await onPicked(asset);
@@ -73,7 +77,10 @@ export function PreviewPicker({ title, mediaType, palette, cover, media, localVi
       const known = toUploadError(failure);
       if (known.code !== "aborted") setNote(known.message);
     }
-    if (controller.current === current) setProgress(null);
+    if (controller.current === current) {
+      setProgress(null);
+      onPendingFile?.(null);
+    }
   };
 
   const paste = async () => {
@@ -151,6 +158,8 @@ export function PreviewPicker({ title, mediaType, palette, cover, media, localVi
         )}
       </div>
 
+      {(cover?.broken || (usesOwnImage && media?.broken)) && !busy && <BrokenNote />}
+
       {controls ? (
         <div className="flex flex-wrap gap-2.5 [&>button]:flex-1">
           <Button icon="upload" onClick={() => input.current?.click()} disabled={busy}>
@@ -166,7 +175,7 @@ export function PreviewPicker({ title, mediaType, palette, cover, media, localVi
               variant="secondary"
               icon="videos"
               onClick={() => setFraming(true)}
-              disabled={busy || !media}
+              disabled={busy || !media?.url}
               title={media ? undefined : "Upload the video first"}
             >
               Use a frame from the video
@@ -203,9 +212,9 @@ export function PreviewPicker({ title, mediaType, palette, cover, media, localVi
       </p>
 
     </div>
-      {framing && media && (
+      {framing && media?.url && (
         <FrameDialog
-          source={localVideo ?? media.url!}
+          source={localVideo ?? media.url}
           duration={media.durationSeconds}
           onClose={() => setFraming(false)}
           onFrame={(file) => {
