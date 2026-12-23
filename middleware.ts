@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { sessionCookieFor } from "@/lib/auth/cookie-names";
+import { PATH_HEADER } from "@/lib/auth/return-path";
 
 export const config = { matcher: ["/admin/:path*", "/api/admin/:path*"] };
 
@@ -12,6 +13,7 @@ const PUBLIC_PATHS = new Set([
 ]);
 
 // Only checks that a cookie is present; requireAdmin()/adminRoute() do the real validation.
+// `search` arrives without the router's own parameters, so it is the screen's address.
 export function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   const path = pathname.replace(/\/+$/, "") || "/";
@@ -21,9 +23,13 @@ export function middleware(req: NextRequest) {
     host: req.headers.get("host"),
   });
 
+  // Set here on every request, so the page can trust it: the browser's own value is dropped.
+  const headers = new Headers(req.headers);
+  headers.set(PATH_HEADER, `${pathname}${search}`);
+
   let response: NextResponse;
   if (PUBLIC_PATHS.has(path) || req.cookies.get(name)?.value) {
-    response = NextResponse.next();
+    response = NextResponse.next({ request: { headers } });
   } else if (path === "/api/admin" || path.startsWith("/api/admin/")) {
     response = NextResponse.json(
       { ok: false, error: { code: "unauthenticated", message: "Sign in to continue." } },

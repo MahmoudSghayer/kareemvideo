@@ -97,6 +97,33 @@ function relevantTo({ ip, kind, deviceId }: AttemptContext) {
   );
 }
 
+async function priorAttempts(context: AttemptContext, ownId?: number): Promise<PriorAttempt[]> {
+  return getDb()
+    .select({
+      id: loginAttempts.id,
+      ip: loginAttempts.ip,
+      kind: loginAttempts.kind,
+      deviceId: loginAttempts.deviceId,
+      success: loginAttempts.success,
+      ageSeconds: sql<number>`extract(epoch from (now() - ${loginAttempts.createdAt}))::float8`,
+    })
+    .from(loginAttempts)
+    .where(
+      and(
+        ownId === undefined ? undefined : ne(loginAttempts.id, ownId),
+        gt(loginAttempts.createdAt, sql`now() - make_interval(secs => ${LOCKOUT_WINDOW_SECONDS})`),
+        relevantTo(context),
+      ),
+    );
+}
+
+/** How long a sign-in from here would be refused for, or null. Records nothing. */
+export async function runningLockout(ip: string, deviceId: string | null): Promise<number | null> {
+  const context: AttemptContext = { ip: addressKey(ip), kind: "login", deviceId };
+  const decision = decideLockout(context, await priorAttempts(context));
+  return decision.locked ? decision.retryAfterSeconds : null;
+}
+
 /**
  * Records the attempt as a failure before it is evaluated, so parallel guesses cannot all
  * slip under the limit. Throws 429 when locked; the caller flips it with `markAttemptSuccess`.
@@ -118,23 +145,7 @@ export async function reserveAttempt(
     .returning({ id: loginAttempts.id });
   const { id } = row as { id: number };
 
-  const prior = await db
-    .select({
-      id: loginAttempts.id,
-      ip: loginAttempts.ip,
-      kind: loginAttempts.kind,
-      deviceId: loginAttempts.deviceId,
-      success: loginAttempts.success,
-      ageSeconds: sql<number>`extract(epoch from (now() - ${loginAttempts.createdAt}))::float8`,
-    })
-    .from(loginAttempts)
-    .where(
-      and(
-        ne(loginAttempts.id, id),
-        gt(loginAttempts.createdAt, sql`now() - make_interval(secs => ${LOCKOUT_WINDOW_SECONDS})`),
-        relevantTo(context),
-      ),
-    );
+  const prior = await priorAttempts(context, id);
 
   const decision = decideLockout(context, prior);
   if (decision.locked) {

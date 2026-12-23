@@ -8,6 +8,6 @@ export const dynamic = "force-dynamic";
 export const POST = adminRoute(async (req, { session }) => {
   const { token } = await signOutOthers(session, readDeviceToken(req));
   const response = ok({});
-  setSessionCookie(req, response, token);
+  setSessionCookie(req, response, token, session.expiresAt);
   return response;
 });

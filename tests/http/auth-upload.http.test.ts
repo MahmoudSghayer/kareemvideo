@@ -240,6 +240,8 @@ describe.skipIf(!enabled)("auth and upload HTTP contract", () => {
       expect(res.status).toBe(401);
       expect(res.json.error.code).toBe("unauthenticated");
       expect(res.headers.get("cache-control")).toBe("no-store");
+      const job = await call("POST", "/api/admin/system/housekeeping", { cookie: forged });
+      expect(job.status).toBe(401);
     }
     const page = await call("GET", "/admin/downloads?tab=1");
     expect(page.status).toBe(307);

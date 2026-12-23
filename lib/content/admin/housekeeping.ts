@@ -18,6 +18,7 @@ import {
   storedObject,
 } from "@/lib/storage/assets";
 import { LINK_GRACE_SECONDS } from "@/lib/storage/presign";
+import { revalidateContent } from "../revalidate";
 import { findUsage, referenced } from "./common";
 
 export const HOUSEKEEPING_KEY = "_housekeeping";
@@ -81,8 +82,26 @@ export async function tombstoneUnusedReady(olderThan: SQL, limit: number): Promi
   });
 }
 
-/** Looks once more at every upload after its link has died; a changed file is removed. */
-export async function recheckUploaded(limit: number, deadline = Infinity): Promise<void> {
+/** Gives up waiting, not working, at the deadline. */
+function within<T>(deadline: number, work: Promise<T>): Promise<T> {
+  if (deadline === Infinity) return work;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error("Storage did not answer in time")),
+      Math.max(0, deadline - Date.now()),
+    );
+    work.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
+
+/**
+ * Looks once more at every upload after its link has died; a changed file is removed, and the
+ * public pages are refreshed. Call it from a route handler and await it: Next drops a refresh
+ * that is asked for during a render (15) or after the response (14 and 15). An item whose
+ * storage calls miss the deadline is left for the next pass, which sees what really happened.
+ * Returns how many files were removed.
+ */
+export async function recheckUploaded(limit: number, deadline = Infinity): Promise<number> {
   const db = getDb();
   const rows = await db
     .select()
@@ -96,14 +115,15 @@ export async function recheckUploaded(limit: number, deadline = Infinity): Promi
     )
     .orderBy(asc(mediaAssets.linkExpiresAt))
     .limit(limit);
+  let removed = 0;
   for (const asset of rows) {
-    if (Date.now() >= deadline) return;
+    if (Date.now() >= deadline) break;
     try {
-      const head = await storedObject(asset.bucket, asset.storageKey);
+      const head = await within(deadline, storedObject(asset.bucket, asset.storageKey));
       const changed = asset.etag !== null && head?.ETag !== asset.etag;
       if (changed) {
         console.error(`[storage] asset ${asset.id} changed after it was verified; removing it`);
-        await deleteObject(asset.bucket, asset.storageKey);
+        await within(deadline, deleteObject(asset.bucket, asset.storageKey));
       }
       await db
         .update(mediaAssets)
@@ -113,10 +133,14 @@ export async function recheckUploaded(limit: number, deadline = Infinity): Promi
           updatedAt: sql`updated_at`,
         })
         .where(eq(mediaAssets.id, asset.id));
+      if (changed) removed++;
     } catch (error) {
       console.error(`[storage] re-check of asset ${asset.id} failed:`, describeError(error));
     }
   }
+  // The only step here that changes what visitors see: the others delete what nothing uses.
+  if (removed > 0) revalidateContent();
+  return removed;
 }
 
 /** The second delete of objects whose upload link was still alive when they were deleted. */
@@ -155,10 +179,9 @@ async function claimSlot(key: string, everyHours: number): Promise<boolean> {
 
 export const claimCleanup = () => claimSlot(CLEANUP_KEY, CLEANUP_EVERY_MS / 3_600_000);
 
-async function cleanUp(deadline: number): Promise<void> {
-  if (!(await claimCleanup())) return;
+/** The steps with no effect on public pages, which may finish after the request has gone. */
+async function tidy(deadline: number): Promise<void> {
   await deleteRecreated(CLEANUP_BUDGET, deadline);
-  await recheckUploaded(CLEANUP_BUDGET, deadline);
   if (Date.now() >= deadline) return;
   const pending = await tombstoneStalePending(CLEANUP_BUDGET);
   if (pending.length > 0) await purgeDeletingAssets(pending.length, pending);
@@ -181,14 +204,23 @@ export async function runDeferredCleanup(): Promise<void> {
   // Set before asking: a lost or failed claim waits as long as a won one.
   if (Date.now() - lastAttempt < CLEANUP_EVERY_MS) return;
   lastAttempt = Date.now();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const work = cleanUp(Date.now() + CLEANUP_TIME_MS).catch((error) => {
+  const deadline = Date.now() + CLEANUP_TIME_MS;
+  const failed = (error: unknown) => {
     console.error("[cleanup]", describeError(error));
-  });
+  };
+  try {
+    if (!(await claimCleanup())) return;
+    // Awaited, not raced: it has to finish while the request is still open.
+    await recheckUploaded(CLEANUP_BUDGET, deadline);
+  } catch (error) {
+    failed(error);
+    return;
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, CLEANUP_TIME_MS);
+    timer = setTimeout(resolve, Math.max(0, deadline - Date.now()));
   });
-  await Promise.race([work, limit]);
+  await Promise.race([tidy(deadline).catch(failed), limit]);
   clearTimeout(timer);
 }
 
@@ -203,8 +235,14 @@ async function pruneRows(): Promise<void> {
 }
 
 /** At most once an hour, with a small budget so the request that triggers it stays quick. */
-export async function runHousekeeping(): Promise<{ ran: boolean; purged: number; failed: number }> {
-  const result = { ran: false, purged: 0, failed: 0 };
+export async function runHousekeeping(): Promise<{
+  ran: boolean;
+  purged: number;
+  failed: number;
+  /** Files found changed and taken off the site. */
+  changed: number;
+}> {
+  const result = { ran: false, purged: 0, failed: 0, changed: 0 };
   if (!(await claimSlot(HOUSEKEEPING_KEY, 1))) return result;
   result.ran = true;
   const purge = async (limit: number, ids?: string[]) => {
@@ -223,7 +261,7 @@ export async function runHousekeeping(): Promise<{ ran: boolean; purged: number;
   );
   await purge(unused.length, unused);
   await deleteRecreated(BUDGET);
-  await recheckUploaded(BUDGET);
+  result.changed = await recheckUploaded(BUDGET);
   await pruneRows();
   return result;
 }

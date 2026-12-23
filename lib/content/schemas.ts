@@ -38,7 +38,15 @@ export function isHttpUrl(value: string): boolean {
 }
 
 const URL_MESSAGE = "Must be a full http:// or https:// address";
-const url = requiredText(MAX_URL_LENGTH).refine(isHttpUrl, URL_MESSAGE);
+/** A site setting the owner may empty, which hides the link. Spaces alone are empty. */
+const linkOrEmpty = text(MAX_URL_LENGTH).refine(
+  (value) => value === "" || isHttpUrl(value),
+  URL_MESSAGE,
+);
+const emailOrEmpty = text(254).refine(
+  (value) => value === "" || z.email().safeParse(value).success,
+  "Invalid email address",
+);
 const optionalUrl = text(MAX_URL_LENGTH)
   .refine((value) => value === "" || isHttpUrl(value), URL_MESSAGE)
   .transform((value) => value || null)
@@ -289,19 +297,19 @@ export const textOverridesSchema = z
 export const settingsSchemas = {
   general: z.object({
     availableForWork: z.boolean(),
-    behanceProfileUrl: url,
+    behanceProfileUrl: linkOrEmpty,
     seoTitle: requiredText(140),
     seoDescription: requiredText(400),
     showDownloadCounts: z.boolean(),
   }),
   social: z.object({
-    behance: url,
-    instagram: url,
-    tiktok: url,
-    linkedin: url,
-    whatsapp: url,
-    whatsappDisplay: requiredText(40),
-    email: z.string().trim().max(254).pipe(z.email()),
+    behance: linkOrEmpty,
+    instagram: linkOrEmpty,
+    tiktok: linkOrEmpty,
+    linkedin: linkOrEmpty,
+    whatsapp: linkOrEmpty,
+    whatsappDisplay: text(40),
+    email: emailOrEmpty,
   }),
   stats: z.object({
     years: counterStat,

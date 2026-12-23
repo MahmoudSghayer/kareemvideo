@@ -45,6 +45,7 @@ import {
 import { getStorage } from "@/lib/storage/client";
 import { POST as changePinRoute } from "@/app/api/admin/auth/change-pin/route";
 import { POST as revokeOthersRoute } from "@/app/api/admin/auth/sessions/revoke-others/route";
+import { GET as sessionStateRoute } from "@/app/api/admin/auth/session/route";
 import { GET as sessionsRoute } from "@/app/api/admin/auth/sessions/route";
 import { GET as healthRoute } from "@/app/api/admin/system/health/route";
 import { GET as downloadRoute, HEAD as downloadHead } from "@/app/api/downloads/file/[fileId]/route";
@@ -133,6 +134,13 @@ async function uploadSingle(purpose: "cover" | "download-file", filename: string
   expect(put.status).toBe(200);
   return { asset, upload };
 }
+
+// Outside a Next request there is nothing to revalidate; record that it was asked for.
+const revalidated = vi.hoisted(() => [] as string[]);
+vi.mock("next/cache", async (original) => ({
+  ...(await original<typeof import("next/cache")>()),
+  revalidateTag: (tag: string) => revalidated.push(tag),
+}));
 
 describe.skipIf(!enabled)("integration", () => {
   const database = `ka_it_${randomBytes(4).toString("hex")}`;
@@ -444,8 +452,41 @@ describe.skipIf(!enabled)("integration", () => {
       );
       const token = response.headers.getSetCookie()[0]!.split(";")[0]!.split("=")[1]!;
       const after = (await findSession(token))!.expiresAt.getTime();
+      // The cookie lasts as long as the session does.
+      const maxAge = Number(/Max-Age=(\d+)/.exec(response.headers.getSetCookie()[0]!)![1]);
+      expect(Math.abs(maxAge * 1000 - (after - Date.now()))).toBeLessThan(60_000);
       if (keeps) expect(after).toBe(before);
       else expect(after - before).toBeGreaterThan(5 * 24 * 60 * 60 * 1000);
+    });
+
+    it("tells the sign-in page about a running lockout without counting a try", async () => {
+      vi.stubEnv("TRUST_PROXY_HEADERS", "1");
+      const ask = async (ip: string, cookie?: string) => {
+        const response = await sessionStateRoute(
+          new NextRequest("http://localhost/api/admin/auth/session", {
+            headers: { host: "localhost", "x-forwarded-for": ip, ...(cookie ? { cookie } : {}) },
+          }),
+          { params: {} },
+        );
+        return (await response.json()).data;
+      };
+      const known = await login("5829314076", origin);
+      expect(await ask("198.51.100.9")).not.toHaveProperty("retryAfterSeconds");
+      for (let i = 0; i < 5; i++) {
+        await errorOf(login("0000000000", { ip: "198.51.100.9", userAgent: null }));
+      }
+      const rows = () => getDb().$count(schema.loginAttempts);
+      const counted = await rows();
+      for (let i = 0; i < 3; i++) {
+        const { retryAfterSeconds } = await ask("198.51.100.9");
+        expect(retryAfterSeconds).toBeGreaterThan(14 * 60);
+      }
+      expect(await rows()).toBe(counted);
+      expect(await ask("198.51.100.10")).not.toHaveProperty("retryAfterSeconds");
+      expect(await ask("198.51.100.9", `ka_device=${known.deviceToken}`)).not.toHaveProperty(
+        "retryAfterSeconds",
+      );
+      await getDb().delete(schema.loginAttempts);
     });
 
     it("keeps at most 20 and drops ones unused for 400 days", async () => {
@@ -1184,6 +1225,52 @@ describe.skipIf(!enabled)("integration", () => {
         .set({ updatedAt: sql`now() - interval '11 minutes'` })
         .where(eq(schema.siteSettings.key, "_cleanup"));
       expect(await claimCleanup()).toBe(true);
+    });
+
+    async function changedUpload() {
+      const { asset, upload } = await single(64);
+      await put(upload.url, upload.headers, png(64));
+      await completeUpload(asset.id);
+      await getDb()
+        .update(schema.mediaAssets)
+        .set({ etag: '"different"', linkExpiresAt: sql`now() - interval '2 hours'` })
+        .where(eq(schema.mediaAssets.id, asset.id));
+      return asset.id;
+    }
+
+    it("refreshes the public pages when a changed file is removed, and only then", async () => {
+      await getDb().update(schema.mediaAssets).set({ linkExpiresAt: null });
+      revalidated.length = 0;
+      await idleCleanup();
+      await runDeferredCleanup();
+      expect(revalidated).toEqual([]);
+      const id = await changedUpload();
+      await idleCleanup();
+      await runDeferredCleanup();
+      expect((await assetRow(id))!.brokenAt).not.toBeNull();
+      expect(revalidated).toEqual(["content"]);
+    });
+
+    // A refresh asked for after the request has ended is silently dropped by Next.
+    it("never changes anything public after handing the request back", async () => {
+      await getDb().update(schema.mediaAssets).set({ linkExpiresAt: null });
+      const id = await changedUpload();
+      await idleCleanup();
+      const s3 = getStorage().s3;
+      const real = s3.send.bind(s3) as (command: unknown) => Promise<object>;
+      const send = vi.spyOn(s3, "send").mockImplementation((async (command: unknown) => {
+        if (command instanceof HeadObjectCommand) await new Promise((r) => setTimeout(r, 1900));
+        return real(command);
+      }) as never);
+      const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+      revalidated.length = 0;
+      await runDeferredCleanup();
+      await new Promise((r) => setTimeout(r, 1200));
+      expect((await assetRow(id))!.brokenAt).toBeNull();
+      expect(revalidated).toEqual([]);
+      send.mockRestore();
+      quiet.mockRestore();
+      await getDb().update(schema.mediaAssets).set({ linkExpiresAt: null });
     });
 
     it("asks the database for the slot once per period, however many requests arrive", async () => {

@@ -4,7 +4,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { CreateBucketCommand, DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
-import { eq, sql } from "drizzle-orm";
+import { eq, sql, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { NextRequest } from "next/server";
@@ -264,7 +264,7 @@ describe.skipIf(!enabled)("content services", () => {
   describe("categories", () => {
     it("creates, updates, reorders and deletes", async () => {
       const a = await categoriesSvc.createCategory({ scope: "portfolio", name: "Weddings" });
-      const b = await categoriesSvc.createCategory({ scope: "portfolio", name: "Weddings" });
+      const b = await categoriesSvc.createCategory({ scope: "portfolio", name: "Weddings!" });
       expect([a.slug, b.slug]).toEqual(["weddings", "weddings-2"]);
       expect(b.sortOrder).toBe(a.sortOrder + 1);
       // The same slug is free in the other scope.
@@ -315,6 +315,52 @@ describe.skipIf(!enabled)("content services", () => {
           categoryId: downloadCategory!.id,
         }),
       ).rejects.toEqual(rejection(422, "category_scope_mismatch"));
+    });
+  });
+
+  describe("category names", () => {
+    // Later tests count categories.
+    afterAll(async () => {
+      await getDb()
+        .delete(schema.categories)
+        .where(inArray(schema.categories.name, ["Twin Reels", "Held Name", "Other Name", "OTHER  name", "Old Pair", "Rush"]));
+    });
+    const create = (scope: "portfolio" | "download", name: string) =>
+      categoriesSvc.createCategory({ scope, name });
+    const refused = { status: 400, code: "validation_error" };
+    const onName = { fields: { name: ["Another category already has this name."] } };
+
+    it("refuses a second category of the same name in one scope", async () => {
+      await create("portfolio", "Twin Reels");
+      for (const name of ["Twin Reels", "  twin   REELS "]) {
+        await expect(create("portfolio", name)).rejects.toMatchObject({ ...refused, options: onName });
+      }
+      await expect(create("download", "Twin Reels")).resolves.toMatchObject({ scope: "download" });
+    });
+
+    it("refuses renaming to a name another one has, and allows its own", async () => {
+      await create("portfolio", "Held Name");
+      const other = await create("portfolio", "Other Name");
+      await expect(categoriesSvc.updateCategory(other.id, { name: "held name " })).rejects.toMatchObject(refused);
+      await expect(categoriesSvc.updateCategory(other.id, { name: "OTHER  name" })).resolves.toBeDefined();
+    });
+
+    it("leaves an existing pair of duplicates editable", async () => {
+      const [first] = await getDb()
+        .insert(schema.categories)
+        .values([
+          { scope: "portfolio", name: "Old Pair", slug: "old-pair" },
+          { scope: "portfolio", name: "Old Pair", slug: "old-pair-2" },
+        ])
+        .returning();
+      await expect(
+        categoriesSvc.updateCategory(first!.id, { name: "Old Pair", isVisible: false }),
+      ).resolves.toMatchObject({ isVisible: false });
+    });
+
+    it("lets only one of two simultaneous creates through", async () => {
+      const results = await Promise.allSettled([1, 2, 3].map(() => create("portfolio", "Rush")));
+      expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     });
   });
 
@@ -1044,6 +1090,47 @@ describe.skipIf(!enabled)("content services", () => {
       await updateSetting("general", DEFAULT_SETTINGS.general);
       await updateSetting("social", DEFAULT_SETTINGS.social);
       await updateSetting("textOverrides", {});
+    });
+  });
+
+  describe("links the owner leaves empty", () => {
+    const socialKeys = [
+      "behance",
+      "instagram",
+      "tiktok",
+      "linkedin",
+      "whatsapp",
+      "whatsappDisplay",
+      "email",
+    ] as const;
+    const blank = Object.fromEntries(socialKeys.map((key) => [key, "  "]));
+    const empty = Object.fromEntries(socialKeys.map((key) => [key, ""]));
+    const general = { ...DEFAULT_SETTINGS.general, behanceProfileUrl: " " };
+
+    it.each(socialKeys)("saves an empty %s, and the default does not come back", async (key) => {
+      await updateSetting("social", { ...DEFAULT_SETTINGS.social, [key]: "" });
+      expect((await getPublicSettings()).social).toEqual({ ...DEFAULT_SETTINGS.social, [key]: "" });
+    });
+
+    it("saves everything empty, whitespace counting as empty", async () => {
+      await updateSetting("social", blank);
+      await updateSetting("general", general);
+      const settings = await getPublicSettings();
+      expect(settings.social).toEqual(empty);
+      expect(settings.general.behanceProfileUrl).toBe("");
+      await updateSetting("social", DEFAULT_SETTINGS.social);
+      await updateSetting("general", DEFAULT_SETTINGS.general);
+    });
+
+    it.each([
+      ["social", "behance", "behance.net/me"],
+      ["social", "whatsapp", "+20 102 174 6931"],
+      ["social", "email", "not-an-address"],
+      ["general", "behanceProfileUrl", "javascript:alert(1)"],
+    ] as const)("still refuses a %s.%s that is present but wrong", async (key, field, value) => {
+      await expect(
+        updateSetting(key, { ...DEFAULT_SETTINGS[key], [field]: value }),
+      ).rejects.toThrow();
     });
   });
 

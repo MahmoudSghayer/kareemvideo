@@ -41,8 +41,17 @@ function writeCookie(
   });
 }
 
-export function setSessionCookie(req: NextRequest, res: NextResponse, token: string): void {
-  writeCookie(res, sessionCookieFor(describe(req)), token, SESSION_MAX_AGE_SECONDS);
+export function setSessionCookie(
+  req: NextRequest,
+  res: NextResponse,
+  token: string,
+  /** Given when the session ends sooner than a new one would. */
+  expiresAt?: Date,
+): void {
+  const maxAge = expiresAt
+    ? Math.max(0, Math.round((expiresAt.getTime() - Date.now()) / 1000))
+    : SESSION_MAX_AGE_SECONDS;
+  writeCookie(res, sessionCookieFor(describe(req)), token, maxAge);
 }
 
 export function clearSessionCookie(req: NextRequest, res: NextResponse): void {

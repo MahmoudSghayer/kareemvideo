@@ -303,6 +303,53 @@ describe.skipIf(!enabled)("content HTTP contract", () => {
     expect(await home()).toBe(false);
   });
 
+  it("takes a changed file off the public page in the same pass", async () => {
+    const cover = await upload("cover", "t.png");
+    const { item } = await ok("POST", "/api/admin/portfolio", {
+      title: `Tampered ${run}`,
+      mediaType: "link",
+      externalUrl: "https://example.com",
+      coverAssetId: cover.id,
+      status: "published",
+    });
+    const shows = async () => (await (await fetch(`${base}/`)).text()).includes(cover.url);
+    expect(await shows()).toBe(true);
+    // As if the upload link had been used to write something else, and had since expired.
+    await sql!`update media_assets set etag = '"different"',
+      link_expires_at = now() - interval '2 hours' where id = ${cover.id}`;
+    await sql!`delete from site_settings where key = '_housekeeping'`;
+    const result = await ok("POST", "/api/admin/system/housekeeping");
+    expect(result.changed).toBeGreaterThanOrEqual(0);
+    expect(await shows()).toBe(false);
+    await ok("DELETE", `/api/admin/portfolio/${item.id}`);
+  });
+
+  it("shows no trace of links the owner emptied", async () => {
+    const { settings } = await ok("GET", "/api/admin/settings");
+    const put = (key: string, value: unknown) =>
+      ok("PUT", `/api/admin/settings/${key}`, { value });
+    await put("social", Object.fromEntries(Object.keys(settings.social).map((k) => [k, ""])));
+    await put("general", { ...settings.general, behanceProfileUrl: "" });
+    try {
+      const html = await (await fetch(`${base}/`)).text();
+      for (const trace of ['href=""', "mailto:", "wa.me", "contact:email", ">undefined<"]) {
+        expect([trace, html.includes(trace)]).toEqual([trace, false]);
+      }
+      for (const value of Object.values<string>(settings.social)) {
+        expect([value, value !== "" && html.includes(`href="${value}"`)]).toEqual([value, false]);
+      }
+      expect(html).not.toContain(`href="${settings.general.behanceProfileUrl}"`);
+      const ld = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)![1]!;
+      const person = JSON.parse(ld);
+      expect([person.email, person.sameAs]).toEqual([undefined, []]);
+      // The form itself stays.
+      expect(html).toContain('name="message"');
+    } finally {
+      await put("social", settings.social);
+      await put("general", settings.general);
+    }
+  });
+
   it("files, settings and stats", async () => {
     const loose = await upload("cover", "loose.png");
     const list = await ok("GET", "/api/admin/assets?usage=unused&limit=100");

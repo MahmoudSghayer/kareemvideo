@@ -6,6 +6,7 @@ import type { CategoryCreate, CategoryUpdate } from "../schemas";
 import type { CategoryDTO, CategoryScope } from "../types";
 import {
   chooseSlug,
+  fieldError,
   guardUnique,
   nextSortOrder,
   notFound,
@@ -69,10 +70,35 @@ async function takenSlugs(tx: Tx, scope: CategoryScope, excludeId?: string): Pro
   return new Set(rows.map((r) => r.slug));
 }
 
+const sameName = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
+
+/**
+ * Two equal names give visitors two identical filter chips. There is no unique index, because
+ * stored data may already hold such pairs; the lock makes simultaneous requests take turns.
+ */
+async function assertNameFree(
+  tx: Tx,
+  scope: CategoryScope,
+  name: string,
+  excludeId?: string,
+): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`category-name:${scope}`}))`);
+  const rows = await tx
+    .select({ name: categories.name })
+    .from(categories)
+    .where(
+      and(eq(categories.scope, scope), excludeId ? ne(categories.id, excludeId) : undefined),
+    );
+  if (rows.some((row) => sameName(row.name) === sameName(name))) {
+    throw fieldError("name", "Another category already has this name.");
+  }
+}
+
 export async function createCategory(input: CategoryCreate): Promise<CategoryDTO> {
   return guardUnique(
     () =>
       transaction(async (tx) => {
+        await assertNameFree(tx, input.scope, input.name);
         const slug = chooseSlug(input.slug, input.name, await takenSlugs(tx, input.scope));
         const sortOrder = await nextSortOrder(
           tx,
@@ -95,6 +121,10 @@ export async function updateCategory(id: string, input: CategoryUpdate): Promise
     transaction(async (tx) => {
       const [row] = await tx.select().from(categories).where(eq(categories.id, id)).for("update");
       if (!row) throw notFound("category");
+      // Only a changed name is checked, so an existing duplicate can still be edited.
+      if (input.name !== undefined && sameName(input.name) !== sameName(row.name)) {
+        await assertNameFree(tx, row.scope, input.name, id);
+      }
       if (input.slug) chooseSlug(input.slug, "", await takenSlugs(tx, row.scope, id));
       const rows = await tx
         .update(categories)
