@@ -4,15 +4,32 @@ import { useEffect, useRef } from "react";
 import { useLang } from "@/providers/LangProvider";
 import { Reveal } from "@/components/util/Reveal";
 import { SectionTag } from "@/components/util/SectionTag";
-import { meters, craftKeys, aiTools } from "@/lib/skills";
+import { SplitHeading } from "@/components/util/SplitHeading";
+import { Aurora } from "@/components/util/Aurora";
+import { usePrefersReducedMotion } from "@/lib/motion/useReducedMotion";
+import type { Localized, SiteSettings } from "@/lib/content/types";
+
+const TONES = {
+  orange: "linear-gradient(90deg,#FF6A2C,#FFB07A)",
+  teal: "linear-gradient(90deg,#33CFD6,#8fe8ec)",
+} as const;
 
 const mono = { fontFamily: "var(--font-mono), monospace" } as const;
 const anton = "var(--font-anton), sans-serif";
 
-export function Skills() {
-  const { t } = useLang();
+export function Skills({
+  meters,
+  crafts,
+  aiTools,
+}: {
+  meters: SiteSettings["skills"]["meters"];
+  crafts: Localized[];
+  aiTools: string[];
+}) {
+  const { t, lang } = useLang();
   const sectionRef = useRef<HTMLElement | null>(null);
   const eqRef = useRef<HTMLDivElement | null>(null);
+  const reducedMotion = usePrefersReducedMotion();
 
   // initMeters() — animate width on view.
   useEffect(() => {
@@ -55,7 +72,8 @@ export function Skills() {
           "barPulse " + (0.6 + Math.random() * 1.1) + "s ease-in-out " + Math.random() * 1 + "s infinite";
       wrap.appendChild(b);
     }
-  }, []);
+    return () => wrap.replaceChildren();
+  }, [reducedMotion]);
 
   return (
     <section
@@ -64,15 +82,14 @@ export function Skills() {
       style={{
         position: "relative",
         padding: "clamp(80px,12vh,150px) clamp(18px,5vw,64px)",
-        background: "#0A0B0F",
-        borderTop: "1px solid rgba(255,255,255,.06)",
-        borderBottom: "1px solid rgba(255,255,255,.06)",
+        isolation: "isolate",
       }}
+      data-band
     >
+      <Aurora warm="10% 72%" cool="72% 24%" />
       <div style={{ maxWidth: 1320, margin: "0 auto" }}>
         <SectionTag num="03" labelKey="sec_skills" />
-        <Reveal
-          as="h2"
+        <SplitHeading
           style={{
             margin: "0 0 60px",
             fontFamily: anton,
@@ -84,9 +101,8 @@ export function Skills() {
             color: "#F2EFE8",
             maxWidth: "16ch",
           }}
-        >
-          {t("skills_h")}
-        </Reveal>
+          parts={[{ text: t("skills_h") }]}
+        />
 
         <div data-skills-grid style={{ display: "grid", gap: "clamp(30px,4vw,56px)" }}>
           {/* software meters */}
@@ -97,8 +113,8 @@ export function Skills() {
               {t("skills_sw")}
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
-              {meters.map((m) => (
-                <Reveal key={m.name} delay={m.rd}>
+              {meters.map((m, i) => (
+                <Reveal key={`${i}-${m.name}`} delay={i * 60}>
                   <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 9 }}>
                     <span style={{ fontWeight: 600, fontSize: 15 }}>{m.name}</span>
                     <span style={{ ...mono, fontSize: 12, color: "#8A8F98" }}>{m.value}</span>
@@ -107,9 +123,11 @@ export function Skills() {
                     <div
                       data-meter={m.value}
                       style={{
+                        // Read by NoScript, which has no other way to reach the value.
+                        ["--meter" as string]: `${m.value}%`,
                         height: "100%",
                         width: 0,
-                        background: m.gradient,
+                        background: TONES[m.tone],
                         borderRadius: 100,
                         transition: "width 1.4s cubic-bezier(.16,1,.3,1)",
                       }}
@@ -128,20 +146,20 @@ export function Skills() {
               {t("skills_craft")}
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
-              {craftKeys.map((k) => (
+              {crafts.map((c, i) => (
                 <span
-                  key={k}
+                  key={`${i}-${c.en}`}
                   data-craft-chip
                   style={{
                     padding: "11px 18px",
-                    border: "1px solid rgba(255,255,255,.14)",
-                    borderRadius: 8,
+                    border: "1px solid rgba(255,255,255,.12)",
+                    borderRadius: 100,
                     fontSize: 14,
                     fontWeight: 500,
                     background: "#0E1015",
                   }}
                 >
-                  {t(k)}
+                  {(lang === "ar" && c.ar) || c.en}
                 </span>
               ))}
             </div>
@@ -155,10 +173,9 @@ export function Skills() {
                 alignItems: "flex-end",
                 height: 76,
                 padding: "16px 18px",
-                background: "#0E1015",
-                border: "1px solid rgba(255,255,255,.1)",
-                borderRadius: 8,
+                borderRadius: 18,
               }}
+              data-panel
             >
               <span
                 style={{
@@ -187,9 +204,9 @@ export function Skills() {
               {t("skills_ai_p")}
             </p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
-              {aiTools.map((a) => (
+              {aiTools.map((a, i) => (
                 <span
-                  key={a}
+                  key={`${i}-${a}`}
                   style={{
                     display: "flex",
                     alignItems: "center",

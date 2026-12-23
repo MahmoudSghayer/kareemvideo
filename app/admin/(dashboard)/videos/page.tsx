@@ -1,0 +1,14 @@
+import type { Metadata } from "next";
+import { MediaLibrary } from "@/components/admin/content/MediaLibrary";
+import { requireAdmin } from "@/lib/auth/guards";
+import { listCategories } from "@/lib/content/admin/categories";
+import { listPortfolio } from "@/lib/content/admin/portfolio";
+
+export const metadata: Metadata = { title: "Videos" };
+export const dynamic = "force-dynamic";
+
+export default async function VideosPage({ searchParams }: { searchParams: { upload?: string } }) {
+  await requireAdmin();
+  const [items, categories] = await Promise.all([listPortfolio({}), listCategories("portfolio")]);
+  return <MediaLibrary kind="video" items={items} categories={categories} openUpload={searchParams.upload === "1"} />;
+}

@@ -3,17 +3,28 @@
 import { useEffect, useRef } from "react";
 import { useLang } from "@/providers/LangProvider";
 import { loaderSignal } from "@/lib/loaderSignal";
+import { prefersReducedMotion } from "@/lib/motion/env";
+import { usePrefersReducedMotion } from "@/lib/motion/useReducedMotion";
+import { Hero3D } from "@/components/hero3d/Hero3D";
 
-export function Hero() {
+export function Hero({ available }: { available: boolean }) {
   const { t } = useLang();
   const sectionRef = useRef<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const reduced = usePrefersReducedMotion();
 
   // Masked headline + hero chrome reveal (ported from revealHero()), gated on loader.
   useEffect(() => {
     const root = sectionRef.current;
     if (!root) return;
+    let settle = 0;
     const reveal = () => {
+      // Once settled, drop the line clips so Arabic diacritics are not cut off.
+      settle = window.setTimeout(() => {
+        root.querySelectorAll<HTMLElement>("[data-hero-clip]").forEach((c) => {
+          c.style.overflow = "visible";
+        });
+      }, 1600);
       const lines = Array.from(root.querySelectorAll<HTMLElement>("[data-hero-line]"));
       lines.forEach((l, i) => {
         l.style.transitionDelay = i * 0.11 + "s";
@@ -38,60 +49,62 @@ export function Hero() {
     };
     if (loaderSignal.get()) reveal();
     const unsub = loaderSignal.subscribe(reveal);
-    return () => unsub();
+    return () => {
+      unsub();
+      window.clearTimeout(settle);
+    };
   }, []);
 
-  // Particle field — ported verbatim from initParticles(). Paused off-screen.
+  // Particle field. Stops while off-screen or in a background tab.
   useEffect(() => {
     const cv = canvasRef.current;
     const root = sectionRef.current;
-    if (!cv || !root) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!cv || !root || prefersReducedMotion()) return;
     const ctx = cv.getContext("2d");
     if (!ctx) return;
 
+    // One pre-rendered glow per colour; drawing it is far cheaper than a gradient per particle.
+    const sprite = (rgb: string) => {
+      const c = document.createElement("canvas");
+      c.width = c.height = 64;
+      const g2 = c.getContext("2d")!;
+      const g = g2.createRadialGradient(32, 32, 0, 32, 32, 32);
+      g.addColorStop(0, `rgba(${rgb},1)`);
+      g.addColorStop(1, `rgba(${rgb},0)`);
+      g2.fillStyle = g;
+      g2.fillRect(0, 0, 64, 64);
+      return c;
+    };
+    const sprites = [sprite("255,106,44"), sprite("51,207,214")];
+
     let w = 0,
       h = 0,
-      dpr = 1;
-    let parts: {
-      x: number;
-      y: number;
-      r: number;
-      vx: number;
-      vy: number;
-      a: number;
-      c: string;
-    }[] = [];
-    let raf: number | null = null;
-    let active = true;
+      raf = 0,
+      onScreen = true;
 
     const resize = () => {
-      dpr = Math.min(2, window.devicePixelRatio || 1);
-      const r = cv.getBoundingClientRect();
-      w = r.width;
-      h = r.height;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      w = cv.offsetWidth;
+      h = cv.offsetHeight;
       cv.width = w * dpr;
       cv.height = h * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     resize();
 
-    const N = Math.min(46, Math.floor(w / 26));
-    for (let i = 0; i < N; i++) {
-      parts.push({
-        x: Math.random() * w,
-        y: Math.random() * h,
-        r: Math.random() * 2.4 + 0.6,
-        vx: (Math.random() - 0.5) * 0.22,
-        vy: -(Math.random() * 0.35 + 0.08),
-        a: Math.random() * 0.5 + 0.15,
-        c: Math.random() > 0.5 ? "255,106,44" : "51,207,214",
-      });
-    }
+    const parts = Array.from({ length: Math.min(46, Math.floor(w / 26)) }, () => ({
+      x: Math.random() * w,
+      y: Math.random() * h,
+      r: Math.random() * 2.4 + 0.6,
+      vx: (Math.random() - 0.5) * 0.22,
+      vy: -(Math.random() * 0.35 + 0.08),
+      a: Math.random() * 0.5 + 0.15,
+      s: Math.random() > 0.5 ? 0 : 1,
+    }));
 
     const draw = () => {
       ctx.clearRect(0, 0, w, h);
-      parts.forEach((p) => {
+      for (const p of parts) {
         p.x += p.vx;
         p.y += p.vy;
         if (p.y < -10) {
@@ -100,52 +113,50 @@ export function Hero() {
         }
         if (p.x < -10) p.x = w + 10;
         if (p.x > w + 10) p.x = -10;
-        const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 4);
-        g.addColorStop(0, "rgba(" + p.c + "," + p.a + ")");
-        g.addColorStop(1, "rgba(" + p.c + ",0)");
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r * 4, 0, Math.PI * 2);
-        ctx.fill();
-      });
-      if (active) raf = requestAnimationFrame(draw);
+        const d = p.r * 8;
+        ctx.globalAlpha = p.a;
+        ctx.drawImage(sprites[p.s], p.x - d / 2, p.y - d / 2, d, d);
+      }
+      raf = requestAnimationFrame(draw);
     };
-    draw();
+    const sync = () => {
+      const run = onScreen && !document.hidden;
+      if (run && !raf) raf = requestAnimationFrame(draw);
+      if (!run && raf) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+    };
+    sync();
 
     window.addEventListener("resize", resize);
-
-    const io = new IntersectionObserver(
-      (ents) => {
-        ents.forEach((ent) => {
-          active = ent.isIntersecting;
-          if (active && !raf) draw();
-          if (!active && raf) {
-            cancelAnimationFrame(raf);
-            raf = null;
-          }
-        });
-      },
-      { threshold: 0 }
-    );
+    document.addEventListener("visibilitychange", sync);
+    const io = new IntersectionObserver(([ent]) => {
+      onScreen = ent.isIntersecting;
+      sync();
+    });
     io.observe(root);
 
-    let onParallax: ((e: MouseEvent) => void) | null = null;
+    let onPointer: ((e: MouseEvent) => void) | null = null;
     if (window.matchMedia("(pointer: fine)").matches) {
-      onParallax = (e: MouseEvent) => {
+      onPointer = (e: MouseEvent) => {
         const cx = e.clientX / innerWidth - 0.5;
         const cy = e.clientY / innerHeight - 0.5;
         cv.style.transform = `translate(${cx * 18}px,${cy * 18}px)`;
       };
-      root.addEventListener("mousemove", onParallax);
+      root.addEventListener("mousemove", onPointer);
     }
 
     return () => {
-      if (raf) cancelAnimationFrame(raf);
+      cancelAnimationFrame(raf);
       window.removeEventListener("resize", resize);
+      document.removeEventListener("visibilitychange", sync);
       io.disconnect();
-      if (onParallax) root.removeEventListener("mousemove", onParallax);
+      if (onPointer) root.removeEventListener("mousemove", onPointer);
+      cv.style.transform = "";
+      ctx.clearRect(0, 0, w, h);
     };
-  }, []);
+  }, [reduced]);
 
   const mono = { fontFamily: "var(--font-mono), monospace" } as const;
   const lineBase: React.CSSProperties = {
@@ -171,11 +182,15 @@ export function Hero() {
       <canvas
         ref={canvasRef}
         data-particles
+        data-parallax="0.22"
+        data-parallax-from="top"
         style={{ position: "absolute", inset: 0, zIndex: 0, width: "100%", height: "100%" }}
       />
       {/* radial glows */}
       <div
         aria-hidden="true"
+        data-parallax="0.34"
+        data-parallax-from="top"
         style={{
           position: "absolute",
           bottom: "-10%",
@@ -192,6 +207,8 @@ export function Hero() {
       />
       <div
         aria-hidden="true"
+        data-parallax="0.16"
+        data-parallax-from="top"
         style={{
           position: "absolute",
           top: "-15%",
@@ -209,6 +226,8 @@ export function Hero() {
       {/* grid */}
       <div
         aria-hidden="true"
+        data-parallax="0.1"
+        data-parallax-from="top"
         style={{
           position: "absolute",
           inset: 0,
@@ -220,6 +239,8 @@ export function Hero() {
           WebkitMaskImage: "radial-gradient(circle at 50% 45%,#000,transparent 78%)",
         }}
       />
+
+      <Hero3D />
 
       {/* letterbox bars */}
       <div
@@ -272,6 +293,7 @@ export function Hero() {
       </div>
       <div
         data-hero-fx
+        data-hero-meta
         dir="ltr"
         style={{
           position: "absolute",
@@ -302,32 +324,34 @@ export function Hero() {
             flexWrap: "wrap",
           }}
         >
-          <span
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              padding: "7px 14px",
-              border: "1px solid rgba(74,222,128,.3)",
-              borderRadius: 100,
-              background: "rgba(74,222,128,.06)",
-              ...mono,
-              fontSize: 11,
-              letterSpacing: ".1em",
-              color: "#9be8b4",
-            }}
-          >
+          {available ? (
             <span
               style={{
-                width: 7,
-                height: 7,
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                padding: "7px 14px",
+                border: "1px solid rgba(74,222,128,.3)",
                 borderRadius: 100,
-                background: "#4ade80",
-                animation: "pulseDot 2.4s infinite",
+                background: "rgba(74,222,128,.06)",
+                ...mono,
+                fontSize: 11,
+                letterSpacing: ".1em",
+                color: "#9be8b4",
               }}
-            />
-            <span>{t("hero_avail")}</span>
-          </span>
+            >
+              <span
+                style={{
+                  width: 7,
+                  height: 7,
+                  borderRadius: 100,
+                  background: "#4ade80",
+                  animation: "pulseDot 2.4s infinite",
+                }}
+              />
+              <span>{t("hero_avail")}</span>
+            </span>
+          ) : null}
           <span
             style={{
               ...mono,
@@ -353,17 +377,17 @@ export function Hero() {
             color: "#F2EFE8",
           }}
         >
-          <span style={{ display: "block", overflow: "hidden", paddingBottom: ".05em" }}>
+          <span data-hero-clip style={{ display: "block", overflow: "hidden", paddingBottom: ".05em" }}>
             <span data-hero-line style={lineBase}>
               {t("hero_l1")}
             </span>
           </span>
-          <span style={{ display: "block", overflow: "hidden", paddingBottom: ".05em" }}>
+          <span data-hero-clip style={{ display: "block", overflow: "hidden", paddingBottom: ".05em" }}>
             <span data-hero-line style={lineBase}>
               {t("hero_l2")}
             </span>
           </span>
-          <span style={{ display: "block", overflow: "hidden", paddingBottom: ".05em" }}>
+          <span data-hero-clip style={{ display: "block", overflow: "hidden", paddingBottom: ".05em" }}>
             <span
               data-hero-line
               style={{
@@ -405,6 +429,7 @@ export function Hero() {
           <div data-hero-fx style={{ display: "flex", flexWrap: "wrap", gap: 14, opacity: 0 }}>
             <a
               href="#work"
+              data-btn
               data-magnetic
               data-cursor="watch"
               style={{
@@ -440,6 +465,7 @@ export function Hero() {
             </a>
             <a
               href="#contact"
+              data-btn
               data-magnetic
               data-cursor="hire"
               style={{

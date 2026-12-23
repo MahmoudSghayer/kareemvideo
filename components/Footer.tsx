@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { useLang } from "@/providers/LangProvider";
 import { useSmoothScroll } from "@/providers/LenisProvider";
 import { tc } from "@/lib/timecode";
+import { onScrollFrame } from "@/lib/motion/scroll";
 
 const mono = { fontFamily: "var(--font-mono), monospace" } as const;
 
@@ -13,18 +14,15 @@ export function Footer() {
   const tcRef = useRef<HTMLSpanElement | null>(null);
   const year = new Date().getFullYear();
 
-  // Runtime timecode — footTc = tc(p * 252) on scroll (from initNav/initMisc).
-  useEffect(() => {
-    const onScroll = () => {
-      const y = window.scrollY;
-      const h = document.documentElement.scrollHeight - innerHeight;
-      const p = h > 0 ? y / h : 0;
-      if (tcRef.current) tcRef.current.textContent = tc(p * 252);
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    onScroll();
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+  // Runtime timecode follows scroll progress.
+  useEffect(
+    () =>
+      onScrollFrame(({ y, max }) => {
+        const next = tc((max > 0 ? y / max : 0) * 252);
+        if (tcRef.current && tcRef.current.textContent !== next) tcRef.current.textContent = next;
+      }),
+    []
+  );
 
   const toTop = () => {
     if (smooth) smooth.scrollTo(0);
@@ -35,9 +33,11 @@ export function Footer() {
     <footer
       style={{
         position: "relative",
-        borderTop: "1px solid rgba(255,255,255,.08)",
+        isolation: "isolate",
+        overflow: "hidden",
         padding: "clamp(50px,7vw,80px) clamp(18px,5vw,64px) 40px",
       }}
+      data-footer
     >
       <div style={{ maxWidth: 1400, margin: "0 auto" }}>
         <div
@@ -51,6 +51,8 @@ export function Footer() {
           }}
         >
           <div
+            data-parallax="-0.08"
+            data-parallax-max="28"
             style={{
               fontFamily: "var(--font-anton), sans-serif",
               fontSize: "clamp(52px,12vw,180px)",
@@ -66,6 +68,7 @@ export function Footer() {
           </div>
           <button
             data-totop
+            data-btn
             data-magnetic
             data-cursor="rewind"
             onClick={toTop}
@@ -82,7 +85,7 @@ export function Footer() {
               fontSize: 14,
             }}
           >
-            <span style={mono}>◀◀</span> <span>{t("foot_top")}</span>
+            <span data-arrow="back" style={mono}>◀◀</span> <span>{t("foot_top")}</span>
           </button>
         </div>
         <div

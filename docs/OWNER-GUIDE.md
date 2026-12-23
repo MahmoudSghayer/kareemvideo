@@ -1,0 +1,163 @@
+# Owner guide
+
+How to change your website yourself. Everything happens in the **studio**, the private part of the site at `/admin` (for example `kareem.video/admin`). Words in **bold** are the words you will see on screen.
+
+Changes you save go to the public site straight away. If a page still looks old, wait a minute and reload it twice.
+
+## Signing in and locking
+
+1. Open `/admin`.
+2. Type your **Access code** and press **Unlock studio**.
+
+To leave, press **Lock** (at the bottom of the menu, or on the **Security** page). Do this on any computer that is not yours. You are also signed out after 24 hours without using the studio, and after 7 days in any case. If a form has unsaved changes, the studio asks before throwing them away.
+
+On a phone, the menu is behind the menu button at the top left. **View site** in the menu opens your public site.
+
+## The four words that tell you what visitors see
+
+| Word | What it means |
+| --- | --- |
+| **Live** | On the site now. |
+| **Draft** | Only you can see it, until you publish it. |
+| **Hidden** | You published it, but its category is switched off, so it is not on the site. |
+| **No files yet** | A download that is published but has no file to give, so visitors do not see it. |
+
+One thing to know: pictures and videos are stored at public addresses as soon as you upload them, even while the cut is a **Draft**. Nobody is shown the address, but do not upload anything confidential.
+
+## English and Arabic
+
+Visitors switch language on the site, and their browser remembers the choice. To send someone the Arabic version, add `?lang=ar` to the address, for example `kareem.video/?lang=ar` or `kareem.video/downloads?lang=ar`. `?lang=en` does the same for English.
+
+## The first page: Overview
+
+**Overview** shows how many cuts, downloads and files you have, what was edited and uploaded lately, and how often things were downloaded. If something is wrong with the database or file storage it says so, with **Check in Security**. If cuts are missing a preview image it offers **Add it** or **Add them**.
+
+The buttons at the top are **New cut**, **New download** and **Upload media**.
+
+## Adding a cut
+
+A **cut** is one card in the Featured Cuts section of your home page. They are under **Portfolio** in the menu; the page is titled **Featured Cuts**.
+
+The quickest way: drop video or picture files anywhere on that page (or use **Upload files**). Each file becomes a **Draft** cut, and videos get a preview image taken from them. Then open the cut to add words and publish it.
+
+By hand: press **New cut**.
+
+1. **The cut.** Choose **Video**, **Image** or **Link**. Add the file (**Video file** or **Image file**), or for a link paste it in **Link**. A video or image cut can also have a **Watch link (optional)**, which adds a watch button to the card.
+2. **Preview image.** This is what visitors see first. 16:9 works best. You can:
+   - press **Upload image**;
+   - drop a picture onto the box;
+   - copy a picture and press **Paste from clipboard** (or click the box and press Ctrl+V, or Cmd+V on a Mac);
+   - for a video, press **Use a frame from the video**, move to the moment you want, and press **Use this frame**.
+
+   An image cut uses its own picture unless you press **Use a different preview**.
+3. **Details.** **Title** (required), **Meta line** (the small line above the title), **Badge** (a short chip), **Tags** and **Description** (shown in the viewer).
+4. On the side, choose a **Category**, switch **Featured** on if you want it first and full width, and pick the card's colours.
+5. Press **Save draft**, or **Publish**. The preview on the side shows the card before you save.
+
+For a cut that is already live, press **Save changes**. **Unpublish** takes it off the site without deleting it.
+
+Videos can be MP4, WEBM, MOV or M4V, up to 2 GB; MP4 plays in the most browsers. Pictures can be JPG, PNG, WEBP, AVIF or GIF, up to 25 MB. Keep the page open until uploads finish.
+
+**Delete this cut** removes the card and deletes its video or picture. This cannot be undone.
+
+Under **Advanced**, **Slug** is the end of the cut's own web address, `/#cut=...`. A link to that address opens the site with that video or picture showing. If you change the slug, old links stop opening it.
+
+## Ordering and featuring
+
+- Drag a card or row by its handle to move it. Featured cuts are always shown first; the rest follow in the order under **Then, in this order**.
+- The star features a cut or stops featuring it. The eye publishes or unpublishes it.
+- Tick several cuts to **Publish**, **Unpublish**, **Move to…**, **Feature**, **Unfeature** or **Delete** them together.
+- **No preview** shows the cuts that still need a picture. You can drop a picture straight onto such a cut.
+
+The **Videos** and **Images** pages show the same cuts by their files. There you can upload many at once, **Replace** a file and set a preview image.
+
+## Categories
+
+**Categories** has two lists: **Featured Cuts** and **Downloads**. Visitors use them as filter buttons. A category's button shows only when something in it is on the site, and the buttons for cuts appear when at least two categories have something.
+
+- **New category**: give it a **Name**, and if you like an **Arabic name**, then **Create category**.
+- Drag categories to set the order of the buttons.
+- Open a category to **Add cuts…** or **Add downloads…**, or **Remove from category**. An item has one category.
+- **Shown on site** switched off hides the category and everything published in it. Those items read **Hidden**. Switch it on to bring them back.
+- Deleting a category keeps its items, without a category. If the category was hidden, its published items become drafts, so nothing reappears by accident.
+
+## Services and clients
+
+**Services**: press **New service**, fill in the title and description (English required, Arabic optional) and press **Add service**. Drag to reorder. **Shown on site** switches one off without deleting it.
+
+**Clients** are the logos on your home page. Press **New client**, give a **Name** (and if you like **Industry** and **Website**), upload a **Logo** (a light logo on a transparent PNG or WebP works best) and set its size with **Height in the logo wall** and **Height in the moving strip**. **Show in the logo wall** and **Show in the moving strip** choose where it appears. Press **Add client**.
+
+## Downloads
+
+Things you give away: tools, presets, scripts, packs. They appear on your Downloads page.
+
+### Create one
+
+1. **Downloads**, then **New download**.
+2. Give it a **Title**, choose a category if you like, and press **Create draft**.
+
+### Add the files
+
+Under **Files & versions**, drop your files on **Drop files to start version 1.0**, or click it to choose. You can add several. For each file you can write a **Label** and a **Platform** (for example Windows or macOS), and choose which one is the **Main download**. Drag to reorder.
+
+Files can be archives (such as ZIP), apps, presets, LUTs, documents or media, up to 5 GB each.
+
+### A new version later
+
+Press **New version**, check the **Version** number, write **What changed**, and press **Create version**. Leave **Make it the current version** on if it should be what the download button gives. Then drop its files. Until a new current version has a file, visitors keep getting the last one that has. Older versions stay available under **Older versions**; **Make current** switches back.
+
+### Cover, screenshots, words and links
+
+- **Picture on the card** is the cover. Without one the site draws a poster from the file type.
+- **Screenshots**: up to 12; the first one leads. Drag to reorder. Changes to screenshots are saved at once.
+- **Title**, **File type**, **Short summary**, **Description** and **Tags** describe it.
+- Under **Links**, **Docs** and **GitHub** add buttons to other pages. Use full addresses starting with `https://`.
+- **Featured** gives it a wide card at the top of the Downloads page. The home page shows up to three downloads as soon as any is live: featured ones first, then the newest.
+
+Press **Save changes**, then **Publish**. If **Publish** is greyed out, the line **Before you can publish:** says why. **View page** opens the live page.
+
+**Delete this download** removes the page and every file of every version.
+
+The buttons above the list filter it: **All**, **Live**, **Drafts** and **Hidden**, plus **No files yet** when a published download has no file.
+
+## Files
+
+**Files** lists everything stored for your site, and where each thing is used. You cannot delete a file that is in use; change the cut, download or client that uses it.
+
+- **Unused** means nothing on the site uses it, for example an upload you did not save. **Delete unused** removes them (files uploaded in the last hour are kept). Unused files are also removed by themselves after two days, when you next open the Overview.
+- **Broken** means the stored file no longer matches what you uploaded, so it has been taken off the site. You will see **This file changed after it was uploaded and was taken off the site. Upload it again.** Press **Replace** and upload it again. If this happens and you did nothing, tell your developer.
+- **Unfinished uploads** are uploads that stopped part way; **Clear** removes old ones.
+- **Public media** is what anyone can see on the site. **Private downloads** are handed out only through the download buttons.
+
+## Site settings
+
+Each tab saves on its own with **Save changes**; **Discard** throws away what you have not saved.
+
+| Tab | What you change there |
+| --- | --- |
+| **General** | **Available for work** (the green badge and the availability notices, including the words after your location in the contact section), the **Behance profile link** behind the view-archive link, **Show download counts on the site**, and the **Search title** and **Search description** that search engines show. |
+| **Contact & social** | The email address, WhatsApp link and number, and the Behance, Instagram, TikTok and LinkedIn buttons. Changing the email here changes what the page shows, not where the contact form's messages arrive. To change that, ask your developer: it is a hosting setting (`CONTACT_INBOX`), with no code change. |
+| **Numbers** | The four counters in the About section. |
+| **Skills** | The skill bars (**Add a skill**) and the list of AI tools. |
+| **Crafts** | The craft chips (**Add a craft**), in English and Arabic. |
+| **Experience** | The timeline scenes (**Add a scene**): period, colour, layout, titles and text. |
+| **Site texts** | Almost every other word on the site, in English and Arabic. Search for the words you want to change, type your version, and save. **Reset** goes back to the original. An empty Arabic box shows your English if you wrote one, or else the original Arabic. |
+
+## Security
+
+- **Change access code**: enter **Current code**, **New code** and **Confirm new code**, then **Update access code**. A code needs at least 8 characters, or 10 if it is only numbers. A sentence you can remember is best. Every other device is signed out.
+- **Signed-in devices**: each browser that is signed in. **Revoke** signs one out. **Sign out everywhere else** keeps only this one. Use it if you left the studio open somewhere.
+- **Sign-in attempts**: who tried, when and from which address. **Wrong code** entries you do not recognise mean someone is guessing; a long code keeps you safe.
+- **System status**: **All good** means the database and file storage answer. If it says **Needs attention**, send your developer a picture of that card. **Setup token** should read **Closed**.
+
+## When you are locked out
+
+**Too many tries**: after five wrong codes, sign-in pauses for up to 15 minutes. Wait for the timer. A browser you have signed in from before is not affected by a pause caused by other people, so try your usual one.
+
+You forgot the code: you need your developer, or access to the hosting account.
+
+1. In the hosting settings, add `ADMIN_SETUP_TOKEN` with a new secret of at least 24 characters, and redeploy.
+2. On the sign-in screen, press **Lost the code? Reset with the setup token**, paste the secret and choose a new code.
+3. Remove `ADMIN_SETUP_TOKEN` again and redeploy. While it is there, anyone who has it can take over the studio.
+
+**Not connected yet**: the studio cannot reach its database. Your public site keeps working in the meantime. Tell your developer.

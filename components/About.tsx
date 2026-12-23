@@ -5,58 +5,37 @@ import { useEffect, useRef } from "react";
 import { useLang } from "@/providers/LangProvider";
 import { Reveal } from "@/components/util/Reveal";
 import { SectionTag } from "@/components/util/SectionTag";
+import { SplitHeading } from "@/components/util/SplitHeading";
+import { Aurora } from "@/components/util/Aurora";
+import { prefersReducedMotion } from "@/lib/motion/env";
+import type { SiteSettings } from "@/lib/content/types";
+import portrait from "@/public/assets/kareem.webp";
 
 const mono = { fontFamily: "var(--font-mono), monospace" } as const;
 
 const counters = [
-  { count: 4, suffix: "+", color: "#FF6A2C", labelKey: "stat_years", rd: 0 },
-  { count: 8, suffix: "", color: "#33CFD6", labelKey: "stat_projects", rd: 60 },
-  { count: 1, suffix: "M+", color: "#F2EFE8", labelKey: "stat_views", rd: 120 },
-  { count: 10, suffix: "", color: "#F2EFE8", labelKey: "stat_brands", rd: 180 },
+  { id: "years", color: "#FF6A2C", labelKey: "stat_years", rd: 0 },
+  { id: "projects", color: "#33CFD6", labelKey: "stat_projects", rd: 60 },
+  { id: "views", color: "#F2EFE8", labelKey: "stat_views", rd: 120 },
+  { id: "brands", color: "#F2EFE8", labelKey: "stat_brands", rd: 180 },
 ] as const;
 
-export function About() {
+export function About({
+  stats,
+  available,
+}: {
+  stats: SiteSettings["stats"];
+  available: boolean;
+}) {
   const { t } = useLang();
   const sectionRef = useRef<HTMLElement | null>(null);
-
-  // Tilt (initTilt) — pointer-fine, reduced-motion skip.
-  useEffect(() => {
-    const root = sectionRef.current;
-    if (!root) return;
-    if (
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
-      !window.matchMedia("(pointer: fine)").matches
-    )
-      return;
-    const el = root.querySelector<HTMLElement>("[data-tilt]");
-    if (!el) return;
-    el.style.transition = "transform .3s cubic-bezier(.16,1,.3,1)";
-    el.style.transformStyle = "preserve-3d";
-    const p = el.parentElement;
-    if (!p) return;
-    const onMove = (e: MouseEvent) => {
-      const r = el.getBoundingClientRect();
-      const rx = ((e.clientY - (r.top + r.height / 2)) / r.height) * -8;
-      const ry = ((e.clientX - (r.left + r.width / 2)) / r.width) * 8;
-      el.style.transform = `perspective(900px) rotateX(${rx}deg) rotateY(${ry}deg)`;
-    };
-    const onLeave = () => {
-      el.style.transform = "perspective(900px) rotateX(0) rotateY(0)";
-    };
-    p.addEventListener("mousemove", onMove);
-    p.addEventListener("mouseleave", onLeave);
-    return () => {
-      p.removeEventListener("mousemove", onMove);
-      p.removeEventListener("mouseleave", onLeave);
-    };
-  }, []);
 
   // Counters (initCounters) — IO 0.6, ease ~1.6s, then final. Reduced → final now.
   useEffect(() => {
     const root = sectionRef.current;
     if (!root) return;
     const els = Array.from(root.querySelectorAll<HTMLElement>("[data-count]"));
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = prefersReducedMotion();
     if (reduced) {
       els.forEach((el) => (el.textContent = el.getAttribute("data-count") || ""));
       return;
@@ -98,8 +77,10 @@ export function About() {
         padding: "clamp(80px,12vh,150px) clamp(18px,5vw,64px)",
         maxWidth: 1320,
         margin: "0 auto",
+        isolation: "isolate",
       }}
     >
+      <Aurora warm="8% 34%" cool="92% 72%" />
       <SectionTag num="01" labelKey="sec_about" marginBottom={56} />
 
       <div
@@ -109,28 +90,30 @@ export function About() {
         {/* portrait */}
         <Reveal style={{ position: "relative" }}>
           <div
-            data-tilt
+            data-tilt="8"
             style={{
               position: "relative",
-              borderRadius: 8,
+              borderRadius: 20,
               overflow: "hidden",
               border: "1px solid rgba(255,255,255,.1)",
               aspectRatio: "4 / 5",
               background: "#111",
             }}
           >
-            <Image
-              src="/assets/kareem.png"
-              alt="Kareem Anis, video editor"
-              fill
-              sizes="(max-width: 900px) 90vw, 40vw"
-              priority
-              style={{
-                objectFit: "cover",
-                objectPosition: "50% 20%",
-                filter: "contrast(1.08) saturate(1.05)",
-              }}
-            />
+            <div data-portrait data-parallax="0.05" data-parallax-max="26">
+              <Image
+                src={portrait}
+                alt="Kareem Anis, video editor"
+                fill
+                placeholder="blur"
+                sizes="(max-width: 900px) 90vw, (max-width: 1320px) 41vw, 540px"
+                style={{
+                  objectFit: "cover",
+                  objectPosition: "50% 20%",
+                  filter: "contrast(1.08) saturate(1.05)",
+                }}
+              />
+            </div>
             <div
               aria-hidden="true"
               style={{
@@ -204,40 +187,41 @@ export function About() {
               }}
             />
           </div>
-          <div
-            style={{
-              position: "absolute",
-              bottom: -18,
-              right: -10,
-              background: "#08090C",
-              border: "1px solid rgba(255,255,255,.12)",
-              borderRadius: 100,
-              padding: "10px 18px",
-              display: "flex",
-              alignItems: "center",
-              gap: 9,
-              boxShadow: "0 12px 40px rgba(0,0,0,.6)",
-            }}
-          >
-            <span
+          {available ? (
+            <div
               style={{
-                width: 8,
-                height: 8,
+                position: "absolute",
+                bottom: -18,
+                right: -10,
+                background: "#08090C",
+                border: "1px solid rgba(255,255,255,.12)",
                 borderRadius: 100,
-                background: "#4ade80",
-                animation: "pulseDot 2.4s infinite",
+                padding: "10px 18px",
+                display: "flex",
+                alignItems: "center",
+                gap: 9,
+                boxShadow: "0 12px 40px rgba(0,0,0,.6)",
               }}
-            />
-            <span style={{ ...mono, fontSize: 11, letterSpacing: ".08em", color: "#cfd3da" }}>
-              {t("about_open")}
-            </span>
-          </div>
+            >
+              <span
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: 100,
+                  background: "#4ade80",
+                  animation: "pulseDot 2.4s infinite",
+                }}
+              />
+              <span style={{ ...mono, fontSize: 11, letterSpacing: ".08em", color: "#cfd3da" }}>
+                {t("about_open")}
+              </span>
+            </div>
+          ) : null}
         </Reveal>
 
         {/* bio */}
         <div>
-          <Reveal
-            as="h2"
+          <SplitHeading
             style={{
               margin: "0 0 28px",
               fontFamily: "var(--font-anton), sans-serif",
@@ -248,11 +232,11 @@ export function About() {
               textTransform: "uppercase",
               color: "#F2EFE8",
             }}
-          >
-            {t("about_h1")}
-            <br />
-            <span style={{ color: "#6B7079" }}>{t("about_h2")}</span>
-          </Reveal>
+            parts={[
+              { text: t("about_h1") },
+              { text: t("about_h2"), br: true, style: { color: "#6B7079" } },
+            ]}
+          />
           <Reveal
             as="p"
             delay={80}
@@ -288,19 +272,9 @@ export function About() {
           </Reveal>
 
           {/* counters */}
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(2,1fr)",
-              gap: 1,
-              background: "rgba(255,255,255,.08)",
-              border: "1px solid rgba(255,255,255,.08)",
-              borderRadius: 8,
-              overflow: "hidden",
-            }}
-          >
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: 12 }}>
             {counters.map((c) => (
-              <Reveal key={c.labelKey} delay={c.rd} style={{ background: "#0B0D11", padding: 24 }}>
+              <Reveal key={c.labelKey} delay={c.rd} data-panel data-spot style={{ borderRadius: 18, padding: 24 }}>
                 <div
                   style={{
                     fontFamily: "var(--font-anton), sans-serif",
@@ -309,8 +283,8 @@ export function About() {
                     lineHeight: 1,
                   }}
                 >
-                  <span data-count={c.count}>0</span>
-                  {c.suffix ? <span>{c.suffix}</span> : null}
+                  <span data-count={stats[c.id].value}>0</span>
+                  {stats[c.id].suffix ? <span>{stats[c.id].suffix}</span> : null}
                 </div>
                 <div
                   style={{

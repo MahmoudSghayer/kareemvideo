@@ -1,0 +1,203 @@
+# Architecture
+
+A Next.js 14 App Router application (plus one Pages Router file, `pages/500.tsx`). Postgres holds all metadata, two R2 buckets hold the files, and uploads and downloads travel directly between the browser and R2.
+
+## The pieces and why
+
+| Piece | Why |
+| --- | --- |
+| Public pages (`app/(site)/`) | Rendered from the database but cached, so visitors get static-like pages and the database is not on the path of each visit. |
+| Dashboard (`app/admin/`, `components/admin/`) | Server components load the first data; client components change it through `/api/admin/**`. |
+| Postgres (Drizzle) | Content, settings, sessions, attempts, rate limit counters and download counts. No separate cache or session store to run. |
+| Two R2 buckets | Public access is a setting of a whole bucket, so what anyone may read and what needs a signed link are kept apart. |
+| Presigned uploads and downloads | Files do not pass through the application, so host body limits and function time limits do not apply to them. |
+| Resend | Delivers contact form messages; nothing about them is stored. |
+
+## Data model
+
+The schema is `lib/db/schema.ts`; the SQL is in `drizzle/` (`0000` to `0002`). Primary keys are random UUIDs unless noted.
+
+| Table | What a row is | Relations | Indexes and constraints beyond the primary key |
+| --- | --- | --- | --- |
+| `admin_credentials` | The one access code hash. | | Check: `id = 1`. |
+| `admin_sessions` | A signed-in browser: token hash, address, user agent, last use, expiry, revocation. | | Unique `token_hash`; `expires_at`. |
+| `admin_devices` | A browser that has signed in before. Chooses a lockout counter only. | | Unique `token_hash`. |
+| `login_attempts` | One sign-in, setup or code change attempt (numeric id). | Holds a device id, not a foreign key. | `created_at`; `(ip, created_at)`; `(device_id, created_at)`. |
+| `rate_limit_events` | One counted request to a rate limited public route (numeric id). | | `(bucket, subject, created_at)`; `created_at`. |
+| `categories` | A category with scope `portfolio` or `download`, optional Arabic name, visibility flag. | Referenced by cuts and downloads. | Unique `(scope, slug)`; `(scope, sort_order)`. |
+| `media_assets` | One stored object: bucket, key, purpose, kind, size, dimensions, status, multipart state, `etag`, `link_expires_at`, `broken_at`. | Referenced by the tables below. | Unique `storage_key`; `(status, created_at)`; `kind`. |
+| `storage_tombstones` | An object of a deleted asset that a still-valid upload link could bring back; deleted again after `delete_after` (numeric id). | None: the asset row is already gone. | Unique `storage_key`. |
+| `portfolio_items` | A cut: video, image or link, draft or published, featured flag, order. | `media_asset_id`, `cover_asset_id`, `category_id` (all "set null"). | Unique `slug`; `(status, sort_order)`; `category_id`; unique `media_asset_id`; unique `cover_asset_id`. |
+| `services` | A service, English and optionally Arabic. | | |
+| `clients` | A client with an uploaded logo or a built-in `logo_path`, and where it shows. | `logo_asset_id` ("set null"). | Unique `logo_asset_id`. |
+| `downloads` | A downloadable product: texts, links, cover, status, total count. | `category_id`, `cover_asset_id` ("set null"). | Unique `slug`; `(status, sort_order)`; `category_id`; unique `cover_asset_id`. |
+| `download_versions` | A version of a download. | `download_id` (cascade). | Unique `(download_id, version)`; unique `download_id` where current, so at most one is current. |
+| `download_files` | A file in a version: label, platform, main flag, count. | `version_id` (cascade), `asset_id` ("restrict"). | `(version_id, sort_order)`; unique `asset_id`. |
+| `download_screenshots` | An ordered screenshot. | `download_id` (cascade), `asset_id` ("restrict"). | Unique `asset_id`. |
+| `download_events` | One counted download (numeric id). | `download_id` (cascade), `file_id` ("set null"). | `created_at`; `(download_id, created_at)`. |
+| `site_settings` | Key and JSON value. Also holds the `_seeded`, `_housekeeping` and `_cleanup` markers. | | |
+
+Deleting a category leaves its items uncategorised. "Restrict" means an asset row cannot be deleted while a file or screenshot points at it.
+
+What visitors may see is decided in one place, `lib/content/visibility.ts`: the item is published and either has no category or its category is visible. A download also needs a version with a ready file; while the current version has none, the newest version that has one is served. Assets marked broken are left out. Deleting a hidden category first turns its published items into drafts, so that nothing becomes visible by being deleted. In the dashboard these states read **Live**, **Draft**, **Hidden** and **No files yet**.
+
+## Where files live
+
+Each upload has a purpose, which fixes its bucket and folder (`lib/storage/file-rules.ts`).
+
+| Purpose | Bucket | Folder | Size limit |
+| --- | --- | --- | --- |
+| `portfolio-video` | public | `portfolio/video` | video |
+| `portfolio-image` | public | `portfolio/image` | image |
+| `cover` | public | `covers` | image |
+| `screenshot` | public | `screenshots` | image |
+| `client-logo` | public | `clients` | image |
+| `download-file` | private | `downloads` | download |
+
+The object key is `<R2_KEY_PREFIX>/<folder>/<asset id>/<sanitised file name>`. The prefix part is omitted when unset. The asset ID is a random UUID. The full key is stored in the row, so changing the prefix affects only new uploads. A public address is `R2_PUBLIC_BASE_URL` followed by the key and is computed when read, so the base address can change without touching the database. The health check also writes and then deletes objects under `_health/` in the public bucket.
+
+### Asset lifecycle
+
+1. `pending`: the row exists and an upload URL has been issued.
+2. `ready`: the stored object has been verified.
+3. `deleting`: a tombstone. The object is to be removed. The row is deleted only after the object is gone, so a failed removal is retried instead of being forgotten.
+
+A `ready` asset can also be **broken** (`broken_at`): its stored object no longer matches the ETag recorded when it was verified. It is then left out of public pages and shown as broken in the dashboard.
+
+### Cleaning up
+
+- **Replaced or removed files.** The content services mark an asset `deleting` in the same transaction that removes the last reference to it, then delete the object immediately after the commit. Anything that fails stays `deleting`. If the asset's single upload link could still be alive, a `storage_tombstones` row schedules a second delete.
+- **Housekeeping** (`lib/content/admin/housekeeping.ts`) retries old tombstones, discards uploads still `pending` after 24 hours, removes `ready` assets older than 48 hours that nothing references, performs due second deletes, looks once more at uploads whose link has died (a changed object is deleted and the asset marked broken) and prunes old log rows. It handles up to 25 files per step and runs at most once an hour, when the dashboard's Overview is opened or `GET /api/admin/stats/overview` is requested.
+- **Cleanup on other requests.** Any signed-in dashboard API request also runs the security part of this: due second deletes, another look at changed files, stale `pending` uploads and failed deletions, up to 10 per step. Each server instance asks at most once every 10 minutes, and the `_cleanup` marker lets one instance win each period, so with several instances the gap can approach 20 minutes. It holds the request for at most about 1.5 seconds. Removing unused files and pruning old log rows are not part of it. **There is no scheduled job.**
+- **Manual cleanup.** The Files page, or `POST /api/admin/assets/cleanup` with any of `unused`, `pending` and `deleting` set to `true`. Unused files completed within the last 60 minutes are kept, because a form may not have been saved yet.
+
+## Three flows
+
+### A save reaching the public page
+
+1. A dashboard client component calls `api.post`, `api.patch` and so on (`lib/admin/api.ts`).
+2. The route is wrapped in `adminRoute`: session, same origin, database configured. It validates the body with Zod and calls a service in `lib/content/admin/`, which writes in a transaction.
+3. The route calls `revalidateContent()`, which runs `revalidateTag("content")`.
+4. On success the browser waits 1.5 seconds (so several quick saves count once), then requests `/` and `/downloads`, plus the download's own page where known, without cookies. The page is rebuilt for this request, not for a visitor. Sign-in and upload calls do not trigger it.
+
+### An upload
+
+All these calls require a session and a same-origin request. Code: `lib/storage/uploads.ts` on the server, `lib/admin/upload*.ts` in the browser.
+
+1. `POST /api/admin/uploads` with `purpose`, `filename`, `contentType`, `size` and optionally `meta` (width, height, duration, a small blur placeholder).
+2. The server checks the file name, the extension against the purpose, the declared type against the extension, and the size. It inserts a `pending` asset.
+3. Up to 64 MiB: one presigned PUT URL, valid 15 minutes, signed for that content type, exact length, `Cache-Control: public, max-age=14400` and `If-None-Match: *`, so it can create the object once. The browser PUTs the file with those headers.
+4. Above 64 MiB: multipart. Parts are at least 16 MiB, at most 1000. The browser asks `POST /api/admin/uploads/[assetId]/parts` for up to 50 URLs at a time (valid one hour, each bound to its part's length) and PUTs each part, keeping the `ETag` storage returns.
+5. `POST /api/admin/uploads/[assetId]/complete`. For multipart the body must list every part's ETag; the server compares them with what storage holds, and checks count, numbering and total size before completing.
+6. The server checks the stored object: the announced size, and for public files that the first 32 bytes match the extension's signature; then that no `Content-Encoding` or `Content-Disposition` was added and that `Cache-Control`, if present, is the expected one (ignoring letter case and spaces around `,` and `=`). A header difference answers 422 `upload_headers_mismatch`, naming the headers; other failures answer 422 `upload_verification_failed`. It records the object's ETag. A failed check discards the object, except that a multipart upload which is incomplete, or whose object is not there yet, is only refused: another instance may still be assembling it. The browser aborts it, or cleanup removes it after 24 hours. Calls to complete one upload take turns within a server instance, and calling `complete` again returns the same result.
+7. Another call attaches the asset to content (for example creating a cut with `mediaAssetId`). Attaching checks that it is ready, not broken, uploaded for that slot and not already used.
+
+`POST /api/admin/uploads/[assetId]/abort` cancels an unfinished upload. Public files are stored with the canonical type of their extension; files in the private bucket as `application/octet-stream`.
+
+### A download
+
+`GET /api/downloads/file/[fileId]`, public:
+
+1. Rate limit: 60 requests per minute per address and 600 across the site.
+2. Look up the file. It must be ready, not broken, and belong to a publicly visible download, otherwise 404.
+3. Compare the stored object's ETag with the recorded one; a mismatch answers 503 and is logged.
+4. Sign a GET URL for the private bucket, valid 5 minutes, which forces a download with the original file name and answers `Cache-Control: private, no-store`.
+5. Count it, at most once per hour for each address and file (every time if the address is unknown), unless it is a prefetch or preview or looks like a crawler. At most 600 downloads per minute are counted across the site.
+6. Redirect (302) to the signed URL.
+
+The button on the site is a plain link, so it works without JavaScript. With JavaScript it first sends `HEAD`, which does the same checks without counting and has its own budgets of the same size, so a refusal can be shown on the page. The dashboard fetches a file through `GET /api/admin/assets/[id]/download`.
+
+## Sign-in and sessions
+
+Code: `lib/auth/`. Rules and lifetimes are listed in [Security](SECURITY.md).
+
+1. `POST /api/admin/auth/login` records the attempt as a failure before checking it, so parallel guesses cannot all pass under the limit, and marks it successful afterwards.
+2. The code is verified against the scrypt hash. A session row is created with the SHA-256 of a random token, and the token is set as an HttpOnly cookie. A second cookie marks the browser as a known device.
+3. `middleware.ts` rejects requests to `/admin` and `/api/admin` that have no session cookie (401 for the API, a redirect to `/admin/login` for pages). It only checks presence. The login, setup and session endpoints are exempt.
+4. The real check is `adminRoute` in `lib/http/admin-route.ts` for API handlers, and `requireAdmin()` in `lib/auth/guards.ts` for server components. **Every new protected handler or page must use one of them.**
+
+## Dashboard API conventions
+
+- Every handler under `app/api/admin/` is wrapped in `adminRoute` (or `publicAdminRoute` for sign-in, setup and session), exports `runtime = "nodejs"` and `dynamic = "force-dynamic"`, and calls `revalidateContent()` after a change visitors can see.
+- Responses are `{"ok":true,"data":...}` or `{"ok":false,"error":{"code","message","fields?"}}`, with `Cache-Control: no-store`. `fields` maps a dotted path to messages. The wrapper enforces the same-origin rule on anything but GET and HEAD and maps validation errors to 400, a missing database or storage to 503, and unexpected errors to 500. JSON bodies are limited to 1 MiB, and reading stops there.
+- Validation lives on the server, in Zod schemas: `lib/content/schemas.ts`, `lib/storage/schemas.ts`, and the plain modules `lib/storage/file-rules.ts` and `lib/auth/pin-policy.ts`, which the browser shares.
+- **Never import Zod, or a module that imports it, into a dashboard client component.** Zod probes `new Function` when loaded, which the dashboard's content security policy refuses, and it adds weight to the bundle. Send the request and show the field errors the server returns. Where a rule is needed before sending, copy it into a plain module (as `components/admin/downloads/model.ts` does). Types may be imported with `import type`.
+- The client side goes through `lib/admin/api.ts`, which turns error bodies into `ApiError`, sends an expired session to the sign-in page and warms public pages after a change.
+
+## How public pages get their data
+
+`app/(site)/page.tsx`, the downloads pages and the sitemap use the cached getters in `lib/content/public.ts` (`getCachedHomeContent`, `getCachedDownloadsIndex`, `getCachedDownloadBySlug`, `getCachedPublishedDownloadSlugs`, `getCachedPublicSettings`). The uncached ones are for tests and scripts.
+
+- Cached results carry the tag `content` and pages are revalidated every 300 seconds. Saving in the dashboard invalidates the tag.
+- `app/sitemap.ts` is built on each request from the cached query, so publishing and unpublishing show in it at once.
+- A new build does not show content cached by an earlier one. `npm run build` and `vercel-build` delete `.next/cache/fetch-cache` first (`scripts/clear-data-cache.mjs`), and during `next build` the content cache uses keys of its own, so prerendered pages are made from the database and still carry the tag.
+- Download counts do not invalidate it, and neither do changes made directly in the database; both appear on the timed revalidation.
+
+| Situation | Result |
+| --- | --- |
+| No `DATABASE_URL` | Built-in default content; the downloads lists are empty. |
+| A query fails during `next build` | Built-in default content, and a log line. (`vercel-build` runs migrations first, so an unreachable database already fails there.) |
+| A query fails at run time | The getter throws, so defaults never replace the owner's content. Next.js keeps serving the last good page where it has one; otherwise the visitor gets the "Dropped frame" screen (`pages/500.tsx`). |
+
+Stored settings are repaired on read (`lib/content/settings-repair.ts`): fields added since the row was written take their defaults.
+
+## Performance decisions on the public site
+
+- **Cached rendering**, as above, and pages rebuilt right after a save by the dashboard itself.
+- **Three.js loads only when the hero scene will run**: a wide screen with a fine pointer, motion allowed, data saver off, WebGL2 present, after the loading screen and an idle moment (`components/hero3d/Hero3D.tsx`).
+- **The viewer for cuts and the home page's download teaser are separate chunks**, loaded only when used.
+- **The dashboard has its own Tailwind build** (`tailwind.admin.config.ts`, `app/admin/admin.css`), so visitors do not download its styles. A component the dashboard renders from another folder must be listed there.
+- **Images** go through `next/image` with sizes per layout; the dashboard downscales pictures before uploading them.
+- **The site is readable without JavaScript**: one `noscript` stylesheet (`components/NoScript.tsx`) undoes the states that scripts would otherwise reveal. New animations that start hidden need a rule there.
+
+## Rate limiting
+
+| What | Where | Limit |
+| --- | --- | --- |
+| Sign-in, setup and code change | `lib/auth/rate-limit.ts`, `login_attempts` | Lockout rules in [Security](SECURITY.md#lockout) |
+| Contact form | `lib/content/rate-limit.ts`, `rate_limit_events` | 5 per 10 minutes per address, 60 per hour in total |
+| Download links | same | 60 per minute per address and 600 in total, each separately for `GET` and `HEAD` |
+| Download counting | same, and `lib/content/file-download.ts` | Once per hour per address and file; 600 per minute in total |
+
+All but the first fail open: without a database, or if the query fails, the request is allowed. The address is stored as a keyed hash that changes daily. When the address is unknown, per-address limits are skipped and only the totals apply.
+
+## Conventions for contributors
+
+- **Public components** use inline `style` objects, with hover and responsive rules in `app/globals.css` keyed on `data-*` attributes. Animation uses Framer Motion's `LazyMotion` with `m` components. Respect `prefers-reduced-motion` and keep the Arabic right-to-left layout working. Visible words come from `lib/i18n.ts` (both languages), where the owner can override them.
+- **Dashboard code** uses Tailwind classes with the shared theme (`tailwind.theme.ts`) and the kit in `components/admin/ui/`.
+- **Server only.** Modules that touch secrets or the database import `server-only`. `lib/db/schema.ts` must not, and must not use `@/` imports, because `drizzle-kit` loads it.
+- **Environment variables** are read through `lib/env.ts` where possible. Add new ones to `.env.example`, the [README table](../README.md#environment-variables) and [Setup](SETUP.md).
+- **Logging** of errors goes through `describeError`, which leaves out query parameters and row values.
+
+### Adding a migration
+
+1. Edit `lib/db/schema.ts`.
+2. Generate the SQL:
+
+```bash
+npm run db:generate
+```
+
+3. Read the new file in `drizzle/`, and commit it together with `drizzle/meta/`.
+4. Apply it:
+
+```bash
+npm run db:migrate
+```
+
+On Vercel the next deploy applies it. Do not edit a migration that has already been applied. On Supabase, enable row level security on any new table.
+
+## Adding a content type
+
+1. Add the table to `lib/db/schema.ts` and generate a migration.
+2. Add input schemas to `lib/content/schemas.ts` and the returned shapes to `lib/content/types.ts`.
+3. Write the service in `lib/content/admin/`, using the helpers in `common.ts` (transactions, ordering, slugs, asset claiming).
+4. Add routes under `app/api/admin/`, following the conventions above.
+5. If it holds files:
+   - add an upload purpose in `lib/storage/file-rules.ts` if none fits;
+   - **add the new reference to both `findUsage` and `referenced` in `lib/content/admin/common.ts`**, and to the usage type and its label in the Files screen. Otherwise cleanup treats the files as abandoned and deletes them;
+   - put a unique index on the asset column with a name ending `_asset_id_unique`;
+   - claim assets with `claimAssets` and release them with `tombstoneUnused` then `purgeNow`.
+6. Add the dashboard screen: a page under `app/admin/(dashboard)/` that calls `requireAdmin()`, a component under `components/admin/`, and an entry in `components/admin/nav.ts`.
+7. If visitors see it: add the query and its cached getter to `lib/content/public.ts`, apply the visibility rule, render it under `app/(site)/`, and add its address to `app/sitemap.ts` and, if it is a new page, to the pages warmed in `lib/admin/api.ts`.
+8. Extend the statistics (`stats.ts`) and the seed (`lib/db/seed.ts`, `lib/content/defaults.ts`) if needed, and add tests.

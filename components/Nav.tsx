@@ -1,81 +1,136 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { useLang } from "@/providers/LangProvider";
+import { TransitionLink } from "@/components/transition/TransitionLink";
+import { onScrollFrame } from "@/lib/motion/scroll";
 import type { I18nKey } from "@/lib/i18n";
 
-const LINKS: { id: string; key: I18nKey }[] = [
-  { id: "about", key: "nav_about" },
-  { id: "work", key: "nav_work" },
-  { id: "skills", key: "nav_skills" },
-  { id: "experience", key: "nav_exp" },
-  { id: "services", key: "nav_services" },
+const LINKS: { id: string; href: string; key: I18nKey }[] = [
+  { id: "about", href: "/#about", key: "nav_about" },
+  { id: "work", href: "/#work", key: "nav_work" },
+  { id: "skills", href: "/#skills", key: "nav_skills" },
+  { id: "experience", href: "/#experience", key: "nav_exp" },
+  { id: "services", href: "/#services", key: "nav_services" },
+  { id: "downloads", href: "/downloads", key: "nav_downloads" },
 ];
 
-export function Nav() {
+const mono = { fontFamily: "var(--font-mono), monospace" } as const;
+const INDICATOR_BASE = 100;
+
+export function Nav({ hasDownloads }: { hasDownloads: boolean }) {
+  const links = hasDownloads ? LINKS : LINKS.filter((l) => l.id !== "downloads");
   const { t, lang, toggle } = useLang();
+  const pathname = usePathname() ?? "";
   const navRef = useRef<HTMLElement | null>(null);
   const scrubRef = useRef<HTMLDivElement | null>(null);
-  const [active, setActive] = useState<string>("");
+  const linksRef = useRef<HTMLDivElement | null>(null);
+  const indicatorRef = useRef<HTMLSpanElement | null>(null);
+  const burgerRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const linkChosen = useRef(false);
+  const [section, setSection] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
 
-  // scrub width + nav blur (imperative — high frequency)
+  const active = pathname.startsWith("/downloads")
+    ? "downloads"
+    : pathname === "/"
+      ? section
+      : "";
+
   useEffect(() => {
-    const onScroll = () => {
-      const y = window.scrollY;
-      const h = document.documentElement.scrollHeight - innerHeight;
-      const p = h > 0 ? y / h : 0;
-      if (scrubRef.current) scrubRef.current.style.width = p * 100 + "%";
-      const nav = navRef.current;
-      if (nav) {
-        if (y > 40) {
-          nav.style.background = "rgba(8,9,12,.72)";
-          nav.style.backdropFilter = "blur(14px)";
-          (nav.style as CSSStyleDeclaration).setProperty("-webkit-backdrop-filter", "blur(14px)");
-          nav.style.borderBottomColor = "rgba(255,255,255,.08)";
-          nav.style.paddingTop = "12px";
-          nav.style.paddingBottom = "12px";
-        } else {
-          nav.style.background = "transparent";
-          nav.style.backdropFilter = "none";
-          nav.style.borderBottomColor = "transparent";
-          nav.style.paddingTop = "18px";
-          nav.style.paddingBottom = "18px";
-        }
+    let scrolled: boolean | null = null;
+    return onScrollFrame(({ y, max }) => {
+      if (scrubRef.current) scrubRef.current.style.transform = `scaleX(${max > 0 ? y / max : 0})`;
+      const next = y > 40;
+      if (next !== scrolled) {
+        scrolled = next;
+        navRef.current?.toggleAttribute("data-scrolled", next);
       }
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    onScroll();
-    return () => window.removeEventListener("scroll", onScroll);
+    });
   }, []);
 
-  // scroll-spy
+  // Scroll-spy (home only). The hero is observed too so the highlight clears there.
   useEffect(() => {
-    const sections = LINKS.map((l) => document.getElementById(l.id)).filter(
-      Boolean
-    ) as HTMLElement[];
-    if (!sections.length) return;
+    setSection("");
+    if (pathname !== "/") return;
+    const sections = ["home", ...LINKS.map((l) => l.id)]
+      .map((id) => document.getElementById(id))
+      .filter((el): el is HTMLElement => el !== null);
     const io = new IntersectionObserver(
-      (ents) => {
-        ents.forEach((ent) => {
-          if (ent.isIntersecting) setActive(ent.target.id);
+      (entries) => {
+        entries.forEach((e) => {
+          if (e.isIntersecting) setSection(e.target.id === "home" ? "" : e.target.id);
         });
       },
       { rootMargin: "-45% 0px -50% 0px" }
     );
     sections.forEach((s) => io.observe(s));
     return () => io.disconnect();
-  }, []);
+  }, [pathname]);
 
-  // lock body scroll when mobile menu open
+  // Sliding indicator under the active link.
   useEffect(() => {
-    document.body.style.overflow = menuOpen ? "hidden" : "";
+    const wrap = linksRef.current;
+    const bar = indicatorRef.current;
+    if (!wrap || !bar) return;
+    const place = () => {
+      const link = active ? wrap.querySelector<HTMLElement>(`[data-nav-id="${active}"]`) : null;
+      if (!link || !link.offsetWidth) {
+        bar.style.opacity = "0";
+        return;
+      }
+      bar.style.opacity = "1";
+      bar.style.transform = `translateX(${link.offsetLeft}px) scaleX(${link.offsetWidth / INDICATOR_BASE})`;
+    };
+    place();
+    const ro = new ResizeObserver(place);
+    ro.observe(wrap);
+    wrap.querySelectorAll("a").forEach((a) => ro.observe(a));
+    return () => ro.disconnect();
+  }, [active, lang, hasDownloads]);
+
+  useEffect(() => setMenuOpen(false), [pathname]);
+
+  useEffect(() => {
+    const nav = navRef.current;
+    const menu = menuRef.current;
+    const burger = burgerRef.current;
+    if (!menuOpen || !nav || !menu || !burger) return;
+    linkChosen.current = false;
+    const links = Array.from(menu.querySelectorAll<HTMLElement>("a"));
+    // The nav strip stays on screen above the menu, so only the page behind is inert.
+    const behind = document.querySelectorAll<HTMLElement>("#site > main, #site > footer");
+    behind.forEach((el) => el.setAttribute("inert", ""));
+    document.body.style.overflow = "hidden";
+    // Lenis scrolls programmatically, so overflow alone does not stop the wheel. Set on
+    // body, not the menu, because the nav strip sits above the menu.
+    document.body.setAttribute("data-lenis-prevent", "");
+    links[0]?.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+      if (e.key !== "Tab" || e.ctrlKey || e.metaKey || e.altKey) return;
+      e.preventDefault();
+      // Read at key time: which nav controls are displayed depends on the width.
+      const items = [...Array.from(nav.querySelectorAll<HTMLElement>("a[href], button")), ...links].filter(
+        (el) => el.getClientRects().length > 0
+      );
+      const at = items.indexOf(document.activeElement as HTMLElement);
+      const step = e.shiftKey ? -1 : 1;
+      (at < 0 ? links[0] : items[(at + step + items.length) % items.length]).focus();
+    };
+    window.addEventListener("keydown", onKey);
     return () => {
+      behind.forEach((el) => el.removeAttribute("inert"));
       document.body.style.overflow = "";
+      document.body.removeAttribute("data-lenis-prevent");
+      window.removeEventListener("keydown", onKey);
+      if (!linkChosen.current) burger.focus({ preventScroll: true });
     };
   }, [menuOpen]);
 
-  // auto-close mobile menu when crossing to wide (mirrors applyResp: if (wide && open) setMenu(false))
+  // auto-close the mobile menu when crossing to the wide layout
   useEffect(() => {
     const onResize = () => {
       if (window.innerWidth > 900) setMenuOpen(false);
@@ -84,53 +139,25 @@ export function Nav() {
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  const mono = { fontFamily: "var(--font-mono), monospace" } as const;
-
   return (
     <>
       {/* scroll scrubber */}
-      <div
-        aria-hidden="true"
-        style={{
-          position: "fixed",
-          top: 0,
-          left: 0,
-          right: 0,
-          height: 3,
-          zIndex: 9995,
-          background: "rgba(255,255,255,.06)",
-        }}
-      >
-        <div
-          ref={scrubRef}
-          style={{
-            height: "100%",
-            width: "0%",
-            background: "linear-gradient(90deg,#FF6A2C,#33CFD6)",
-            boxShadow: "0 0 14px rgba(51,207,214,.6)",
-            transition: "width .1s linear",
-          }}
-        />
+      <div aria-hidden="true" data-scrub>
+        <div ref={scrubRef} data-scrub-fill />
       </div>
 
-      {/* nav */}
-      <nav
-        ref={navRef}
-        style={{
-          position: "fixed",
-          top: 0,
-          left: 0,
-          right: 0,
-          zIndex: 9000,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          padding: "18px clamp(18px,5vw,64px)",
-          transition: "background .4s,backdrop-filter .4s,border-color .4s,padding .4s",
-          borderBottom: "1px solid transparent",
-        }}
-      >
-        <a href="#home" data-magnetic style={{ display: "flex", alignItems: "center", gap: 10 }}>
+      <nav ref={navRef} data-nav>
+        <TransitionLink
+          href="/"
+          data-magnetic
+          aria-label="Kareem Anis — home"
+          // On the home page the path does not change, so nothing else would close the menu.
+          onClick={() => {
+            linkChosen.current = true;
+            setMenuOpen(false);
+          }}
+          style={{ display: "flex", alignItems: "center", gap: 10 }}
+        >
           <span
             style={{
               fontFamily: "var(--font-anton), sans-serif",
@@ -151,25 +178,22 @@ export function Nav() {
               boxShadow: "0 0 10px #FF6A2C",
             }}
           />
-        </a>
+        </TransitionLink>
 
-        <div data-navlinks style={{ alignItems: "center", gap: 30 }}>
-          {LINKS.map((l) => (
-            <a
+        <div data-navlinks ref={linksRef}>
+          {links.map((l) => (
+            <TransitionLink
               key={l.id}
-              href={`#${l.id}`}
+              href={l.href}
               data-navlink
-              style={{
-                fontSize: 13,
-                fontWeight: 600,
-                letterSpacing: ".04em",
-                color: active === l.id ? "#F2EFE8" : "#9AA0AA",
-                transition: "color .3s",
-              }}
+              data-nav-id={l.id}
+              data-active={active === l.id || undefined}
+              aria-current={active === l.id ? "true" : undefined}
             >
               {t(l.key)}
-            </a>
+            </TransitionLink>
           ))}
+          <span ref={indicatorRef} data-nav-indicator aria-hidden="true" />
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
@@ -198,11 +222,12 @@ export function Nav() {
             <span style={{ color: lang === "ar" ? "#F2EFE8" : "#6B7079" }}>ع</span>
           </button>
 
-          <a
-            href="#contact"
+          <TransitionLink
+            href="/#contact"
             data-magnetic
             data-cursor="say hi"
             data-navcta
+            data-btn
             style={{
               padding: "10px 20px",
               background: "#F2EFE8",
@@ -214,69 +239,40 @@ export function Nav() {
             }}
           >
             {t("cta_talk")}
-          </a>
+          </TransitionLink>
 
           <button
+            ref={burgerRef}
             data-burger
             onClick={() => setMenuOpen((v) => !v)}
             aria-label="Menu"
-            style={{
-              flexDirection: "column",
-              gap: 5,
-              background: "none",
-              border: "none",
-              padding: 6,
-            }}
+            aria-expanded={menuOpen}
+            aria-controls="mobile-menu"
           >
-            <span style={{ width: 24, height: 2, background: "#F2EFE8", display: "block" }} />
-            <span style={{ width: 24, height: 2, background: "#F2EFE8", display: "block" }} />
+            <span />
+            <span />
           </button>
         </div>
       </nav>
 
-      {/* mobile menu */}
-      <div
-        data-mobilemenu
-        style={{
-          position: "fixed",
-          inset: 0,
-          zIndex: 8999,
-          background: "rgba(8,9,12,.98)",
-          backdropFilter: "blur(8px)",
-          display: menuOpen ? "flex" : "none",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: 8,
-        }}
-      >
-        {LINKS.map((l) => (
-          <a
+      <div ref={menuRef} id="mobile-menu" data-mobilemenu data-open={menuOpen || undefined}>
+        {[...links, { id: "contact", href: "/#contact", key: "nav_contact" as const }].map((l, i) => (
+          <TransitionLink
             key={l.id}
-            href={`#${l.id}`}
-            onClick={() => setMenuOpen(false)}
+            href={l.href}
+            onClick={() => {
+              linkChosen.current = true;
+              setMenuOpen(false);
+            }}
+            data-active={active === l.id || undefined}
             style={{
-              fontFamily: "var(--font-anton), sans-serif",
-              fontSize: 38,
-              textTransform: "uppercase",
-              color: "#F2EFE8",
+              transitionDelay: menuOpen ? `${60 + i * 45}ms` : "0ms",
+              color: l.id === "contact" ? "#FF6A2C" : "#F2EFE8",
             }}
           >
             {t(l.key)}
-          </a>
+          </TransitionLink>
         ))}
-        <a
-          href="#contact"
-          onClick={() => setMenuOpen(false)}
-          style={{
-            fontFamily: "var(--font-anton), sans-serif",
-            fontSize: 38,
-            textTransform: "uppercase",
-            color: "#FF6A2C",
-          }}
-        >
-          {t("nav_contact")}
-        </a>
       </div>
     </>
   );

@@ -3,27 +3,29 @@
 import { useLang } from "@/providers/LangProvider";
 import { Reveal } from "@/components/util/Reveal";
 import { SectionTag } from "@/components/util/SectionTag";
-import { services } from "@/lib/skills";
+import { SplitHeading } from "@/components/util/SplitHeading";
+import { Aurora } from "@/components/util/Aurora";
+import type { PublicService } from "@/lib/content/types";
 
 const mono = { fontFamily: "var(--font-mono), monospace" } as const;
 const anton = "var(--font-anton), sans-serif";
 
-export function Services() {
-  const { t } = useLang();
+export function Services({ services }: { services: PublicService[] }) {
+  const { t, lang } = useLang();
   return (
     <section
       id="services"
       style={{
         position: "relative",
         padding: "clamp(80px,12vh,150px) clamp(18px,5vw,64px)",
-        background: "#0A0B0F",
-        borderTop: "1px solid rgba(255,255,255,.06)",
+        isolation: "isolate",
       }}
+      data-band
     >
+      <Aurora warm="78% 18%" cool="16% 78%" />
       <div style={{ maxWidth: 1320, margin: "0 auto" }}>
         <SectionTag num="05" labelKey="sec_services" />
-        <Reveal
-          as="h2"
+        <SplitHeading
           style={{
             margin: "0 0 56px",
             fontFamily: anton,
@@ -34,24 +36,13 @@ export function Services() {
             textTransform: "uppercase",
             color: "#F2EFE8",
           }}
-        >
-          {t("services_h")}
-        </Reveal>
+          parts={[{ text: t("services_h") }]}
+        />
 
-        <div
-          data-services-grid
-          style={{
-            display: "grid",
-            gap: 1,
-            background: "rgba(255,255,255,.08)",
-            border: "1px solid rgba(255,255,255,.08)",
-            borderRadius: 10,
-            overflow: "hidden",
-          }}
-        >
-          {services.map((s) => (
-            <Reveal key={s.no} delay={s.rd} data-svc style={{ background: "#0B0D11", padding: "clamp(24px,3vw,38px)" }}>
-              <div style={{ ...mono, fontSize: 12, color: "#FF6A2C", marginBottom: 22 }}>{s.no}</div>
+        <div data-services-grid style={{ display: "grid", gap: 14 }}>
+          {services.map((s, i) => (
+            <Reveal key={s.id} delay={(i % 3) * 40} data-svc data-spot style={{ padding: "clamp(24px,3vw,38px)" }}>
+              <div style={{ ...mono, fontSize: 12, color: "#FF6A2C", marginBottom: 22 }}>S{String(i + 1).padStart(2, "0")}</div>
               <h3
                 style={{
                   margin: "0 0 10px",
@@ -62,9 +53,9 @@ export function Services() {
                   color: "#F2EFE8",
                 }}
               >
-                {t(s.titleKey)}
+                {(lang === "ar" && s.title.ar) || s.title.en}
               </h3>
-              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.6, color: "#9AA0AA" }}>{t(s.bodyKey)}</p>
+              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.6, color: "#9AA0AA" }}>{(lang === "ar" && s.description.ar) || s.description.en}</p>
             </Reveal>
           ))}
         </div>
