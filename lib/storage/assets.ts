@@ -99,10 +99,16 @@ async function isStillReferenced(assetId: string): Promise<boolean> {
 }
 
 /** The object as storage holds it now, or null when there is none. */
-export async function storedObject(bucket: "public" | "private", key: string) {
+export async function storedObject(
+  bucket: "public" | "private",
+  key: string,
+  { timeoutMs }: { timeoutMs?: number } = {},
+) {
   const { s3, env } = getStorage();
   try {
-    return await s3.send(new HeadObjectCommand({ Bucket: bucketName(env, bucket), Key: key }));
+    return await s3.send(new HeadObjectCommand({ Bucket: bucketName(env, bucket), Key: key }), {
+      abortSignal: timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs),
+    });
   } catch (error) {
     const { name } = error as { name?: string };
     if (name === "NotFound" || name === "NoSuchKey") return null;

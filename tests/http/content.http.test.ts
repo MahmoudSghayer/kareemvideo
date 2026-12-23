@@ -127,6 +127,32 @@ describe.skipIf(!enabled)("content HTTP contract", () => {
     }
   });
 
+  it("does not let a tab with an old copy undo another save", async () => {
+    const opened = await ok("GET", "/api/admin/settings");
+    const { general } = opened.settings;
+    const baseVersion = opened.versions.general;
+    expect((await ok("GET", "/api/admin/settings/texts")).versions).toEqual(opened.versions);
+
+    const url = "/api/admin/settings/general";
+    const a = await ok("PUT", url, {
+      value: { ...general, showDownloadCounts: !general.showDownloadCounts },
+      baseVersion,
+    });
+    expect(a.versions.general).not.toBe(baseVersion);
+    const b = await call("PUT", url, { value: { ...general, seoTitle: "From tab B" }, baseVersion });
+    expect([b.status, b.json.error]).toEqual([
+      409,
+      { code: "conflict", message: "This tab was changed somewhere else since you opened it." },
+    ]);
+    const now = await ok("GET", "/api/admin/settings");
+    expect([now.settings, now.versions]).toEqual([a.settings, a.versions]);
+
+    const notText = await call("PUT", url, { value: general, baseVersion: 1 });
+    expect(notText.status).toBe(400);
+    // Scripts that send no version write as before.
+    await ok("PUT", url, { value: general });
+  });
+
   it("refuses cross-origin writes on every content route", async () => {
     for (const [method, url] of await adminRoutes()) {
       if (method === "GET") continue;

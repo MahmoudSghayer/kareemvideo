@@ -16,6 +16,9 @@ import { StorageNotConfiguredError } from "@/lib/storage/errors";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+// Without a limit a storage that never replies holds the function until the platform kills it.
+const STORAGE_TIMEOUT_MS = 3000;
+
 const PRIVATE_HEADERS = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
 
 function failure(status: number, code: string, message: string, extra: Record<string, number> = {}) {
@@ -56,9 +59,16 @@ async function serve(req: NextRequest, rawId: string, count: boolean): Promise<R
     const file = await findPublicFile(id.data);
     if (!file) return missing();
     const { storageKey, etag } = file.asset;
-    if (etag && (await storedObject(file.asset.bucket, storageKey))?.ETag !== etag) {
-      console.error(`[downloads] refused: asset ${file.asset.id} changed after it was verified`);
-      return unavailable();
+    // The pre-check always asks storage, so the page can refuse instead of leaving for a dead
+    // address. The download itself asks only when there is a recorded ETag to compare.
+    if (etag || !count) {
+      const stored = await storedObject(file.asset.bucket, storageKey, {
+        timeoutMs: STORAGE_TIMEOUT_MS,
+      });
+      if (!stored || (etag && stored.ETag !== etag)) {
+        console.error(`[downloads] refused: asset ${file.asset.id} is gone or has changed`);
+        return unavailable();
+      }
     }
     const url = await presignDownload(file.asset, { filename: file.asset.originalName });
     if (count && !isUncounted(req.headers)) await recordOncePerHour(file, ip);

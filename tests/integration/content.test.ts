@@ -1,6 +1,7 @@
 // Content services against a throwaway database and the local S3 server.
 import { randomBytes } from "node:crypto";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer, type AddressInfo, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { CreateBucketCommand, DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
@@ -35,7 +36,8 @@ import {
   getPublishedDownloadSlugs,
 } from "@/lib/content/public";
 import { takeRateLimit } from "@/lib/content/rate-limit";
-import { getSiteSettings, updateSetting } from "@/lib/content/settings";
+import { SETTINGS_KEYS, type SettingsKey } from "@/lib/content/schemas";
+import { getSiteSettings, getSiteSettingsWithVersions, updateSetting } from "@/lib/content/settings";
 import { closeDb, getDb } from "@/lib/db/client";
 import { runMigrations } from "@/lib/db/migrate";
 import * as schema from "@/lib/db/schema";
@@ -1025,6 +1027,52 @@ describe.skipIf(!enabled)("content services", () => {
       await getDb().delete(schema.downloadEvents);
     });
 
+    const check = (ip: string) =>
+      fileHead(request(ip, {}, "HEAD"), { params: { fileId } });
+
+    it("says so before the visitor leaves when storage does not answer", async () => {
+      // Accepts the connection and never replies.
+      const sockets: Socket[] = [];
+      const silent = createServer((socket) => sockets.push(socket));
+      await new Promise<void>((done) => silent.listen(0, "127.0.0.1", done));
+      const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+      const { endpoint } = storageEnv!;
+      try {
+        vi.stubEnv("R2_ENDPOINT", `http://127.0.0.1:${(silent.address() as AddressInfo).port}`);
+        for (const ask of [check, get]) {
+          const started = Date.now();
+          expect((await ask("10.0.0.7")).status).toBe(503);
+          expect(Date.now() - started).toBeLessThan(5000);
+        }
+      } finally {
+        vi.stubEnv("R2_ENDPOINT", endpoint);
+        quiet.mockRestore();
+        sockets.forEach((socket) => socket.destroy());
+        silent.close();
+      }
+    }, 20_000);
+
+    it("checks before the visitor leaves even a file with no recorded ETag", async () => {
+      const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+      const [{ asset }] = await getDb()
+        .select({ asset: schema.mediaAssets })
+        .from(schema.downloadFiles)
+        .innerJoin(schema.mediaAssets, eq(schema.mediaAssets.id, schema.downloadFiles.assetId))
+        .where(eq(schema.downloadFiles.id, fileId));
+      await getDb()
+        .update(schema.mediaAssets)
+        .set({ etag: null })
+        .where(eq(schema.mediaAssets.id, asset.id));
+      expect((await check("10.0.0.8")).status).toBe(302);
+      await getStorage().s3.send(
+        new DeleteObjectCommand({ Bucket: storageEnv!.privateBucket, Key: asset.storageKey }),
+      );
+      expect((await check("10.0.0.8")).status).toBe(503);
+      // The download itself asks storage no more than it did.
+      expect((await get("10.0.0.8", { "user-agent": "bot/1" })).status).toBe(302);
+      quiet.mockRestore();
+    });
+
     it("answers 503 without storage", async () => {
       vi.stubEnv("R2_PUBLIC_BUCKET", "");
       expect((await get("10.0.0.6")).status).toBe(503);
@@ -1074,7 +1122,7 @@ describe.skipIf(!enabled)("content services", () => {
   describe("settings", () => {
     it("round-trips and repairs old rows", async () => {
       const social = { ...DEFAULT_SETTINGS.social, email: "new@example.com" };
-      expect((await updateSetting("social", social)).social).toEqual(social);
+      expect((await updateSetting("social", social)).settings.social).toEqual(social);
       await updateSetting("textOverrides", { hero_l1: { en: "Hi", ar: " " } });
       expect((await getPublicSettings()).textOverrides).toEqual({ hero_l1: { en: "Hi" } });
       await expect(updateSetting("social", { ...social, behance: "nope" })).rejects.toThrow();
@@ -1090,6 +1138,64 @@ describe.skipIf(!enabled)("content services", () => {
       await updateSetting("general", DEFAULT_SETTINGS.general);
       await updateSetting("social", DEFAULT_SETTINGS.social);
       await updateSetting("textOverrides", {});
+    });
+  });
+
+  describe("settings saved from two places", () => {
+    const general = DEFAULT_SETTINGS.general;
+    const conflict = { status: 409, code: "conflict" };
+    const version = async (key: SettingsKey) => (await getSiteSettingsWithVersions()).versions[key];
+    const forget = (key: SettingsKey) =>
+      getDb().delete(schema.siteSettings).where(eq(schema.siteSettings.key, key));
+
+    afterAll(async () => {
+      for (const key of SETTINGS_KEYS) await updateSetting(key, DEFAULT_SETTINGS[key]);
+    });
+
+    it("refuses a save based on an out-of-date copy, so the other save stands", async () => {
+      const opened = await version("general");
+      const a = await updateSetting("general", { ...general, showDownloadCounts: false }, opened);
+      await expect(
+        updateSetting("general", { ...general, seoTitle: "From tab B" }, opened),
+      ).rejects.toMatchObject(conflict);
+      expect((await getSiteSettings()).general).toEqual(a.settings.general);
+      expect(await version("general")).toBe(a.versions.general);
+    });
+
+    it("changes the version on every write of the group and of no other", async () => {
+      const seen = new Set([await version("general")]);
+      const other = await version("social");
+      for (let i = 0; i < 5; i += 1) seen.add((await updateSetting("general", general)).versions.general);
+      expect(seen.size).toBe(6);
+      expect(await version("social")).toBe(other);
+    });
+
+    it("lets only one of two simultaneous saves with the same version through", async () => {
+      for (const neverSaved of [false, true]) {
+        for (let round = 0; round < 5; round += 1) {
+          if (neverSaved) await forget("general");
+          const base = await version("general");
+          const results = await Promise.allSettled(
+            ["one", "two"].map((seoTitle) =>
+              updateSetting("general", { ...general, seoTitle }, base),
+            ),
+          );
+          expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+        }
+      }
+    });
+
+    it("gives a group never saved a fixed version that a first save can name", async () => {
+      await forget("textOverrides");
+      await forget("social");
+      const fresh = await version("textOverrides");
+      expect(await version("social")).toBe(fresh);
+      const saved = await updateSetting("textOverrides", { hero_l1: { en: "A", ar: "" } }, fresh);
+      expect(saved.versions.textOverrides).not.toBe(fresh);
+      await expect(
+        updateSetting("textOverrides", { hero_l1: { en: "B", ar: "" } }, fresh),
+      ).rejects.toMatchObject(conflict);
+      expect((await getSiteSettings()).textOverrides).toEqual({ hero_l1: { en: "A" } });
     });
   });
 

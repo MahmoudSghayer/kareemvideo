@@ -13,8 +13,11 @@ export const PUT = adminRoute<{ key: string }>(async (req, { params }) => {
   if (!isSettingsKey(key)) throw notFound("setting");
   // Validated as `{ value }` so field errors are reported as `value.…`.
   const schema: z.ZodType = settingsSchemas[key];
-  const { value } = await parseJson(req, z.object({ value: schema }));
-  const settings = await updateSetting(key, value);
+  const { value, baseVersion } = await parseJson(
+    req,
+    z.object({ value: schema, baseVersion: z.string().optional() }),
+  );
+  const saved = await updateSetting(key, value, baseVersion);
   revalidateContent();
-  return { settings };
+  return saved;
 });
