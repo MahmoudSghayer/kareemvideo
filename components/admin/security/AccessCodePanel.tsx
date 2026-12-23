@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { api, isApiError } from "@/lib/admin/api";
+import { api, isApiError, sessionHasEnded } from "@/lib/admin/api";
 import { validatePinPolicy } from "@/lib/auth/pin-policy";
 import { CodeChecklist, StrengthBar } from "../auth/CodeRules";
 import { clockLabel, useCountdown } from "../auth/LockRing";
@@ -50,7 +50,7 @@ export function AccessCodePanel() {
       else if (failure?.fields?.newPin) setErrors({ next: failure.fields.newPin[0] });
       else setErrors({ form: failure?.message ?? "Something went wrong. Try again." });
       // A locked or refused attempt still wrote to the log.
-      router.refresh();
+      if (!sessionHasEnded()) router.refresh();
     } finally {
       setBusy(false);
     }

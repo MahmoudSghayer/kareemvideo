@@ -19,6 +19,7 @@ export function Dialog({
   footer,
   size = "md",
   role = "dialog",
+  dismissible = true,
 }: {
   open: boolean;
   onClose: () => void;
@@ -28,6 +29,8 @@ export function Dialog({
   footer?: ReactNode;
   size?: "sm" | "md" | "lg";
   role?: "dialog" | "alertdialog";
+  /** False when there is nothing behind to go back to yet: no close button. */
+  dismissible?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -35,7 +38,7 @@ export function Dialog({
   if (!open) return null;
   return (
     <Portal>
-      <div className="fixed inset-0 z-50 flex items-end justify-center p-3 sm:items-center sm:p-6">
+      <div className={cx("fixed inset-0 flex items-end justify-center p-3 sm:items-center sm:p-6", dismissible ? "z-50" : "z-[60]")}>
         <div aria-hidden="true" onClick={onClose} className="absolute inset-0 animate-ka-fade bg-[#050608]/75 backdrop-blur-sm" />
         <div
           ref={ref}
@@ -55,7 +58,7 @@ export function Dialog({
             <h2 id={`${id}-title`} className="m-0 font-anton text-[28px] font-normal uppercase leading-none text-ink">
               {title}
             </h2>
-            <IconButton icon="close" label="Close" onClick={onClose} className="-mr-2 -mt-2" />
+            {dismissible && <IconButton icon="close" label="Close" onClick={onClose} className="-mr-2 -mt-2" />}
           </div>
           {description && (
             <div id={`${id}-desc`} className="text-[14.5px] leading-relaxed text-body">

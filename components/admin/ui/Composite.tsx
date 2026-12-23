@@ -5,7 +5,7 @@
 //   <BulkBar count={3} onClear={clear} actions={[{ label: "Publish", tone: "accent", onSelect }]} />
 //   <SwatchPicker value={palette} onChange={setPalette} />
 //   <Notice icon="images" title="1 cut has no preview image." action={<Button size="sm">Add it</Button>}>…</Notice>
-//   <EditorLayout side={<><Panel>publish</Panel></>} footer={<DangerZone />}>…panels…</EditorLayout>
+//   <EditorLayout side={<><Panel>publish</Panel></>} footer={<DangerZone />} bar={<ActionBar />}>…panels…</EditorLayout>
 
 import type { ReactNode } from "react";
 import { PALETTE_KEYS, PALETTES, type PaletteKey } from "@/lib/content/palettes";
@@ -116,14 +116,16 @@ export function Notice({
 }
 
 /** Main column plus a side column that stays in view; stacks on narrow screens. */
-export function EditorLayout({ children, side, footer }: { children: ReactNode; side: ReactNode; footer?: ReactNode }) {
+export function EditorLayout({ children, side, footer, bar }: { children: ReactNode; side: ReactNode; footer?: ReactNode; bar?: ReactNode }) {
   return (
-    <div className="flex flex-col gap-6">
+    // The padding keeps the fixed bar off the last field and the delete button.
+    <div className={cx("flex flex-col gap-6", Boolean(bar) && "max-xl:pb-16")}>
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex min-w-0 flex-col gap-6">{children}</div>
         <StickySide>{side}</StickySide>
       </div>
       {footer && <div className="flex flex-wrap items-center justify-between gap-4 border-t border-white/[.07] pt-6 text-[13.5px] text-muted">{footer}</div>}
+      {bar}
     </div>
   );
 }

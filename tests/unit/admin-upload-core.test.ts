@@ -75,6 +75,11 @@ describe("errors", () => {
     expect(toUploadError(failed, "download-file")).toMatchObject({ code: "server", message: "from the server", retryable: false });
   });
 
+  it("keeps an upload retryable when the session ended under it", () => {
+    const ended = new ApiError({ status: 401, code: "unauthenticated", message: "Sign in to continue." });
+    expect(toUploadError(ended, "screenshot")).toMatchObject({ retryable: true });
+  });
+
   it("unwraps the API envelope", () => {
     expect(unwrapEnvelope(200, { ok: true, data: 1 })).toBe(1);
     try {

@@ -15,8 +15,8 @@ const Count = ({ value, max }: { value: string; max: number }) => (
   </span>
 );
 
-export function GeneralTab({ settings, onDirty }: TabProps) {
-  const state = useSettingsForm("general", settings.general, same, same, onDirty);
+export function GeneralTab(props: TabProps) {
+  const state = useSettingsForm("general", props, same, same);
   const { form, setForm, error } = state;
   const set = (change: Partial<SiteSettings["general"]>) => setForm((f) => ({ ...f, ...change }));
   return (
@@ -28,7 +28,7 @@ export function GeneralTab({ settings, onDirty }: TabProps) {
           label="Available for work"
           description="The green badge in the hero"
         />
-        <Field label="Behance profile link" hint="Where “View full archive” goes" error={error("behanceProfileUrl")}>
+        <Field label="Behance profile link" hint="Where “View full archive” goes. Leave it empty to hide that button." error={error("behanceProfileUrl")}>
           <Input type="url" value={form.behanceProfileUrl} onChange={(e) => set({ behanceProfileUrl: e.target.value })} />
         </Field>
         <Switch
@@ -67,12 +67,13 @@ const SOCIAL: { key: keyof SiteSettings["social"]; label: string; where: string;
   { key: "linkedin", label: "LinkedIn", where: "Contact section, the LinkedIn button", type: "url" },
 ];
 
-export function ContactTab({ settings, onDirty }: TabProps) {
-  const state = useSettingsForm("social", settings.social, same, same, onDirty);
+export function ContactTab(props: TabProps) {
+  const state = useSettingsForm("social", props, same, same);
   const { form, setForm, error } = state;
   return (
     <div className="flex flex-col gap-6">
       <Panel eyebrow="How people reach you" title="Contact & social">
+        <p className="m-0 text-[13.5px] text-muted">A field left empty hides its button on the site.</p>
         <div className="grid gap-5 md:grid-cols-2">
           {SOCIAL.map((field) => (
             <Field key={field.key} label={field.label} hint={field.where} error={error(field.key)}>
@@ -103,8 +104,8 @@ const fromCounters = (form: CounterForm) =>
     COUNTERS.map(({ key }) => [key, { value: form[key].value.trim() === "" ? null : Number(form[key].value), suffix: form[key].suffix }]),
   );
 
-export function NumbersTab({ settings, onDirty }: TabProps) {
-  const state = useSettingsForm("stats", settings.stats, toCounters, fromCounters, onDirty);
+export function NumbersTab(props: TabProps) {
+  const state = useSettingsForm("stats", props, toCounters, fromCounters);
   const { form, setForm, error } = state;
   return (
     <div className="flex flex-col gap-6">

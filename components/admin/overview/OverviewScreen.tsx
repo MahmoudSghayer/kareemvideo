@@ -255,7 +255,7 @@ function RecentUploads({ assets }: { assets: StatsOverview["recentUploads"] }) {
             <li key={asset.id} className="min-w-0">
               <Link href={asset.usage[0]?.adminPath ?? "/admin/files"} className="flex flex-col gap-2.5">
                 <span className="relative block">
-                  <AssetPreview src={asset.url} kind={asset.kind} ext={asset.ext} className="aspect-[2/1] w-full rounded-2xl bg-gradient-to-br from-white/[.06] to-teal/[.08]" />
+                  <AssetPreview src={asset.url} kind={asset.kind} ext={asset.ext} purpose={asset.purpose} className="aspect-[2/1] w-full rounded-2xl bg-gradient-to-br from-white/[.06] to-teal/[.08]" />
                   {asset.durationSeconds != null && (
                     <span className="absolute bottom-2 right-2 rounded-full bg-base/75 px-2.5 py-0.5 font-mono text-[11px] text-ink">
                       {formatDuration(asset.durationSeconds)}
@@ -289,6 +289,7 @@ function RecentUploads({ assets }: { assets: StatsOverview["recentUploads"] }) {
 
 export function OverviewScreen({ stats, notice }: { stats: StatsOverview | null; notice?: React.ReactNode }) {
   const missing = stats?.counts.portfolioWithoutPreview ?? 0;
+  const unavailable = stats?.counts.downloadsWithoutFiles ?? 0;
   return (
     <>
       <PageHeader
@@ -305,7 +306,7 @@ export function OverviewScreen({ stats, notice }: { stats: StatsOverview | null;
               New download
             </Button>
             <Button variant="secondary" icon="upload" href="/admin/videos?upload=1">
-              Upload media
+              Upload video
             </Button>
           </>
         }
@@ -324,7 +325,20 @@ export function OverviewScreen({ stats, notice }: { stats: StatsOverview | null;
                 </Button>
               }
             >
-              Visitors only see a colour wash on {missing === 1 ? "that card" : "those cards"}.
+              Without one, visitors only see a colour wash on a cut’s card.
+            </Notice>
+          )}
+          {unavailable > 0 && (
+            <Notice
+              icon="downloads"
+              title={`${unavailable} published download${unavailable === 1 ? " has" : "s have"} no files.`}
+              action={
+                <Button variant="secondary" size="sm" href="/admin/downloads?status=no_files" iconRight="arrowRight">
+                  {unavailable === 1 ? "Show it" : "Show them"}
+                </Button>
+              }
+            >
+              Visitors cannot see {unavailable === 1 ? "it" : "them"} until the current version has a file.
             </Notice>
           )}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.9fr)]">

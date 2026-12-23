@@ -76,10 +76,23 @@ export function unwrapEnvelope<T>(status: number, payload: unknown): T {
   });
 }
 
-function redirectToLogin(): void {
-  const { pathname, search } = window.location;
-  if (pathname === "/admin/login" || pathname === "/admin/setup") return;
-  window.location.assign(`/admin/login?next=${encodeURIComponent(pathname + search)}`);
+// A session that ends never navigates: that would throw away what is typed on the screen.
+// The dashboard listens and asks for the code on top of it; nothing listens on the login screens.
+const listeners = new Set<() => void>();
+let ended = false;
+let signIns = 0;
+
+export function onSessionEnded(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+/** True until signed in again. Don't refresh server data meanwhile: the server would redirect. */
+export const sessionHasEnded = (): boolean => ended;
+
+export function sessionRestored(): void {
+  ended = false;
+  signIns++;
 }
 
 /** A successful request of this kind has probably changed something visitors see. */
@@ -121,6 +134,7 @@ export function warmPublicPages(paths?: string[]): void {
 export async function apiFetch<T = unknown>(path: string, options: ApiOptions = {}): Promise<T> {
   const { method = "GET", body, signal, keepalive } = options;
   const hasBody = method !== "GET";
+  const sentAfter = signIns;
   let response: Response;
   try {
     response = await fetch(path, {
@@ -149,7 +163,11 @@ export async function apiFetch<T = unknown>(path: string, options: ApiOptions = 
     return data;
   } catch (error) {
     // Keyed on the code: a wrong current code or setup token is also a 401.
-    if (isApiError(error) && error.code === "unauthenticated") redirectToLogin();
+    // An answer to a request sent before the last sign-in is stale.
+    if (isApiError(error) && error.code === "unauthenticated" && sentAfter === signIns) {
+      ended = true;
+      listeners.forEach((listener) => listener());
+    }
     throw error;
   }
 }

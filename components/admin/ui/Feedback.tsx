@@ -65,7 +65,7 @@ export function ErrorNote({
               <ul className="m-0 mt-1 list-none p-0 text-[13px] text-muted">
                 {Object.entries(error.fields).map(([field, messages]) => (
                   <li key={field}>
-                    {field}: {messages.join(" ")}
+                    {field}: {messages[0]}
                   </li>
                 ))}
               </ul>

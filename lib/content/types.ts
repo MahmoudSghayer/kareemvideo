@@ -158,6 +158,8 @@ export type StatsOverview = {
     downloadsTotal: number;
     downloadsPublished: number;
     downloadsLive: number;
+    /** Published, but hidden from visitors because the current version has no file. */
+    downloadsWithoutFiles: number;
     portfolioCategories: number;
     downloadCategories: number;
     services: number;

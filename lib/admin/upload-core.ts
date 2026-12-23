@@ -192,6 +192,9 @@ export function toUploadError(error: unknown, purpose?: UploadPurpose): UploadEr
         false,
       );
     }
+    if (error.code === "unauthenticated") {
+      return new UploadError("server", "Your session ended before this finished. Sign in, then try again.", true);
+    }
     if (error.code === "network_error") return new UploadError("network", error.message, true);
     if (error.code === "storage_not_configured") {
       return new UploadError(

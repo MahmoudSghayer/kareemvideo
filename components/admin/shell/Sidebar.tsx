@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cx } from "@/lib/admin/cx";
 import { Icon } from "../icons";
 import { activeNavItem, NAV } from "../nav";
@@ -16,6 +16,18 @@ export function SidebarContent({ onNavigate, header }: { onNavigate?: () => void
   const nav = useRef<HTMLElement>(null);
   const [indicator, setIndicator] = useState<{ top: number; height: number } | null>(null);
   const { lock, locking } = useLock();
+  const [more, setMore] = useState(false);
+
+  // On a short screen the list scrolls; the faded edge says there is more below.
+  const measure = () => {
+    const list = nav.current!;
+    setMore(list.scrollHeight - list.clientHeight - list.scrollTop > 2);
+  };
+  useEffect(() => {
+    const observer = new ResizeObserver(measure);
+    observer.observe(nav.current!);
+    return () => observer.disconnect();
+  }, []);
 
   useLayoutEffect(() => {
     const link = nav.current?.querySelector<HTMLElement>('[aria-current="page"]');
@@ -24,12 +36,21 @@ export function SidebarContent({ onNavigate, header }: { onNavigate?: () => void
   }, [active]);
 
   return (
-    <div className="flex h-full flex-col px-[22px] pt-[22px]">
-      <div className="flex items-center justify-between px-3 pb-5">
+    <div className="flex h-full flex-col px-[22px] pt-[22px] max-lg:pt-3.5">
+      <div className="flex items-center justify-between px-3 pb-5 max-lg:pb-1.5">
         <StudioLogo />
         {header}
       </div>
-      <nav ref={nav} aria-label="Studio" className="relative -mx-2.5 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
+      <nav
+        ref={nav}
+        aria-label="Studio"
+        onScroll={measure}
+        data-more={more || undefined}
+        className={cx(
+          "relative -mx-2.5 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto",
+          more && "[mask-image:linear-gradient(to_bottom,#000_calc(100%-56px),transparent)]",
+        )}
+      >
         {indicator && (
           <span
             aria-hidden="true"
@@ -42,7 +63,7 @@ export function SidebarContent({ onNavigate, header }: { onNavigate?: () => void
         {NAV.map((group, i) => (
           <div key={group.label ?? i} className="flex flex-col gap-0.5">
             {group.label && (
-              <span className="px-3 pb-1.5 pt-[18px] font-mono text-[11px] font-medium uppercase tracking-[.2em] text-mono">{group.label}</span>
+              <span className="px-3 pb-1.5 pt-[18px] max-lg:pb-1 max-lg:pt-2.5 font-mono text-[11px] font-medium uppercase tracking-[.2em] text-mono">{group.label}</span>
             )}
             {group.items.map((item) => {
               const current = item.href === active;
@@ -55,7 +76,7 @@ export function SidebarContent({ onNavigate, header }: { onNavigate?: () => void
                   onClick={onNavigate}
                   aria-current={current ? "page" : undefined}
                   className={cx(
-                    "flex h-11 flex-none items-center gap-3 rounded-xl px-3 text-[14.5px] transition-colors lg:h-10",
+                    "flex h-11 flex-none scroll-mb-14 items-center gap-3 rounded-xl px-3 text-[14.5px] transition-colors lg:h-10",
                     current ? "font-semibold text-ink hover:text-ink" : "text-body hover:bg-white/[.04] hover:text-ink",
                   )}
                 >
@@ -67,8 +88,8 @@ export function SidebarContent({ onNavigate, header }: { onNavigate?: () => void
           </div>
         ))}
       </nav>
-      <div className="flex-none pb-[18px] pt-4">
-        <div className="flex items-center justify-between gap-2.5 border-t border-white/[.07] pt-[18px]">
+      <div className="flex-none pb-[18px] pt-4 max-lg:pb-3 max-lg:pt-2">
+        <div className="flex items-center justify-between gap-2.5 border-t border-white/[.07] pt-[18px] max-lg:pt-2.5">
           <a href="/" target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center gap-2 text-[13.5px] text-body hover:text-ink">
             View site <Icon name="external" size={16} />
           </a>

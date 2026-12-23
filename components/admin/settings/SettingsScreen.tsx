@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { PageHeader, Tabs, useUnsavedChangesGuard } from "@/components/admin/ui";
+import type { SettingsVersions } from "@/lib/content/settings";
 import type { TextCatalogGroup } from "@/lib/content/text-catalog";
 import type { SiteSettings } from "@/lib/content/types";
 import type { TabProps } from "./common";
@@ -20,7 +21,7 @@ const TABS = [
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
-export function SettingsScreen({ settings, catalog }: { settings: SiteSettings; catalog: TextCatalogGroup[] }) {
+export function SettingsScreen({ settings, versions, catalog }: { settings: SiteSettings; versions: SettingsVersions; catalog: TextCatalogGroup[] }) {
   const [current, setCurrent] = useState<TabId>("general");
   // A tab is built on first visit (text boxes size themselves only when visible) and then kept.
   const [visited, setVisited] = useState<TabId[]>(["general"]);
@@ -40,7 +41,7 @@ export function SettingsScreen({ settings, catalog }: { settings: SiteSettings; 
   }, []);
 
   const content = (id: TabId) => {
-    const props: TabProps = { settings, onDirty: report[id] };
+    const props: TabProps = { settings, versions, onDirty: report[id] };
     switch (id) {
       case "general":
         return <GeneralTab {...props} />;

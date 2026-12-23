@@ -72,7 +72,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={api}>
       {children}
       <Portal>
-        <div className="pointer-events-none fixed inset-x-3 bottom-3 z-[60] flex flex-col gap-2.5 sm:left-auto sm:right-5 sm:w-[380px]">
+        <div className="pointer-events-none fixed inset-x-3 bottom-[calc(0.75rem+var(--ka-bar,0px))] z-[60] flex flex-col gap-2.5 sm:left-auto sm:right-5 sm:w-[380px]">
           {/* Separate regions so failures interrupt and the rest waits its turn. */}
           <div aria-live="polite" className="flex flex-col gap-2.5">
             {render(["success", "info"])}

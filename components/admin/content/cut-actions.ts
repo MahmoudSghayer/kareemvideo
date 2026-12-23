@@ -6,9 +6,11 @@ import { useConfirm, useToast } from "@/components/admin/ui";
 import { api, isApiError } from "@/lib/admin/api";
 import type { PortfolioItemDTO } from "@/lib/content/types";
 
+const sentence = (text: string) => (/[.!?…]$/.test(text) ? text : `${text}.`);
+
 export const errorMessage = (error: unknown): string =>
   isApiError(error)
-    ? [error.message, ...Object.values(error.fields ?? {}).flat()].join(" ")
+    ? [error.message, ...Object.values(error.fields ?? {}).map(([first]) => first ?? "")].filter(Boolean).map(sentence).join(" ")
     : "Something went wrong. Try again.";
 
 export function deletionNote(item: PortfolioItemDTO): string {

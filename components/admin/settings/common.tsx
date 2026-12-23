@@ -3,31 +3,36 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { Icon } from "@/components/admin/icons";
-import { Button, ErrorNote, Field, IconButton, Input, Textarea, useToast } from "@/components/admin/ui";
+import { Button, ErrorNote, Field, IconButton, Input, Notice, Textarea, useToast } from "@/components/admin/ui";
 import { api, isApiError, type ApiError } from "@/lib/admin/api";
 import { cx } from "@/lib/admin/cx";
+import type { SettingsVersions, VersionedSettings } from "@/lib/content/settings";
 import type { Localized, SiteSettings } from "@/lib/content/types";
 
 export interface TabProps {
   settings: SiteSettings;
+  /** Which saved state each group of `settings` is; a save names the one it started from. */
+  versions: SettingsVersions;
   onDirty: (dirty: boolean) => void;
 }
 
 /**
  * One tab of settings: edited as `form`, saved as `toValue(form)` to PUT settings/<key>.
- * `error(path)` is the server's message for a field, e.g. error("meters.0.name").
+ * `error(path)` is the server's first message for a field, e.g. error("meters.0.name").
  */
 export function useSettingsForm<K extends keyof SiteSettings, F>(
   key: K,
-  stored: SiteSettings[K],
+  { settings: stored, versions, onDirty }: TabProps,
   toForm: (value: SiteSettings[K]) => F,
   toValue: (form: F) => unknown,
-  onDirty: (dirty: boolean) => void,
 ) {
   const router = useRouter();
   const toast = useToast();
-  const [saved, setSaved] = useState(() => toForm(stored));
+  // The version stays beside the value it came with. Taken from refreshed props instead, a stale
+  // form would gain a fresh version and undo the other save after all.
+  const [{ saved, version }, setLoaded] = useState(() => ({ saved: toForm(stored[key]), version: versions[key] }));
   const [form, setForm] = useState(saved);
+  const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<ApiError | null>(null);
   const dirty = JSON.stringify(toValue(form)) !== JSON.stringify(toValue(saved));
@@ -39,43 +44,79 @@ export function useSettingsForm<K extends keyof SiteSettings, F>(
     setFailure(null);
     const sent = form;
     try {
-      const { settings } = await api.put<{ settings: SiteSettings }>(`/api/admin/settings/${key}`, { value: toValue(sent) });
-      const fresh = toForm(settings[key]);
-      setSaved(fresh);
+      const next = await api.put<VersionedSettings>(`/api/admin/settings/${key}`, { value: toValue(sent), baseVersion: version });
+      const fresh = toForm(next.settings[key]);
+      setLoaded({ saved: fresh, version: next.versions[key] });
       setForm((now) => (now === sent ? fresh : now));
       toast.success("Saved", "The site shows it from the next visit.");
       router.refresh();
     } catch (cause) {
       if (isApiError(cause)) setFailure(cause);
-      toast.error("Not saved", isApiError(cause) ? cause.message : "Something went wrong.");
+      // A conflict has its own notice beside the bar, which a toast would only cover.
+      if (!(isApiError(cause) && cause.code === "conflict")) toast.error("Not saved", isApiError(cause) ? cause.message : "Something went wrong.");
     }
     setBusy(false);
   };
 
-  const error = (path = "") => failure?.fields?.[path ? `value.${path}` : "value"]?.join(" ");
+  const error = (path = "") => failure?.fields?.[path ? `value.${path}` : "value"]?.[0];
   const discard = () => {
     setForm(saved);
-    setFailure(null);
+    // A conflict is not over until the latest has been loaded.
+    setFailure((now) => (now?.code === "conflict" ? now : null));
   };
 
-  return { form, setForm, dirty, busy, save, discard, failure, error };
+  const loadLatest = async () => {
+    setLoading(true);
+    try {
+      const next = await api.get<VersionedSettings>("/api/admin/settings");
+      const fresh = toForm(next.settings[key]);
+      setLoaded({ saved: fresh, version: next.versions[key] });
+      setForm(fresh);
+      setFailure(null);
+      router.refresh();
+    } catch (cause) {
+      toast.error("Could not load the latest", isApiError(cause) ? cause.message : "Something went wrong.");
+    }
+    setLoading(false);
+  };
+
+  return { form, setForm, dirty, busy, loading, save, discard, loadLatest, failure, error };
 }
 
 export function SaveBar({
   state,
   children,
 }: {
-  state: { dirty: boolean; busy: boolean; save: () => void; discard: () => void; failure: ApiError | null };
+  state: { dirty: boolean; busy: boolean; loading: boolean; save: () => void; discard: () => void; loadLatest: () => void; failure: ApiError | null };
   children?: ReactNode;
 }) {
+  const conflict = state.failure?.code === "conflict";
   return (
-    <div className="flex flex-col gap-3">
-      {state.failure && <ErrorNote error={{ message: state.failure.message }} />}
+    // A conflict stays in view with the bar: the save that hit it was pressed far above the page's end.
+    <div className={cx("flex flex-col gap-3", conflict && "sticky bottom-3 z-20")}>
+      {state.failure && conflict ? (
+        <div role="alert" className="ka-panel overflow-hidden !rounded-[26px]">
+          <Notice
+            tone="amber"
+            icon="alert"
+            title={state.failure.message}
+            action={
+              <Button variant="secondary" size="sm" icon="refresh" onClick={state.loadLatest} loading={state.loading}>
+                Load the latest
+              </Button>
+            }
+          >
+            Nothing was saved. Loading the latest replaces the fields here with what is saved, and what you typed here will be lost.
+          </Notice>
+        </div>
+      ) : (
+        state.failure && <ErrorNote error={{ message: state.failure.message }} />
+      )}
       {children}
       <div
         className={cx(
           "flex flex-wrap items-center justify-end gap-3 rounded-full py-2 pl-5 pr-2",
-          state.dirty && "ka-panel sticky bottom-3 z-20",
+          state.dirty && cx("ka-panel", !conflict && "sticky bottom-3 z-20"),
         )}
       >
         <p aria-live="polite" className="m-0 mr-auto text-[13px] text-[#FFC15C]">

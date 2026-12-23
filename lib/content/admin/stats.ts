@@ -184,6 +184,7 @@ export async function getStatsOverview(now = new Date()): Promise<StatsOverview>
       downloadsTotal: dl?.total ?? 0,
       downloadsPublished: dl?.published ?? 0,
       downloadsLive: live(downloadIds),
+      downloadsWithoutFiles: downloadIds.filter((id) => states.get(id) === "no_files").length,
       portfolioCategories: scopeCount("portfolio"),
       downloadCategories: scopeCount("download"),
       services: await db.$count(services),

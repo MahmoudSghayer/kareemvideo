@@ -11,8 +11,8 @@ type Meter = Keyed<SiteSettings["skills"]["meters"][number]>;
 const toSkills = (skills: SiteSettings["skills"]) => ({ meters: keyed(skills.meters, "meter"), aiTools: skills.aiTools });
 const fromSkills = (form: ReturnType<typeof toSkills>) => ({ meters: unkeyed(form.meters), aiTools: form.aiTools });
 
-export function SkillsTab({ settings, onDirty }: TabProps) {
-  const state = useSettingsForm("skills", settings.skills, toSkills, fromSkills, onDirty);
+export function SkillsTab(props: TabProps) {
+  const state = useSettingsForm("skills", props, toSkills, fromSkills);
   const { form, setForm, error } = state;
   const setMeters = (change: (meters: Meter[]) => Meter[]) => setForm((f) => ({ ...f, meters: change(f.meters) }));
   const patch = (id: string, change: Partial<Meter>) => setMeters((list) => list.map((m) => (m.id === id ? { ...m, ...change } : m)));
@@ -67,8 +67,8 @@ export function SkillsTab({ settings, onDirty }: TabProps) {
 
 const toCrafts = (crafts: SiteSettings["crafts"]) => keyed(crafts, "craft");
 
-export function CraftsTab({ settings, onDirty }: TabProps) {
-  const state = useSettingsForm("crafts", settings.crafts, toCrafts, unkeyed, onDirty);
+export function CraftsTab(props: TabProps) {
+  const state = useSettingsForm("crafts", props, toCrafts, unkeyed);
   const { form, setForm, error } = state;
   return (
     <div className="flex flex-col gap-6">
@@ -107,8 +107,8 @@ export function CraftsTab({ settings, onDirty }: TabProps) {
 const toScenes = (experience: SiteSettings["experience"]) => experience.scenes.map(toSceneForm);
 const fromScenes = (scenes: SceneForm[]) => ({ scenes: scenes.map(fromSceneForm) });
 
-export function ExperienceTab({ settings, onDirty }: TabProps) {
-  const state = useSettingsForm("experience", settings.experience, toScenes, fromScenes, onDirty);
+export function ExperienceTab(props: TabProps) {
+  const state = useSettingsForm("experience", props, toScenes, fromScenes);
   const { form, setForm, error } = state;
   const patch = (id: string, change: (scene: SceneForm) => SceneForm) => setForm((list) => list.map((s) => (s.id === id ? change(s) : s)));
   const add = () =>

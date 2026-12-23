@@ -191,7 +191,7 @@ export const UploadField = forwardRef<UploadFieldHandle, UploadFieldProps>(funct
         )}
       >
         {framed && (value || job) && (
-          <AssetPreview src={previewSrc} kind={previewKind} ext={previewExt} className="aspect-video w-full rounded-2xl" />
+          <AssetPreview src={previewSrc} kind={previewKind} ext={previewExt} purpose={purpose} className="aspect-video w-full rounded-2xl" />
         )}
 
         {job ? (
@@ -202,7 +202,7 @@ export const UploadField = forwardRef<UploadFieldHandle, UploadFieldProps>(funct
           </UploadProgressRow>
         ) : value ? (
           <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-gradient-to-r from-orange/[.1] via-white/[.02] to-teal/[.08] p-3 pl-4">
-            {!framed && <AssetPreview src={null} kind={value.kind} ext={value.ext} className="h-12 w-12 flex-none rounded-full" />}
+            {!framed && <AssetPreview src={null} kind={value.kind} ext={value.ext} purpose={purpose} className="h-12 w-12 flex-none rounded-full" />}
             <span className="flex min-w-[160px] flex-1 flex-col gap-1">
               <span className="break-all text-[14px] font-semibold text-ink">{value.originalName}</span>
               <span className="font-mono text-[11px] uppercase tracking-[.14em] text-muted">{assetFacts(value)}</span>

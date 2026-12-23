@@ -25,7 +25,7 @@ import {
 } from "@/components/admin/ui";
 import { BrokenNote } from "@/components/admin/ui/Broken";
 import { AssetPreview } from "@/components/admin/ui/UploadParts";
-import { api, isAbortError, type ApiError } from "@/lib/admin/api";
+import { api, isAbortError, type ApiError, sessionHasEnded } from "@/lib/admin/api";
 import { cx } from "@/lib/admin/cx";
 import { formatBytes, formatDateTime } from "@/lib/admin/format";
 import type { AssetAdminDTO, StatsOverview } from "@/lib/content/types";
@@ -224,7 +224,7 @@ export function FilesLibrary({ first, storage }: { first: Page; storage: Storage
       toast.error("Could not delete", errorMessage(cause));
       void load(filters);
     }
-    router.refresh();
+    if (!sessionHasEnded()) router.refresh();
   };
 
   const actions = (asset: AssetAdminDTO) => (
@@ -274,6 +274,7 @@ export function FilesLibrary({ first, storage }: { first: Page; storage: Storage
         src={asset.kind === "image" ? asset.url : null}
         kind={asset.kind}
         ext={asset.ext}
+        purpose={asset.purpose}
         className="h-full w-full rounded-2xl bg-gradient-to-br from-white/[.07] via-white/[.02] to-teal/[.1] [&_img]:[content-visibility:auto]"
       />
     </button>
@@ -359,7 +360,7 @@ export function FilesLibrary({ first, storage }: { first: Page; storage: Storage
           {assets.map((asset) => (
             <li key={asset.id} data-asset={asset.originalName} className="ka-panel ka-panel-lift flex min-w-0 flex-col gap-2.5 p-2.5">
               <span className="relative block">
-                {thumb(asset, "aspect-[8/5] w-full")}
+                {thumb(asset, "aspect-[8/5] w-full [&_.object-contain]:py-8")}
                 <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-base/75">
                   <Where asset={asset} />
                 </span>
@@ -427,7 +428,7 @@ export function FilesLibrary({ first, storage }: { first: Page; storage: Storage
               <span className="font-mono text-[11px] uppercase tracking-[.2em] text-mono">File details</span>
               <IconButton icon="close" label="Close" onClick={() => setOpenId(null)} />
             </div>
-            <AssetPreview src={open.url} kind={open.kind} ext={open.ext} className="aspect-video w-full flex-none rounded-2xl" />
+            <AssetPreview src={open.url} kind={open.kind} ext={open.ext} purpose={open.purpose} className="aspect-video w-full flex-none rounded-2xl" />
             {open.broken && <BrokenNote action={replace(open)} />}
             <h2 className="m-0 break-all font-anton text-[22px] font-normal uppercase leading-tight text-ink">{open.originalName}</h2>
             <dl className="m-0 text-[13.5px]">

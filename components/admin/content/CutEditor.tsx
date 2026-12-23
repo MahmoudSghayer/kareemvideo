@@ -26,6 +26,7 @@ import {
   useUnsavedChangesGuard,
 } from "@/components/admin/ui";
 import { StateBadge } from "@/components/admin/ui/StateBadge";
+import { ActionBar } from "@/components/admin/ui/ActionBar";
 import { Breadcrumb } from "@/components/admin/shell/Breadcrumb";
 import { api, isApiError, type ApiError } from "@/lib/admin/api";
 import type { AssetDTO } from "@/lib/admin/upload";
@@ -178,6 +179,27 @@ export function CutEditor({
   const reasons = Array.isArray(failure?.details.reasons) ? (failure.details.reasons as string[]) : [];
   const blocked = missing.length > 0;
 
+  // In the side panel on a wide screen, in the fixed bar below that.
+  const actions = published ? (
+    <>
+      <Button variant="secondary" onClick={() => void save("draft")} loading={saving === "draft"} disabled={uploading || Boolean(saving)}>
+        Unpublish
+      </Button>
+      <Button onClick={() => void save("published")} loading={saving === "published"} disabled={!dirty || blocked || uploading || Boolean(saving)}>
+        Save changes
+      </Button>
+    </>
+  ) : (
+    <>
+      <Button variant="secondary" onClick={() => void save("draft")} loading={saving === "draft"} disabled={uploading || Boolean(saving) || Boolean(item && !dirty)}>
+        Save draft
+      </Button>
+      <Button onClick={() => void save("published")} loading={saving === "published"} disabled={blocked || uploading || Boolean(saving)}>
+        Publish
+      </Button>
+    </>
+  );
+
   return (
     <>
       <Breadcrumb label={item?.title ?? "New cut"} />
@@ -201,9 +223,14 @@ export function CutEditor({
       />
 
       <EditorLayout
+        bar={
+          <ActionBar state={<StateBadge state={state} />} note={blocked ? "Not ready to publish" : dirty ? "Unsaved changes" : undefined}>
+            {actions}
+          </ActionBar>
+        }
         side={
           <>
-            <Panel eyebrow="Publish" actions={<StateBadge state={state} />} className="!gap-4 !p-6">
+            <Panel eyebrow="Publish" actions={<StateBadge state={state} />} className="!gap-4 !p-6 max-xl:order-last">
               <p className="m-0 text-[14px] leading-relaxed text-body">
                 {state === "live" ? (
                   "This cut is live. Saved changes go straight to the site."
@@ -226,27 +253,7 @@ export function CutEditor({
                 </ul>
               )}
               {reasons.length > 0 && <ErrorNote error={{ message: reasons.join(" ") }} />}
-              <div className="flex flex-wrap gap-2.5 [&>button]:flex-1">
-                {published ? (
-                  <>
-                    <Button variant="secondary" onClick={() => void save("draft")} loading={saving === "draft"} disabled={uploading || Boolean(saving)}>
-                      Unpublish
-                    </Button>
-                    <Button onClick={() => void save("published")} loading={saving === "published"} disabled={!dirty || blocked || uploading || Boolean(saving)}>
-                      Save changes
-                    </Button>
-                  </>
-                ) : (
-                  <>
-                    <Button variant="secondary" onClick={() => void save("draft")} loading={saving === "draft"} disabled={uploading || Boolean(saving) || Boolean(item && !dirty)}>
-                      Save draft
-                    </Button>
-                    <Button onClick={() => void save("published")} loading={saving === "published"} disabled={blocked || uploading || Boolean(saving)}>
-                      Publish
-                    </Button>
-                  </>
-                )}
-              </div>
+              <div className="flex flex-wrap gap-2.5 max-xl:hidden [&>button]:flex-1">{actions}</div>
               {uploading && <p className="m-0 text-[13px] text-mono">Saving waits for the upload to finish.</p>}
             </Panel>
 
