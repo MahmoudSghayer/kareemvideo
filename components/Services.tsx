@@ -5,13 +5,13 @@ import { Reveal } from "@/components/util/Reveal";
 import { SectionTag } from "@/components/util/SectionTag";
 import { SplitHeading } from "@/components/util/SplitHeading";
 import { Aurora } from "@/components/util/Aurora";
-import type { services as serviceList } from "@/lib/skills";
+import type { PublicService } from "@/lib/content/types";
 
 const mono = { fontFamily: "var(--font-mono), monospace" } as const;
 const anton = "var(--font-anton), sans-serif";
 
-export function Services({ services }: { services: typeof serviceList }) {
-  const { t } = useLang();
+export function Services({ services }: { services: PublicService[] }) {
+  const { t, lang } = useLang();
   return (
     <section
       id="services"
@@ -40,9 +40,9 @@ export function Services({ services }: { services: typeof serviceList }) {
         />
 
         <div data-services-grid style={{ display: "grid", gap: 14 }}>
-          {services.map((s) => (
-            <Reveal key={s.no} delay={s.rd} data-svc data-spot style={{ padding: "clamp(24px,3vw,38px)" }}>
-              <div style={{ ...mono, fontSize: 12, color: "#FF6A2C", marginBottom: 22 }}>{s.no}</div>
+          {services.map((s, i) => (
+            <Reveal key={s.id} delay={(i % 3) * 40} data-svc data-spot style={{ padding: "clamp(24px,3vw,38px)" }}>
+              <div style={{ ...mono, fontSize: 12, color: "#FF6A2C", marginBottom: 22 }}>S{String(i + 1).padStart(2, "0")}</div>
               <h3
                 style={{
                   margin: "0 0 10px",
@@ -53,9 +53,9 @@ export function Services({ services }: { services: typeof serviceList }) {
                   color: "#F2EFE8",
                 }}
               >
-                {t(s.titleKey)}
+                {(lang === "ar" && s.title.ar) || s.title.en}
               </h3>
-              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.6, color: "#9AA0AA" }}>{t(s.bodyKey)}</p>
+              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.6, color: "#9AA0AA" }}>{(lang === "ar" && s.description.ar) || s.description.en}</p>
             </Reveal>
           ))}
         </div>

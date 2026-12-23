@@ -1,23 +1,10 @@
 import Image from "next/image";
-import type { marqueeLogos } from "@/lib/clients";
+import type { PublicClient } from "@/lib/content/types";
 
-type Logo = (typeof marqueeLogos)[number];
+// A group narrower than the screen would show a gap when the loop wraps.
+const MIN_PER_GROUP = 10;
 
-// Intrinsic PNG sizes, so each logo reserves its width before it loads.
-const SIZES: Record<string, [number, number]> = {
-  almutamyz: [398, 555],
-  jazorakw: [689, 704],
-  makfm: [1704, 612],
-  manis: [697, 699],
-  masterkey: [676, 681],
-  reveera: [917, 637],
-  symbol: [376, 465],
-  vipgate: [175, 233],
-  wans: [773, 483],
-  yazan: [747, 225],
-};
-
-function Group({ logos, hidden }: { logos: Logo[]; hidden?: boolean }) {
+function Group({ logos, hidden }: { logos: PublicClient[]; hidden?: boolean }) {
   return (
     <div
       data-marq-group
@@ -25,17 +12,17 @@ function Group({ logos, hidden }: { logos: Logo[]; hidden?: boolean }) {
       style={{ display: "flex", alignItems: "center", gap: 60, paddingRight: 60 }}
     >
       {logos.map((l, i) => {
-        const [w, h] = SIZES[l.logo] ?? [1, 1];
-        const width = Math.round((l.height * w) / h);
+        const known = l.logoWidth && l.logoHeight;
+        const width = known ? Math.round((l.marqueeHeight * l.logoWidth!) / l.logoHeight!) : null;
         return (
           <Image
-            key={`${l.logo}-${i}`}
-            src={`/assets/logos/${l.logo}.png`}
-            alt={hidden ? "" : l.alt}
-            width={width}
-            height={l.height}
+            key={`${l.id}-${i}`}
+            src={l.logoUrl}
+            alt={hidden ? "" : l.name}
+            width={width ?? l.marqueeHeight * 2}
+            height={l.marqueeHeight}
             data-marq-logo
-            style={{ height: l.height, width, opacity: 0.46 }}
+            style={{ height: l.marqueeHeight, width: width ?? "auto", opacity: 0.46 }}
           />
         );
       })}
@@ -43,15 +30,22 @@ function Group({ logos, hidden }: { logos: Logo[]; hidden?: boolean }) {
   );
 }
 
-export function LogoMarquee({ logos }: { logos: Logo[] }) {
+export function LogoMarquee({ logos }: { logos: PublicClient[] }) {
+  if (logos.length === 0) return null;
+  const copies = Math.ceil(MIN_PER_GROUP / logos.length);
+  const group = Array.from({ length: copies }, () => logos).flat();
   return (
     <div data-marq-band>
       <div
         data-marquee
-        style={{ display: "flex", width: "max-content", animation: "marq 36s linear infinite" }}
+        style={{
+          display: "flex",
+          width: "max-content",
+          animation: `marq ${(36 * group.length) / MIN_PER_GROUP}s linear infinite`,
+        }}
       >
-        <Group logos={logos} />
-        <Group logos={logos} hidden />
+        <Group logos={group} />
+        <Group logos={group} hidden />
       </div>
     </div>
   );

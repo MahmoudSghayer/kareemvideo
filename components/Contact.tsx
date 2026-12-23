@@ -5,7 +5,7 @@ import { useLang } from "@/providers/LangProvider";
 import { Reveal } from "@/components/util/Reveal";
 import { SectionTag } from "@/components/util/SectionTag";
 import { SplitHeading } from "@/components/util/SplitHeading";
-import type { social as site } from "@/lib/site";
+import type { SiteSettings } from "@/lib/content/types";
 
 const mono = { fontFamily: "var(--font-mono), monospace" } as const;
 const anton = "var(--font-anton), sans-serif";
@@ -45,7 +45,21 @@ const socialStyle: React.CSSProperties = {
   color: "#F2EFE8",
 };
 
-export function Contact({ social }: { social: Omit<typeof site, "inbox"> }) {
+const SOCIALS = [
+  ["behance", "Behance"],
+  ["instagram", "Instagram"],
+  ["tiktok", "TikTok"],
+  ["linkedin", "LinkedIn"],
+] as const;
+
+export function Contact({
+  social,
+  sectionNumber = "07",
+}: {
+  social: SiteSettings["social"];
+  sectionNumber?: string;
+}) {
+  const links = SOCIALS.filter(([key]) => social[key]);
   const { t } = useLang();
   const formRef = useRef<HTMLFormElement | null>(null);
 
@@ -164,7 +178,7 @@ export function Contact({ social }: { social: Omit<typeof site, "inbox"> }) {
         }}
       />
       <div style={{ position: "relative", maxWidth: 1200, margin: "0 auto" }}>
-        <SectionTag num="07" labelKey="sec_contact" center />
+        <SectionTag num={sectionNumber} labelKey="sec_contact" center />
         <SplitHeading
           style={{
             margin: "0 0 20px",
@@ -317,34 +331,35 @@ export function Contact({ social }: { social: Omit<typeof site, "inbox"> }) {
 
           {/* direct */}
           <Reveal delay={80} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-            <a href={`mailto:${social.email}`} data-contact-row data-spot data-cursor="email" style={rowStyle}>
-              <div>
-                <div style={{ ...mono, fontSize: 11, color: "#8A8F98", letterSpacing: ".1em", marginBottom: 5 }}>EMAIL</div>
-                <div style={{ fontSize: 16, fontWeight: 600, color: "#F2EFE8" }}>{social.email}</div>
+            {social.email ? (
+              <a href={`mailto:${social.email}`} data-contact-row data-spot data-cursor="email" style={rowStyle}>
+                <div>
+                  <div style={{ ...mono, fontSize: 11, color: "#8A8F98", letterSpacing: ".1em", marginBottom: 5 }}>EMAIL</div>
+                  <div style={{ fontSize: 16, fontWeight: 600, color: "#F2EFE8" }}>{social.email}</div>
+                </div>
+                <span data-arrow style={{ color: "#FF6A2C", fontSize: 18 }}>↗</span>
+              </a>
+            ) : null}
+            {social.whatsapp ? (
+              <a href={social.whatsapp} target="_blank" rel="noopener" data-contact-row data-spot data-cursor="whatsapp" style={rowStyle}>
+                <div>
+                  <div style={{ ...mono, fontSize: 11, color: "#8A8F98", letterSpacing: ".1em", marginBottom: 5 }}>WHATSAPP</div>
+                  <div style={{ fontSize: 16, fontWeight: 600, color: "#F2EFE8" }}>
+                    {social.whatsappDisplay || social.whatsapp.replace(/^https?:\/\//, "")}
+                  </div>
+                </div>
+                <span data-arrow style={{ color: "#FF6A2C", fontSize: 18 }}>↗</span>
+              </a>
+            ) : null}
+            {links.length ? (
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: 14, marginTop: 6 }}>
+                {links.map(([key, label]) => (
+                  <a key={key} href={social[key]} target="_blank" rel="noopener" data-contact-row data-spot data-cursor={key} style={socialStyle}>
+                    {label}
+                  </a>
+                ))}
               </div>
-              <span data-arrow style={{ color: "#FF6A2C", fontSize: 18 }}>↗</span>
-            </a>
-            <a href={social.whatsapp} target="_blank" rel="noopener" data-contact-row data-spot data-cursor="whatsapp" style={rowStyle}>
-              <div>
-                <div style={{ ...mono, fontSize: 11, color: "#8A8F98", letterSpacing: ".1em", marginBottom: 5 }}>WHATSAPP</div>
-                <div style={{ fontSize: 16, fontWeight: 600, color: "#F2EFE8" }}>{social.whatsappDisplay}</div>
-              </div>
-              <span data-arrow style={{ color: "#FF6A2C", fontSize: 18 }}>↗</span>
-            </a>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: 14, marginTop: 6 }}>
-              <a href={social.behance} target="_blank" rel="noopener" data-contact-row data-spot data-cursor="behance" style={socialStyle}>
-                Behance
-              </a>
-              <a href={social.instagram} target="_blank" rel="noopener" data-contact-row data-spot data-cursor="instagram" style={socialStyle}>
-                Instagram
-              </a>
-              <a href={social.tiktok} target="_blank" rel="noopener" data-contact-row data-spot data-cursor="tiktok" style={socialStyle}>
-                TikTok
-              </a>
-              <a href={social.linkedin} target="_blank" rel="noopener" data-contact-row data-spot data-cursor="linkedin" style={socialStyle}>
-                LinkedIn
-              </a>
-            </div>
+            ) : null}
             <div data-panel style={{ marginTop: 8, padding: "20px 22px", borderRadius: 16 }}>
               <div style={{ ...mono, fontSize: 11, color: "#8A8F98", letterSpacing: ".1em", marginBottom: 6 }}>BASED IN</div>
               <div style={{ fontSize: 16, fontWeight: 600, color: "#F2EFE8" }}>

@@ -8,27 +8,28 @@ import { Timeline } from "@/components/Timeline";
 import { Services } from "@/components/Services";
 import { Clients } from "@/components/Clients";
 import { Contact } from "@/components/Contact";
-import { projects, BEHANCE_PROFILE } from "@/lib/projects";
-import { clients, marqueeLogos } from "@/lib/clients";
-import { meters, craftKeys, aiTools, courses, services } from "@/lib/skills";
-import { social } from "@/lib/site";
+import { getCachedHomeContent } from "@/lib/content/public";
 
-// The private delivery inbox in `social` must not be serialised to the client.
-const { inbox: _inbox, ...publicSocial } = social;
+export const revalidate = 300;
 
-export default function Page() {
+export default async function Page() {
+  const { settings, portfolio, services, clients } = await getCachedHomeContent();
   return (
     <main>
-      <Hero />
-      <LogoMarquee logos={marqueeLogos} />
-      <About />
+      <Hero available={settings.general.availableForWork} />
+      <LogoMarquee logos={clients.marquee} />
+      <About stats={settings.stats} />
       <GradeSlider />
-      <Work projects={projects} archiveHref={BEHANCE_PROFILE} />
-      <Skills meters={meters} craftKeys={craftKeys} aiTools={aiTools} />
-      <Timeline courses={courses} />
+      <Work
+        items={portfolio.items}
+        categories={portfolio.categories}
+        archiveHref={settings.general.behanceProfileUrl}
+      />
+      <Skills meters={settings.skills.meters} crafts={settings.crafts} aiTools={settings.skills.aiTools} />
+      <Timeline scenes={settings.experience.scenes} />
       <Services services={services} />
-      <Clients clients={clients} />
-      <Contact social={publicSocial} />
+      <Clients clients={clients.wall} />
+      <Contact social={settings.social} />
     </main>
   );
 }

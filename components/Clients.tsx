@@ -6,7 +6,7 @@ import { Reveal } from "@/components/util/Reveal";
 import { SectionTag } from "@/components/util/SectionTag";
 import { SplitHeading } from "@/components/util/SplitHeading";
 import { Aurora } from "@/components/util/Aurora";
-import type { Client } from "@/lib/clients";
+import type { PublicClient } from "@/lib/content/types";
 
 const mono = { fontFamily: "var(--font-mono), monospace" } as const;
 const anton = "var(--font-anton), sans-serif";
@@ -20,31 +20,34 @@ const cellStyle: React.CSSProperties = {
   borderRadius: 18,
 };
 
-function CellInner({ c }: { c: Client }) {
+function CellInner({ c, row }: { c: PublicClient; row: number }) {
   return (
     <>
-      <div style={{ height: 58, display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <div style={{ height: row, display: "flex", alignItems: "center", justifyContent: "center" }}>
         <Image
-          src={`/assets/logos/${c.logo}.png`}
-          alt={c.alt}
-          width={0}
-          height={0}
+          src={c.logoUrl}
+          alt={c.name}
+          width={c.logoWidth ?? 0}
+          height={c.logoHeight ?? 0}
           sizes="160px"
-          style={{ maxHeight: c.maxHeight, maxWidth: "86%", width: "auto", height: "auto", opacity: 0.7 }}
+          style={{ maxHeight: c.wallHeight, maxWidth: "86%", width: "auto", height: "auto", opacity: 0.7 }}
         />
       </div>
       <div style={{ textAlign: "center" }}>
         <div style={{ fontWeight: 700, fontSize: 14, color: "#F2EFE8" }}>{c.name}</div>
-        <div style={{ ...mono, fontSize: 10.5, letterSpacing: ".08em", color: "#8A8F98", marginTop: 6 }}>
-          {c.industry}
-        </div>
+        {c.industry ? (
+          <div style={{ ...mono, fontSize: 10.5, letterSpacing: ".08em", color: "#8A8F98", marginTop: 6 }}>
+            {c.industry}
+          </div>
+        ) : null}
       </div>
     </>
   );
 }
 
-export function Clients({ clients }: { clients: Client[] }) {
+export function Clients({ clients }: { clients: PublicClient[] }) {
   const { t } = useLang();
+  const row = Math.max(58, ...clients.map((c) => c.wallHeight));
   return (
     <section
       id="clients"
@@ -74,25 +77,25 @@ export function Clients({ clients }: { clients: Client[] }) {
         />
 
       <div data-clients-grid style={{ display: "grid", gap: "clamp(14px,2vw,22px)" }}>
-        {clients.map((c) =>
-          c.href ? (
+        {clients.map((c, i) =>
+          c.url ? (
             <Reveal
-              key={c.logo}
+              key={c.id}
               as="a"
-              href={c.href}
+              href={c.url}
               target="_blank"
               rel="noopener"
-              delay={c.rd}
+              delay={(i % 3) * 40}
               data-client
               data-spot
               data-cursor="view"
               style={cellStyle}
             >
-              <CellInner c={c} />
+              <CellInner c={c} row={row} />
             </Reveal>
           ) : (
-            <Reveal key={c.logo} delay={c.rd} data-client data-spot style={cellStyle}>
-              <CellInner c={c} />
+            <Reveal key={c.id} delay={(i % 3) * 40} data-client data-spot style={cellStyle}>
+              <CellInner c={c} row={row} />
             </Reveal>
           )
         )}

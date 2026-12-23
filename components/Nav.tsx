@@ -16,13 +16,11 @@ const LINKS: { id: string; href: string; key: I18nKey }[] = [
   { id: "downloads", href: "/downloads", key: "nav_downloads" },
 ];
 
-// Remove once /downloads exists: prefetching a missing route logs a 404.
-const prefetchFor = (id: string) => (id === "downloads" ? false : undefined);
-
 const mono = { fontFamily: "var(--font-mono), monospace" } as const;
 const INDICATOR_BASE = 100;
 
-export function Nav() {
+export function Nav({ hasDownloads }: { hasDownloads: boolean }) {
+  const links = hasDownloads ? LINKS : LINKS.filter((l) => l.id !== "downloads");
   const { t, lang, toggle } = useLang();
   const pathname = usePathname();
   const navRef = useRef<HTMLElement | null>(null);
@@ -91,7 +89,7 @@ export function Nav() {
     ro.observe(wrap);
     wrap.querySelectorAll("a").forEach((a) => ro.observe(a));
     return () => ro.disconnect();
-  }, [active, lang]);
+  }, [active, lang, hasDownloads]);
 
   useEffect(() => setMenuOpen(false), [pathname]);
 
@@ -183,11 +181,10 @@ export function Nav() {
         </TransitionLink>
 
         <div data-navlinks ref={linksRef}>
-          {LINKS.map((l) => (
+          {links.map((l) => (
             <TransitionLink
               key={l.id}
               href={l.href}
-              prefetch={prefetchFor(l.id)}
               data-navlink
               data-nav-id={l.id}
               data-active={active === l.id || undefined}
@@ -259,11 +256,10 @@ export function Nav() {
       </nav>
 
       <div ref={menuRef} id="mobile-menu" data-mobilemenu data-open={menuOpen || undefined}>
-        {[...LINKS, { id: "contact", href: "/#contact", key: "nav_contact" as const }].map((l, i) => (
+        {[...links, { id: "contact", href: "/#contact", key: "nav_contact" as const }].map((l, i) => (
           <TransitionLink
             key={l.id}
             href={l.href}
-            prefetch={prefetchFor(l.id)}
             onClick={() => {
               linkChosen.current = true;
               setMenuOpen(false);

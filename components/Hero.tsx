@@ -7,7 +7,7 @@ import { prefersReducedMotion } from "@/lib/motion/env";
 import { usePrefersReducedMotion } from "@/lib/motion/useReducedMotion";
 import { Hero3D } from "@/components/hero3d/Hero3D";
 
-export function Hero() {
+export function Hero({ available }: { available: boolean }) {
   const { t } = useLang();
   const sectionRef = useRef<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -324,32 +324,34 @@ export function Hero() {
             flexWrap: "wrap",
           }}
         >
-          <span
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              padding: "7px 14px",
-              border: "1px solid rgba(74,222,128,.3)",
-              borderRadius: 100,
-              background: "rgba(74,222,128,.06)",
-              ...mono,
-              fontSize: 11,
-              letterSpacing: ".1em",
-              color: "#9be8b4",
-            }}
-          >
+          {available ? (
             <span
               style={{
-                width: 7,
-                height: 7,
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                padding: "7px 14px",
+                border: "1px solid rgba(74,222,128,.3)",
                 borderRadius: 100,
-                background: "#4ade80",
-                animation: "pulseDot 2.4s infinite",
+                background: "rgba(74,222,128,.06)",
+                ...mono,
+                fontSize: 11,
+                letterSpacing: ".1em",
+                color: "#9be8b4",
               }}
-            />
-            <span>{t("hero_avail")}</span>
-          </span>
+            >
+              <span
+                style={{
+                  width: 7,
+                  height: 7,
+                  borderRadius: 100,
+                  background: "#4ade80",
+                  animation: "pulseDot 2.4s infinite",
+                }}
+              />
+              <span>{t("hero_avail")}</span>
+            </span>
+          ) : null}
           <span
             style={{
               ...mono,

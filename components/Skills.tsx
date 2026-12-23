@@ -7,21 +7,26 @@ import { SectionTag } from "@/components/util/SectionTag";
 import { SplitHeading } from "@/components/util/SplitHeading";
 import { Aurora } from "@/components/util/Aurora";
 import { usePrefersReducedMotion } from "@/lib/motion/useReducedMotion";
-import type { Meter, craftKeys as craftList, aiTools as toolList } from "@/lib/skills";
+import type { Localized, SiteSettings } from "@/lib/content/types";
+
+const TONES = {
+  orange: "linear-gradient(90deg,#FF6A2C,#FFB07A)",
+  teal: "linear-gradient(90deg,#33CFD6,#8fe8ec)",
+} as const;
 
 const mono = { fontFamily: "var(--font-mono), monospace" } as const;
 const anton = "var(--font-anton), sans-serif";
 
 export function Skills({
   meters,
-  craftKeys,
+  crafts,
   aiTools,
 }: {
-  meters: Meter[];
-  craftKeys: typeof craftList;
-  aiTools: typeof toolList;
+  meters: SiteSettings["skills"]["meters"];
+  crafts: Localized[];
+  aiTools: string[];
 }) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const sectionRef = useRef<HTMLElement | null>(null);
   const eqRef = useRef<HTMLDivElement | null>(null);
   const reducedMotion = usePrefersReducedMotion();
@@ -108,8 +113,8 @@ export function Skills({
               {t("skills_sw")}
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
-              {meters.map((m) => (
-                <Reveal key={m.name} delay={m.rd}>
+              {meters.map((m, i) => (
+                <Reveal key={`${i}-${m.name}`} delay={i * 60}>
                   <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 9 }}>
                     <span style={{ fontWeight: 600, fontSize: 15 }}>{m.name}</span>
                     <span style={{ ...mono, fontSize: 12, color: "#8A8F98" }}>{m.value}</span>
@@ -120,7 +125,7 @@ export function Skills({
                       style={{
                         height: "100%",
                         width: 0,
-                        background: m.gradient,
+                        background: TONES[m.tone],
                         borderRadius: 100,
                         transition: "width 1.4s cubic-bezier(.16,1,.3,1)",
                       }}
@@ -139,9 +144,9 @@ export function Skills({
               {t("skills_craft")}
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
-              {craftKeys.map((k) => (
+              {crafts.map((c, i) => (
                 <span
-                  key={k}
+                  key={`${i}-${c.en}`}
                   data-craft-chip
                   style={{
                     padding: "11px 18px",
@@ -152,7 +157,7 @@ export function Skills({
                     background: "#0E1015",
                   }}
                 >
-                  {t(k)}
+                  {(lang === "ar" && c.ar) || c.en}
                 </span>
               ))}
             </div>
@@ -197,9 +202,9 @@ export function Skills({
               {t("skills_ai_p")}
             </p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
-              {aiTools.map((a) => (
+              {aiTools.map((a, i) => (
                 <span
-                  key={a}
+                  key={`${i}-${a}`}
                   style={{
                     display: "flex",
                     alignItems: "center",

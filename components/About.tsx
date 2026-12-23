@@ -8,18 +8,19 @@ import { SectionTag } from "@/components/util/SectionTag";
 import { SplitHeading } from "@/components/util/SplitHeading";
 import { Aurora } from "@/components/util/Aurora";
 import { prefersReducedMotion } from "@/lib/motion/env";
+import type { SiteSettings } from "@/lib/content/types";
 import portrait from "@/public/assets/kareem.webp";
 
 const mono = { fontFamily: "var(--font-mono), monospace" } as const;
 
 const counters = [
-  { count: 4, suffix: "+", color: "#FF6A2C", labelKey: "stat_years", rd: 0 },
-  { count: 8, suffix: "", color: "#33CFD6", labelKey: "stat_projects", rd: 60 },
-  { count: 1, suffix: "M+", color: "#F2EFE8", labelKey: "stat_views", rd: 120 },
-  { count: 10, suffix: "", color: "#F2EFE8", labelKey: "stat_brands", rd: 180 },
+  { id: "years", color: "#FF6A2C", labelKey: "stat_years", rd: 0 },
+  { id: "projects", color: "#33CFD6", labelKey: "stat_projects", rd: 60 },
+  { id: "views", color: "#F2EFE8", labelKey: "stat_views", rd: 120 },
+  { id: "brands", color: "#F2EFE8", labelKey: "stat_brands", rd: 180 },
 ] as const;
 
-export function About() {
+export function About({ stats }: { stats: SiteSettings["stats"] }) {
   const { t } = useLang();
   const sectionRef = useRef<HTMLElement | null>(null);
 
@@ -274,8 +275,8 @@ export function About() {
                     lineHeight: 1,
                   }}
                 >
-                  <span data-count={c.count}>0</span>
-                  {c.suffix ? <span>{c.suffix}</span> : null}
+                  <span data-count={stats[c.id].value}>0</span>
+                  {stats[c.id].suffix ? <span>{stats[c.id].suffix}</span> : null}
                 </div>
                 <div
                   style={{
