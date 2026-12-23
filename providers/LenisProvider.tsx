@@ -1,12 +1,14 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef } from "react";
 import Lenis from "lenis";
-import { gsap } from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { prefersReducedMotion } from "@/lib/motion/env";
 
 interface LenisCtx {
-  scrollTo: (target: string | HTMLElement | number, opts?: { offset?: number }) => void;
+  /** Smooth-scroll to a position or element (elements honour their CSS scroll-margin). */
+  scrollTo: (target: HTMLElement | number) => void;
+  /** Drop any in-flight smooth scroll so it cannot fight a navigation. */
+  halt: () => void;
 }
 
 const Ctx = createContext<LenisCtx | null>(null);
@@ -15,77 +17,61 @@ export function LenisProvider({ children }: { children: React.ReactNode }) {
   const lenisRef = useRef<Lenis | null>(null);
 
   useEffect(() => {
-    gsap.registerPlugin(ScrollTrigger);
-
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    if (reduced) {
-      // No smooth scroll under reduced motion; still refresh triggers.
-      ScrollTrigger.refresh();
-      return;
-    }
-
+    if (prefersReducedMotion()) return;
     const lenis = new Lenis({
       duration: 1.1,
       easing: (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
       smoothWheel: true,
+      autoRaf: true,
     });
     lenisRef.current = lenis;
-
-    lenis.on("scroll", ScrollTrigger.update);
-
-    const onTick = (time: number) => lenis.raf(time * 1000);
-    gsap.ticker.add(onTick);
-    gsap.ticker.lagSmoothing(0);
-
-    ScrollTrigger.refresh();
-
     return () => {
-      gsap.ticker.remove(onTick);
       lenis.destroy();
       lenisRef.current = null;
     };
   }, []);
 
-  // Centralized in-page anchor interception (matches reference: 70px offset).
-  useEffect(() => {
-    const onClick = (e: MouseEvent) => {
-      const a = (e.target as HTMLElement)?.closest?.('a[href^="#"]') as HTMLAnchorElement | null;
-      if (!a) return;
-      const id = a.getAttribute("href") || "";
-      if (id === "#" || id.length < 2) return;
-      const target = document.querySelector(id);
-      if (!target) return;
-      e.preventDefault();
-      scrollTo(target as HTMLElement, { offset: -70 });
-    };
-    document.addEventListener("click", onClick);
-    return () => document.removeEventListener("click", onClick);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const scrollTo: LenisCtx["scrollTo"] = (target, opts) => {
+  const scrollTo = useCallback<LenisCtx["scrollTo"]>((target) => {
     const lenis = lenisRef.current;
     if (lenis) {
-      lenis.scrollTo(target, { offset: opts?.offset ?? 0 });
+      lenis.scrollTo(target);
       return;
     }
-    // reduced-motion / no lenis fallback
-    if (typeof target === "number") {
-      window.scrollTo({ top: target, behavior: "smooth" });
-    } else if (typeof target !== "string") {
-      const y = target.getBoundingClientRect().top + window.scrollY + (opts?.offset ?? 0);
-      window.scrollTo({ top: y, behavior: "smooth" });
-    } else {
-      const el = document.querySelector(target);
-      if (el) {
-        const y = el.getBoundingClientRect().top + window.scrollY + (opts?.offset ?? 0);
-        window.scrollTo({ top: y, behavior: "smooth" });
-      }
-    }
-  };
+    const behavior = prefersReducedMotion() ? "auto" : "smooth";
+    if (typeof target === "number") window.scrollTo({ top: target, behavior });
+    else target.scrollIntoView({ behavior });
+  }, []);
 
-  return <Ctx.Provider value={{ scrollTo }}>{children}</Ctx.Provider>;
+  const halt = useCallback(() => {
+    lenisRef.current?.stop();
+    lenisRef.current?.start();
+  }, []);
+
+  // Same-page hash links scroll instead of jumping. Capture phase so that
+  // next/link sees defaultPrevented and does not also run a router navigation.
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0) return;
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as Element).closest?.<HTMLAnchorElement>("a[href*='#']");
+      if (!a || (a.target && a.target !== "_self")) return;
+      const url = new URL(a.href);
+      if (url.origin !== location.origin || url.pathname !== location.pathname) return;
+      const el = url.hash.length > 1 && document.getElementById(url.hash.slice(1));
+      if (!el) return;
+      e.preventDefault();
+      scrollTo(el);
+    };
+    document.addEventListener("click", onClick, true);
+    window.addEventListener("popstate", halt);
+    return () => {
+      document.removeEventListener("click", onClick, true);
+      window.removeEventListener("popstate", halt);
+    };
+  }, [scrollTo, halt]);
+
+  const value = useMemo(() => ({ scrollTo, halt }), [scrollTo, halt]);
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
 export function useSmoothScroll() {

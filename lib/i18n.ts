@@ -10,6 +10,7 @@ export const en = {
   nav_skills: "Skills",
   nav_exp: "Experience",
   nav_services: "Services",
+  nav_downloads: "Downloads",
   nav_contact: "Contact",
   cta_talk: "Let's Talk",
   // hero
@@ -127,6 +128,7 @@ export const ar: Partial<Record<I18nKey, string>> = {
   nav_skills: "المهارات",
   nav_exp: "الخبرة",
   nav_services: "الخدمات",
+  nav_downloads: "التحميلات",
   nav_contact: "تواصل",
   cta_talk: "لنتحدث",
   hero_avail: "متاح للعمل",

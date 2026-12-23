@@ -3,7 +3,9 @@
 import { useLang } from "@/providers/LangProvider";
 import { Reveal } from "@/components/util/Reveal";
 import { SectionTag } from "@/components/util/SectionTag";
-import { projects, BEHANCE_PROFILE, type Project } from "@/lib/projects";
+import { SplitHeading } from "@/components/util/SplitHeading";
+import { Aurora } from "@/components/util/Aurora";
+import type { Project } from "@/lib/projects";
 
 const mono = { fontFamily: "var(--font-mono), monospace" } as const;
 const anton = "var(--font-anton), sans-serif";
@@ -41,6 +43,60 @@ function Layers({ p }: { p: Project }) {
   );
 }
 
+// The grid cell reveals and holds the tilt hit area; the link tilts inside it, with
+// the artwork on a clipped back plane and the content lifted in front.
+function Card({
+  p,
+  delay,
+  pad,
+  children,
+}: {
+  p: Project;
+  delay?: number;
+  pad: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Reveal
+      delay={delay}
+      data-proj-cell
+      data-tilt={p.colSpan === 12 ? "4" : "9"}
+      style={{
+        ["--proj-col" as string]: `span ${p.colSpan}`,
+        ["--proj-aspect" as string]: p.aspect.replace("/", " / "),
+      }}
+    >
+      <a
+        href={p.href}
+        target="_blank"
+        rel="noopener"
+        data-proj
+        data-proj-variant={p.variant}
+        data-tilt-inner
+        data-cursor={p.cursor}
+      >
+        <div data-proj-plane style={{ background: p.bg }}>
+          <Layers p={p} />
+          <div aria-hidden="true" data-proj-glare />
+        </div>
+        <div
+          data-proj-content
+          style={{
+            position: "absolute",
+            inset: 0,
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "space-between",
+            padding: pad,
+          }}
+        >
+          {children}
+        </div>
+      </a>
+    </Reveal>
+  );
+}
+
 function chipStyle(p: Project): React.CSSProperties {
   const small = p.variant === "small";
   if (p.chipBadge) {
@@ -67,36 +123,7 @@ function chipStyle(p: Project): React.CSSProperties {
 
 function FeatureCard({ p }: { p: Project }) {
   return (
-    <Reveal
-      as="a"
-      href={p.href}
-      target="_blank"
-      rel="noopener"
-      data-proj
-      data-cursor={p.cursor}
-      style={{
-        ["--proj-col" as string]: `span ${p.colSpan}`,
-        gridColumn: `span ${p.colSpan}`,
-        position: "relative",
-        borderRadius: 10,
-        overflow: "hidden",
-        border: "1px solid rgba(255,255,255,.09)",
-        aspectRatio: p.aspect,
-        background: p.bg,
-        display: "block",
-      }}
-    >
-      <Layers p={p} />
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "space-between",
-          padding: "clamp(22px,3vw,42px)",
-        }}
-      >
+    <Card p={p} pad="clamp(22px,3vw,42px)">
         <div
           aria-hidden="true"
           data-proj-play
@@ -201,6 +228,7 @@ function FeatureCard({ p }: { p: Project }) {
             >
               Watch on Behance{" "}
               <span
+                data-arrow="out"
                 style={{
                   display: "inline-flex",
                   width: 34,
@@ -216,8 +244,7 @@ function FeatureCard({ p }: { p: Project }) {
             </span>
           </div>
         </div>
-      </div>
-    </Reveal>
+    </Card>
   );
 }
 
@@ -225,37 +252,7 @@ function StandardCard({ p }: { p: Project }) {
   const small = p.variant === "small";
   const pad = small ? "clamp(18px,2vw,26px)" : "clamp(20px,2.4vw,32px)";
   return (
-    <Reveal
-      as="a"
-      href={p.href}
-      target="_blank"
-      rel="noopener"
-      delay={p.rd}
-      data-proj
-      data-cursor={p.cursor}
-      style={{
-        ["--proj-col" as string]: `span ${p.colSpan}`,
-        gridColumn: `span ${p.colSpan}`,
-        position: "relative",
-        borderRadius: 10,
-        overflow: "hidden",
-        border: "1px solid rgba(255,255,255,.09)",
-        aspectRatio: p.aspect,
-        background: p.bg,
-        display: "block",
-      }}
-    >
-      <Layers p={p} />
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "space-between",
-          padding: pad,
-        }}
-      >
+    <Card p={p} delay={p.rd} pad={pad}>
         <div dir="ltr" style={{ display: "flex", justifyContent: "space-between" }}>
           <span style={chipStyle(p)}>{p.chip}</span>
           <span style={{ ...mono, fontSize: small ? 10 : 11, color: "rgba(242,239,232,.6)" }}>{p.index}</span>
@@ -294,12 +291,11 @@ function StandardCard({ p }: { p: Project }) {
             </span>
           ) : null}
         </div>
-      </div>
-    </Reveal>
+    </Card>
   );
 }
 
-export function Work() {
+export function Work({ projects, archiveHref }: { projects: Project[]; archiveHref: string }) {
   const { t } = useLang();
   return (
     <section
@@ -309,8 +305,10 @@ export function Work() {
         padding: "clamp(80px,12vh,150px) clamp(18px,5vw,64px)",
         maxWidth: 1400,
         margin: "0 auto",
+        isolation: "isolate",
       }}
     >
+      <Aurora warm="12% 62%" cool="88% 30%" />
       <div
         style={{
           display: "flex",
@@ -323,9 +321,8 @@ export function Work() {
       >
         <div>
           <SectionTag num="02" labelKey="sec_work" />
-          <Reveal
-            as="h2"
-            style={{
+          <SplitHeading
+          style={{
               margin: 0,
               fontFamily: anton,
               fontWeight: 400,
@@ -335,15 +332,15 @@ export function Work() {
               textTransform: "uppercase",
               color: "#F2EFE8",
             }}
-          >
-            {t("work_h")}
-          </Reveal>
+          parts={[{ text: t("work_h") }]}
+        />
         </div>
         <Reveal
           as="a"
-          href={BEHANCE_PROFILE}
+          href={archiveHref}
           target="_blank"
           rel="noopener"
+          data-btn
           data-magnetic
           data-cursor="behance"
           style={{

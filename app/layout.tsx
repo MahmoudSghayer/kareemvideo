@@ -1,9 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Anton, Archivo, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
-import { LangProvider } from "@/providers/LangProvider";
-import { LenisProvider } from "@/providers/LenisProvider";
-import { personJsonLd } from "@/lib/jsonld";
 import { SITE_URL, social } from "@/lib/site";
 
 const anton = Anton({
@@ -13,7 +10,7 @@ const anton = Anton({
   display: "swap",
 });
 const archivo = Archivo({
-  weight: ["300", "400", "500", "600", "700", "800", "900"],
+  weight: ["400", "500", "600", "700"],
   subsets: ["latin"],
   variable: "--font-archivo",
   display: "swap",
@@ -47,6 +44,7 @@ export const metadata: Metadata = {
     "MENA",
   ],
   alternates: { canonical: "/" },
+  appleWebApp: { capable: true, title: "Kareem Anis", statusBarStyle: "black-translucent" },
   openGraph: {
     type: "website",
     url: SITE_URL,
@@ -54,20 +52,11 @@ export const metadata: Metadata = {
     description,
     siteName: "Kareem Anis",
     locale: "en_US",
-    images: [
-      {
-        url: "/assets/kareem.png",
-        width: 1200,
-        height: 1500,
-        alt: "Kareem Anis — Video Editor & Colorist",
-      },
-    ],
   },
   twitter: {
     card: "summary_large_image",
     title: "Kareem Anis — Video Editor & Colorist",
     description,
-    images: ["/assets/kareem.png"],
   },
   other: {
     "contact:email": social.email,
@@ -76,6 +65,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: "#08090C",
+  colorScheme: "dark",
   width: "device-width",
   initialScale: 1,
 };
@@ -83,15 +73,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" dir="ltr">
-      <body className={`${anton.variable} ${archivo.variable} ${mono.variable}`}>
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(personJsonLd) }}
-        />
-        <LangProvider>
-          <LenisProvider>{children}</LenisProvider>
-        </LangProvider>
-      </body>
+      <body className={`${anton.variable} ${archivo.variable} ${mono.variable}`}>{children}</body>
     </html>
   );
 }

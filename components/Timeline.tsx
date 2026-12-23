@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { gsap } from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useLang } from "@/providers/LangProvider";
 import { Reveal } from "@/components/util/Reveal";
 import { SectionTag } from "@/components/util/SectionTag";
-import { courses } from "@/lib/skills";
+import { SplitHeading } from "@/components/util/SplitHeading";
+import { Aurora } from "@/components/util/Aurora";
+import { onScrollFrame } from "@/lib/motion/scroll";
 
 const mono = { fontFamily: "var(--font-mono), monospace" } as const;
 const anton = "var(--font-anton), sans-serif";
@@ -33,52 +33,35 @@ function Dot({ color }: { color: string }) {
   );
 }
 
-export function Timeline() {
+export function Timeline({ courses }: { courses: string[] }) {
   const { t } = useLang();
   const tlRef = useRef<HTMLDivElement | null>(null);
   const phRef = useRef<HTMLDivElement | null>(null);
 
-  // initTimeline() — scroll-driven playhead + dot lighting (driven by ScrollTrigger).
+  // Scroll-driven playhead + dot lighting.
   useEffect(() => {
     const tl = tlRef.current;
     const ph = phRef.current;
     if (!tl || !ph) return;
-    gsap.registerPlugin(ScrollTrigger);
-    const scenes = Array.from(tl.querySelectorAll<HTMLElement>("[data-scene]"));
+    const dots = Array.from(tl.querySelectorAll<HTMLElement>("[data-dot]"));
+    let lit = "";
 
-    const update = () => {
+    return onScrollFrame(({ vh }) => {
       const r = tl.getBoundingClientRect();
-      const vh = innerHeight;
       const start = vh * 0.7;
       const end = vh * 0.2;
-      let p = (start - r.top) / (r.height + (start - end));
-      p = Math.max(0, Math.min(1, p));
-      ph.style.height = p * r.height + "px";
-      const active = Math.floor(p * scenes.length + 0.15);
-      scenes.forEach((sc, i) => {
-        const dot = sc.querySelector<HTMLElement>("[data-dot]");
-        if (!dot) return;
-        if (i <= active && p > 0.02) {
-          dot.style.background = dot.style.borderColor;
-          dot.style.boxShadow = "0 0 16px " + dot.style.borderColor;
-        } else {
-          dot.style.background = "#08090C";
-          dot.style.boxShadow = "none";
-        }
+      const p = Math.max(0, Math.min(1, (start - r.top) / (r.height + (start - end))));
+      ph.style.transform = `scaleY(${p})`;
+      const active = p > 0.02 ? Math.floor(p * dots.length + 0.15) : -1;
+      const key = String(active);
+      if (key === lit) return;
+      lit = key;
+      dots.forEach((dot, i) => {
+        const on = i <= active;
+        dot.style.background = on ? dot.style.borderColor : "#08090C";
+        dot.style.boxShadow = on ? "0 0 16px " + dot.style.borderColor : "none";
       });
-    };
-
-    const st = ScrollTrigger.create({
-      trigger: tl,
-      start: "top bottom",
-      end: "bottom top",
-      onUpdate: update,
-      onRefresh: update,
     });
-    update();
-    return () => {
-      st.kill();
-    };
   }, []);
 
   return (
@@ -89,12 +72,13 @@ export function Timeline() {
         padding: "clamp(80px,12vh,150px) clamp(18px,5vw,64px)",
         maxWidth: 1100,
         margin: "0 auto",
+        isolation: "isolate",
       }}
     >
+      <Aurora warm="92% 66%" cool="6% 22%" strength={0.7} />
       <SectionTag num="04" labelKey="sec_exp" />
-      <Reveal
-        as="h2"
-        style={{
+      <SplitHeading
+          style={{
           margin: "0 0 64px",
           fontFamily: anton,
           fontWeight: 400,
@@ -104,9 +88,8 @@ export function Timeline() {
           textTransform: "uppercase",
           color: "#F2EFE8",
         }}
-      >
-        {t("exp_h")}
-      </Reveal>
+          parts={[{ text: t("exp_h") }]}
+        />
 
       <div ref={tlRef} data-timeline style={{ position: "relative", paddingLeft: "clamp(38px,6vw,72px)" }}>
         <div
@@ -129,7 +112,9 @@ export function Timeline() {
             left: "clamp(14px,2.4vw,26px)",
             top: 6,
             width: 2,
-            height: 0,
+            height: "100%",
+            transform: "scaleY(0)",
+            transformOrigin: "top",
             background: "linear-gradient(#FF6A2C,#33CFD6)",
             boxShadow: "0 0 12px rgba(255,106,44,.6)",
           }}

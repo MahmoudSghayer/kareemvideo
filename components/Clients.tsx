@@ -4,7 +4,9 @@ import Image from "next/image";
 import { useLang } from "@/providers/LangProvider";
 import { Reveal } from "@/components/util/Reveal";
 import { SectionTag } from "@/components/util/SectionTag";
-import { clients, type Client } from "@/lib/clients";
+import { SplitHeading } from "@/components/util/SplitHeading";
+import { Aurora } from "@/components/util/Aurora";
+import type { Client } from "@/lib/clients";
 
 const mono = { fontFamily: "var(--font-mono), monospace" } as const;
 const anton = "var(--font-anton), sans-serif";
@@ -15,9 +17,7 @@ const cellStyle: React.CSSProperties = {
   alignItems: "center",
   gap: 16,
   padding: "clamp(26px,2.8vw,36px) 18px",
-  border: "1px solid rgba(255,255,255,.1)",
-  borderRadius: 10,
-  background: "#0B0D11",
+  borderRadius: 18,
 };
 
 function CellInner({ c }: { c: Client }) {
@@ -43,7 +43,7 @@ function CellInner({ c }: { c: Client }) {
   );
 }
 
-export function Clients() {
+export function Clients({ clients }: { clients: Client[] }) {
   const { t } = useLang();
   return (
     <section
@@ -53,12 +53,13 @@ export function Clients() {
         padding: "clamp(80px,12vh,150px) clamp(18px,5vw,64px)",
         maxWidth: 1320,
         margin: "0 auto",
+        isolation: "isolate",
       }}
     >
+      <Aurora warm="14% 60%" cool="86% 34%" strength={0.7} />
       <SectionTag num="06" labelKey="sec_clients" />
-      <Reveal
-        as="h2"
-        style={{
+      <SplitHeading
+          style={{
           margin: "0 0 56px",
           fontFamily: anton,
           fontWeight: 400,
@@ -69,9 +70,8 @@ export function Clients() {
           color: "#F2EFE8",
           maxWidth: "18ch",
         }}
-      >
-        {t("clients_h")}
-      </Reveal>
+          parts={[{ text: t("clients_h") }]}
+        />
 
       <div data-clients-grid style={{ display: "grid", gap: "clamp(14px,2vw,22px)" }}>
         {clients.map((c) =>
@@ -84,13 +84,14 @@ export function Clients() {
               rel="noopener"
               delay={c.rd}
               data-client
+              data-spot
               data-cursor="view"
               style={cellStyle}
             >
               <CellInner c={c} />
             </Reveal>
           ) : (
-            <Reveal key={c.logo} delay={c.rd} data-client style={cellStyle}>
+            <Reveal key={c.logo} delay={c.rd} data-client data-spot style={cellStyle}>
               <CellInner c={c} />
             </Reveal>
           )

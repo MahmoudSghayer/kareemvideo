@@ -73,6 +73,7 @@ export function Loader() {
   return (
     <div
       ref={loaderRef}
+      data-loader
       style={{
         position: "fixed",
         inset: 0,

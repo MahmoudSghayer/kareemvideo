@@ -22,6 +22,15 @@ export function LangProvider({ children }: { children: React.ReactNode }) {
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
   }, [lang]);
 
+  // Leaving the public site (e.g. to /admin) must not keep Arabic/RTL on <html>.
+  useEffect(
+    () => () => {
+      document.documentElement.lang = "en";
+      document.documentElement.dir = "ltr";
+    },
+    []
+  );
+
   const toggle = useCallback(() => setLang((l) => (l === "en" ? "ar" : "en")), []);
   const t = useCallback((key: I18nKey) => translate(lang, key), [lang]);
 

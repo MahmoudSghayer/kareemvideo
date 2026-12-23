@@ -4,7 +4,8 @@ import { useEffect, useRef } from "react";
 import { useLang } from "@/providers/LangProvider";
 import { Reveal } from "@/components/util/Reveal";
 import { SectionTag } from "@/components/util/SectionTag";
-import { social } from "@/lib/site";
+import { SplitHeading } from "@/components/util/SplitHeading";
+import type { social as site } from "@/lib/site";
 
 const mono = { fontFamily: "var(--font-mono), monospace" } as const;
 const anton = "var(--font-anton), sans-serif";
@@ -19,7 +20,7 @@ const labelStyle: React.CSSProperties = {
 const inputStyle: React.CSSProperties = {
   background: "#0E1015",
   border: "1px solid rgba(255,255,255,.14)",
-  borderRadius: 8,
+  borderRadius: 14,
   padding: "15px 16px",
   color: "#F2EFE8",
   fontSize: 15,
@@ -31,24 +32,20 @@ const rowStyle: React.CSSProperties = {
   justifyContent: "space-between",
   gap: 16,
   padding: "20px 22px",
-  border: "1px solid rgba(255,255,255,.12)",
-  borderRadius: 10,
-  background: "#0B0D11",
+  borderRadius: 16,
 };
 const socialStyle: React.CSSProperties = {
   display: "flex",
   alignItems: "center",
   gap: 10,
   padding: "16px 18px",
-  border: "1px solid rgba(255,255,255,.12)",
-  borderRadius: 10,
-  background: "#0B0D11",
+  borderRadius: 16,
   fontWeight: 600,
   fontSize: 14,
   color: "#F2EFE8",
 };
 
-export function Contact() {
+export function Contact({ social }: { social: Omit<typeof site, "inbox"> }) {
   const { t } = useLang();
   const formRef = useRef<HTMLFormElement | null>(null);
 
@@ -168,8 +165,7 @@ export function Contact() {
       />
       <div style={{ position: "relative", maxWidth: 1200, margin: "0 auto" }}>
         <SectionTag num="07" labelKey="sec_contact" center />
-        <Reveal
-          as="h2"
+        <SplitHeading
           style={{
             margin: "0 0 20px",
             textAlign: "center",
@@ -181,20 +177,21 @@ export function Contact() {
             textTransform: "uppercase",
             color: "#F2EFE8",
           }}
-        >
-          {t("contact_h1")}
-          <br />
-          <span
-            style={{
-              background: "linear-gradient(100deg,#FF6A2C,#FFB07A 45%,#33CFD6)",
-              WebkitBackgroundClip: "text",
-              backgroundClip: "text",
-              color: "transparent",
-            }}
-          >
-            {t("contact_h2")}
-          </span>
-        </Reveal>
+          parts={[
+            { text: t("contact_h1") },
+            {
+              text: t("contact_h2"),
+              br: true,
+              whole: true,
+              style: {
+                background: "linear-gradient(100deg,#FF6A2C,#FFB07A 45%,#33CFD6)",
+                WebkitBackgroundClip: "text",
+                backgroundClip: "text",
+                color: "transparent",
+              },
+            },
+          ]}
+        />
         <Reveal style={{ display: "flex", justifyContent: "center", marginBottom: 56 }}>
           <span
             style={{
@@ -260,6 +257,7 @@ export function Contact() {
             />
             <button
               type="submit"
+              data-btn
               data-magnetic
               data-cursor="send"
               style={{
@@ -280,7 +278,7 @@ export function Contact() {
               }}
             >
               <span data-form-btn-label>{t("form_send")}</span>
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <svg data-arrow width="16" height="16" viewBox="0 0 16 16" fill="none">
                 <path d="M1 8H15M15 8L8 1M15 8L8 15" stroke="#08090C" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </button>
@@ -319,35 +317,35 @@ export function Contact() {
 
           {/* direct */}
           <Reveal delay={80} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-            <a href={`mailto:${social.email}`} data-contact-row data-cursor="email" style={rowStyle}>
+            <a href={`mailto:${social.email}`} data-contact-row data-spot data-cursor="email" style={rowStyle}>
               <div>
                 <div style={{ ...mono, fontSize: 11, color: "#8A8F98", letterSpacing: ".1em", marginBottom: 5 }}>EMAIL</div>
                 <div style={{ fontSize: 16, fontWeight: 600, color: "#F2EFE8" }}>{social.email}</div>
               </div>
-              <span style={{ color: "#FF6A2C", fontSize: 18 }}>↗</span>
+              <span data-arrow style={{ color: "#FF6A2C", fontSize: 18 }}>↗</span>
             </a>
-            <a href={social.whatsapp} target="_blank" rel="noopener" data-contact-row data-cursor="whatsapp" style={rowStyle}>
+            <a href={social.whatsapp} target="_blank" rel="noopener" data-contact-row data-spot data-cursor="whatsapp" style={rowStyle}>
               <div>
                 <div style={{ ...mono, fontSize: 11, color: "#8A8F98", letterSpacing: ".1em", marginBottom: 5 }}>WHATSAPP</div>
                 <div style={{ fontSize: 16, fontWeight: 600, color: "#F2EFE8" }}>{social.whatsappDisplay}</div>
               </div>
-              <span style={{ color: "#FF6A2C", fontSize: 18 }}>↗</span>
+              <span data-arrow style={{ color: "#FF6A2C", fontSize: 18 }}>↗</span>
             </a>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: 14, marginTop: 6 }}>
-              <a href={social.behance} target="_blank" rel="noopener" data-contact-row data-cursor="behance" style={socialStyle}>
+              <a href={social.behance} target="_blank" rel="noopener" data-contact-row data-spot data-cursor="behance" style={socialStyle}>
                 Behance
               </a>
-              <a href={social.instagram} target="_blank" rel="noopener" data-contact-row data-cursor="instagram" style={socialStyle}>
+              <a href={social.instagram} target="_blank" rel="noopener" data-contact-row data-spot data-cursor="instagram" style={socialStyle}>
                 Instagram
               </a>
-              <a href={social.tiktok} target="_blank" rel="noopener" data-contact-row data-cursor="tiktok" style={socialStyle}>
+              <a href={social.tiktok} target="_blank" rel="noopener" data-contact-row data-spot data-cursor="tiktok" style={socialStyle}>
                 TikTok
               </a>
-              <a href={social.linkedin} target="_blank" rel="noopener" data-contact-row data-cursor="linkedin" style={socialStyle}>
+              <a href={social.linkedin} target="_blank" rel="noopener" data-contact-row data-spot data-cursor="linkedin" style={socialStyle}>
                 LinkedIn
               </a>
             </div>
-            <div style={{ marginTop: 8, padding: "20px 22px", border: "1px dashed rgba(255,255,255,.14)", borderRadius: 10 }}>
+            <div data-panel style={{ marginTop: 8, padding: "20px 22px", borderRadius: 16 }}>
               <div style={{ ...mono, fontSize: 11, color: "#8A8F98", letterSpacing: ".1em", marginBottom: 6 }}>BASED IN</div>
               <div style={{ fontSize: 16, fontWeight: 600, color: "#F2EFE8" }}>
                 Cairo, Egypt · <span style={{ color: "#8A8F98" }}>available worldwide, remote</span>

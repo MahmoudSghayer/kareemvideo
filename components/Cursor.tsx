@@ -1,176 +1,100 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
+import { hasFinePointer, prefersReducedMotion } from "@/lib/motion/env";
 
-// Custom cursor — ported from initCursor(). Pointer-fine only.
+// Custom cursor, pointer-fine only. Hover targets are resolved by delegation, and
+// the follow loop only runs while the ring is still catching up with the pointer.
 export function Cursor() {
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const ringRef = useRef<HTMLDivElement | null>(null);
+  const shapeRef = useRef<HTMLDivElement | null>(null);
   const dotRef = useRef<HTMLDivElement | null>(null);
   const labelRef = useRef<HTMLSpanElement | null>(null);
+  const resetRef = useRef<() => void>(() => {});
+  const pathname = usePathname();
 
   useEffect(() => {
-    if (!window.matchMedia("(pointer: fine)").matches) return;
+    if (!hasFinePointer()) return;
+    const root = rootRef.current;
     const ring = ringRef.current;
+    const shape = shapeRef.current;
     const dot = dotRef.current;
     const label = labelRef.current;
-    if (!ring || !dot) return;
+    if (!root || !ring || !shape || !dot || !label) return;
+    root.style.display = "block";
 
-    ring.style.display = "flex";
-    dot.style.display = "block";
-
+    const ease = prefersReducedMotion() ? 1 : 0.18;
     let mx = innerWidth / 2,
       my = innerHeight / 2,
       rx = mx,
-      ry = my;
-    let raf = 0;
+      ry = my,
+      raf = 0;
+    let hover: Element | null = null;
+
+    const loop = () => {
+      rx += (mx - rx) * ease;
+      ry += (my - ry) * ease;
+      const settled = Math.abs(mx - rx) < 0.1 && Math.abs(my - ry) < 0.1;
+      if (settled) {
+        rx = mx;
+        ry = my;
+      }
+      ring.style.transform = `translate3d(${rx}px,${ry}px,0)`;
+      raf = settled ? 0 : requestAnimationFrame(loop);
+    };
+    const setHover = (el: Element | null) => {
+      if (el === hover) return;
+      hover = el;
+      const text = el?.getAttribute("data-cursor")?.toUpperCase() ?? "";
+      shape.dataset.state = text ? "label" : el ? "hover" : "idle";
+      label.textContent = text;
+    };
+    resetRef.current = () => setHover(null);
 
     const onMove = (e: MouseEvent) => {
       mx = e.clientX;
       my = e.clientY;
-      dot.style.transform = `translate(${mx}px,${my}px)`;
+      root.style.opacity = "1";
+      dot.style.transform = `translate3d(${mx}px,${my}px,0)`;
+      if (!raf) raf = requestAnimationFrame(loop);
     };
-    window.addEventListener("mousemove", onMove);
-
-    const loop = () => {
-      rx += (mx - rx) * 0.18;
-      ry += (my - ry) * 0.18;
-      ring.style.transform = `translate(${rx}px,${ry}px)`;
-      raf = requestAnimationFrame(loop);
+    const onOver = (e: MouseEvent) => {
+      const t = e.target as Element;
+      setHover(t.closest?.("[data-cursor]") ?? t.closest?.("a, button, [data-magnetic]") ?? null);
     };
-    raf = requestAnimationFrame(loop);
-
-    const big = (txt: string, accent?: string) => {
-      ring.style.width = txt ? "auto" : "58px";
-      ring.style.height = "58px";
-      ring.style.padding = txt ? "0 16px" : "0";
-      ring.style.background = accent || "rgba(242,239,232,.95)";
-      ring.style.borderColor = "transparent";
-      if (label) {
-        label.textContent = txt || "";
-        label.style.opacity = txt ? "1" : "0";
-      }
-    };
-    const small = () => {
-      ring.style.width = "38px";
-      ring.style.height = "38px";
-      ring.style.padding = "0";
-      ring.style.background = "transparent";
-      ring.style.borderColor = "rgba(242,239,232,.6)";
-      if (label) label.style.opacity = "0";
-    };
-    const generic = () => {
-      ring.style.width = "58px";
-      ring.style.height = "58px";
-      ring.style.background = "rgba(242,239,232,.14)";
-      ring.style.borderColor = "rgba(242,239,232,.5)";
-    };
-
-    const cursorEls = Array.from(document.querySelectorAll<HTMLElement>("[data-cursor]"));
-    const enterFns: Array<[HTMLElement, () => void, () => void]> = [];
-    cursorEls.forEach((el) => {
-      const onEnter = () => big((el.getAttribute("data-cursor") || "").toUpperCase(), "#FF6A2C");
-      const onLeave = small;
-      el.addEventListener("mouseenter", onEnter);
-      el.addEventListener("mouseleave", onLeave);
-      enterFns.push([el, onEnter, onLeave]);
-    });
-
-    const genEls = Array.from(
-      document.querySelectorAll<HTMLElement>("a, button, [data-magnetic]")
-    ).filter((el) => !el.hasAttribute("data-cursor"));
-    genEls.forEach((el) => {
-      el.addEventListener("mouseenter", generic);
-      el.addEventListener("mouseleave", small);
-    });
-
     const onDown = () => (ring.style.opacity = ".6");
     const onUp = () => (ring.style.opacity = "1");
-    const onDocLeave = () => {
-      ring.style.opacity = "0";
-      dot.style.opacity = "0";
-    };
-    const onDocEnter = () => {
-      ring.style.opacity = "1";
-      dot.style.opacity = "1";
-    };
+    const onLeave = () => (root.style.opacity = "0");
+
+    window.addEventListener("mousemove", onMove, { passive: true });
+    document.addEventListener("mouseover", onOver);
     window.addEventListener("mousedown", onDown);
     window.addEventListener("mouseup", onUp);
-    document.addEventListener("mouseleave", onDocLeave);
-    document.addEventListener("mouseenter", onDocEnter);
+    document.documentElement.addEventListener("mouseleave", onLeave);
 
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("mousemove", onMove);
+      document.removeEventListener("mouseover", onOver);
       window.removeEventListener("mousedown", onDown);
       window.removeEventListener("mouseup", onUp);
-      document.removeEventListener("mouseleave", onDocLeave);
-      document.removeEventListener("mouseenter", onDocEnter);
-      enterFns.forEach(([el, a, b]) => {
-        el.removeEventListener("mouseenter", a);
-        el.removeEventListener("mouseleave", b);
-      });
-      genEls.forEach((el) => {
-        el.removeEventListener("mouseenter", generic);
-        el.removeEventListener("mouseleave", small);
-      });
+      document.documentElement.removeEventListener("mouseleave", onLeave);
     };
   }, []);
 
+  // The hovered element disappears with the old page.
+  useEffect(() => resetRef.current(), [pathname]);
+
   return (
-    <>
-      <div
-        ref={ringRef}
-        aria-hidden="true"
-        style={{
-          position: "fixed",
-          top: 0,
-          left: 0,
-          zIndex: 9999,
-          width: 38,
-          height: 38,
-          margin: "-19px 0 0 -19px",
-          border: "1px solid rgba(242,239,232,.6)",
-          borderRadius: 100,
-          pointerEvents: "none",
-          display: "none",
-          alignItems: "center",
-          justifyContent: "center",
-          transition:
-            "width .25s cubic-bezier(.16,1,.3,1),height .25s cubic-bezier(.16,1,.3,1),background .25s,border-color .25s",
-          backdropFilter: "invert(6%)",
-        }}
-      >
-        <span
-          ref={labelRef}
-          style={{
-            fontFamily: "var(--font-mono), monospace",
-            fontSize: 9,
-            fontWeight: 700,
-            letterSpacing: ".14em",
-            color: "#08090C",
-            textTransform: "uppercase",
-            opacity: 0,
-            whiteSpace: "nowrap",
-          }}
-        />
+    <div ref={rootRef} aria-hidden="true" style={{ display: "none", opacity: 0 }}>
+      <div ref={ringRef} data-cur-ring>
+        <div ref={shapeRef} data-cur-shape data-state="idle">
+          <span ref={labelRef} />
+        </div>
       </div>
-      <div
-        ref={dotRef}
-        aria-hidden="true"
-        style={{
-          position: "fixed",
-          top: 0,
-          left: 0,
-          zIndex: 9999,
-          width: 5,
-          height: 5,
-          margin: "-2.5px 0 0 -2.5px",
-          background: "#FF6A2C",
-          borderRadius: 100,
-          pointerEvents: "none",
-          display: "none",
-        }}
-      />
-    </>
+      <div ref={dotRef} data-cur-dot />
+    </div>
   );
 }

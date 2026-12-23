@@ -4,12 +4,22 @@ import { useEffect, useRef } from "react";
 import { useLang } from "@/providers/LangProvider";
 import { Reveal } from "@/components/util/Reveal";
 import { SectionTag } from "@/components/util/SectionTag";
-import { meters, craftKeys, aiTools } from "@/lib/skills";
+import { SplitHeading } from "@/components/util/SplitHeading";
+import { Aurora } from "@/components/util/Aurora";
+import type { Meter, craftKeys as craftList, aiTools as toolList } from "@/lib/skills";
 
 const mono = { fontFamily: "var(--font-mono), monospace" } as const;
 const anton = "var(--font-anton), sans-serif";
 
-export function Skills() {
+export function Skills({
+  meters,
+  craftKeys,
+  aiTools,
+}: {
+  meters: Meter[];
+  craftKeys: typeof craftList;
+  aiTools: typeof toolList;
+}) {
   const { t } = useLang();
   const sectionRef = useRef<HTMLElement | null>(null);
   const eqRef = useRef<HTMLDivElement | null>(null);
@@ -64,15 +74,14 @@ export function Skills() {
       style={{
         position: "relative",
         padding: "clamp(80px,12vh,150px) clamp(18px,5vw,64px)",
-        background: "#0A0B0F",
-        borderTop: "1px solid rgba(255,255,255,.06)",
-        borderBottom: "1px solid rgba(255,255,255,.06)",
+        isolation: "isolate",
       }}
+      data-band
     >
+      <Aurora warm="10% 72%" cool="72% 24%" />
       <div style={{ maxWidth: 1320, margin: "0 auto" }}>
         <SectionTag num="03" labelKey="sec_skills" />
-        <Reveal
-          as="h2"
+        <SplitHeading
           style={{
             margin: "0 0 60px",
             fontFamily: anton,
@@ -84,9 +93,8 @@ export function Skills() {
             color: "#F2EFE8",
             maxWidth: "16ch",
           }}
-        >
-          {t("skills_h")}
-        </Reveal>
+          parts={[{ text: t("skills_h") }]}
+        />
 
         <div data-skills-grid style={{ display: "grid", gap: "clamp(30px,4vw,56px)" }}>
           {/* software meters */}
@@ -134,8 +142,8 @@ export function Skills() {
                   data-craft-chip
                   style={{
                     padding: "11px 18px",
-                    border: "1px solid rgba(255,255,255,.14)",
-                    borderRadius: 8,
+                    border: "1px solid rgba(255,255,255,.12)",
+                    borderRadius: 100,
                     fontSize: 14,
                     fontWeight: 500,
                     background: "#0E1015",
@@ -155,10 +163,9 @@ export function Skills() {
                 alignItems: "flex-end",
                 height: 76,
                 padding: "16px 18px",
-                background: "#0E1015",
-                border: "1px solid rgba(255,255,255,.1)",
-                borderRadius: 8,
+                borderRadius: 18,
               }}
+              data-panel
             >
               <span
                 style={{
