@@ -310,7 +310,7 @@ export function ProjectCard({
                 <div>
                   {item.metaLine ? (
                     <div style={{ ...mono, fontSize: 12, letterSpacing: ".14em", color: palette.accent, marginBottom: 8, ...lift }}>
-                      {item.metaLine}
+                      <bdi>{item.metaLine}</bdi>
                     </div>
                   ) : null}
                   <h3
@@ -326,7 +326,7 @@ export function ProjectCard({
                       ...lift,
                     }}
                   >
-                    {item.title}
+                    <bdi>{item.title}</bdi>
                   </h3>
                 </div>
                 {showCta && cta ? (
@@ -379,7 +379,7 @@ export function ProjectCard({
                     ...lift,
                   }}
                 >
-                  {item.metaLine}
+                  <bdi>{item.metaLine}</bdi>
                 </div>
               ) : null}
               <h3
@@ -395,7 +395,7 @@ export function ProjectCard({
                   ...lift,
                 }}
               >
-                {item.title}
+                <bdi>{item.title}</bdi>
               </h3>
               {showCta && cta ? (
                 <span

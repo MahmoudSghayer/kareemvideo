@@ -106,7 +106,9 @@ export function DownloadView({ download }: { download: PublicDownloadDetail }) {
         <span aria-hidden="true">/</span>
         <TransitionLink href="/downloads">{t("nav_downloads")}</TransitionLink>
         <span aria-hidden="true">/</span>
-        <span aria-current="page">{download.title}</span>
+        <span aria-current="page">
+          <bdi>{download.title}</bdi>
+        </span>
       </nav>
 
       <div data-dllayout>

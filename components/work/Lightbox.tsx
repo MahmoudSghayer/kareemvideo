@@ -331,7 +331,7 @@ export function Lightbox({
           <div>
             {item.metaLine ? (
               <div data-lb-meta style={{ color: PALETTES[item.palette].accent }}>
-                {item.metaLine}
+                <bdi>{item.metaLine}</bdi>
               </div>
             ) : null}
             <h2 id="lb-title" dir="auto">

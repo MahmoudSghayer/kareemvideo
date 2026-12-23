@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getPublicSettings } from "@/lib/content/public";
 import { takeRateLimit } from "@/lib/content/rate-limit";
 import { readLimitedText } from "@/lib/http/body";
 import { clientIp, isSameOrigin } from "@/lib/http/request";
@@ -14,6 +15,15 @@ const MAX_LENGTH = { name: 100, email: 200, type: 100, message: 5000 };
 
 const refuse = (status: number, error: string) =>
   NextResponse.json({ ok: false, error }, { status });
+
+/** A visitor is only sent to email while the site shows an address to write to. */
+async function orEmailMe(status: number, lead: string, direct: string, later: string) {
+  const { social } = await getPublicSettings();
+  return refuse(status, `${lead} ${social.email ? direct : later}`);
+}
+
+const couldNotSend = (status: number) =>
+  orEmailMe(status, "Could not send right now.", "Please email me directly.", "Please try again later.");
 
 const oneLine = (s: string) => s.replace(/[\r\n\u2028\u2029]+/g, " ");
 
@@ -92,10 +102,14 @@ export async function POST(req: Request) {
     globalWindowSeconds: 60 * 60,
   });
   if (!rate.allowed) {
-    return NextResponse.json(
-      { ok: false, error: "Too many messages just now. Please try again later, or email me directly." },
-      { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } },
+    const refused = await orEmailMe(
+      429,
+      "Too many messages just now.",
+      "Please try again later, or email me directly.",
+      "Please try again later.",
     );
+    refused.headers.set("Retry-After", String(rate.retryAfterSeconds));
+    return refused;
   }
 
   const apiKey = process.env.RESEND_API_KEY;
@@ -144,12 +158,12 @@ export async function POST(req: Request) {
     if (!res.ok) {
       const detail = await res.text().catch(() => "");
       console.error("Resend error", res.status, withoutAddresses(detail));
-      return NextResponse.json({ ok: false, error: "Could not send right now. Please email me directly." }, { status: 502 });
+      return couldNotSend(502);
     }
 
     return NextResponse.json({ ok: true });
   } catch (e) {
     console.error("Contact route error", withoutAddresses(String(e)));
-    return NextResponse.json({ ok: false, error: "Could not send right now. Please email me directly." }, { status: 500 });
+    return couldNotSend(500);
   }
 }

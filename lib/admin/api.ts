@@ -100,6 +100,14 @@ export function changesPublicContent(method: string, path: string): boolean {
   return method !== "GET" && path.startsWith("/api/admin/") && !/^\/api\/admin\/(auth|uploads)([/?]|$)/.test(path);
 }
 
+/** Tells public pages open in this browser to fetch themselves again (components/ContentSync). */
+function announceChange(): void {
+  if (typeof BroadcastChannel === "undefined") return;
+  const channel = new BroadcastChannel("ka-content");
+  channel.postMessage(null);
+  channel.close();
+}
+
 /** Collapses calls made close together into one run over all their paths. */
 export function createWarmer(request: (path: string) => unknown, delayMs = 1500) {
   const pending = new Set<string>();
@@ -159,7 +167,10 @@ export async function apiFetch<T = unknown>(path: string, options: ApiOptions = 
   if (signal?.aborted) throw new DOMException("The request was aborted.", "AbortError");
   try {
     const data = unwrapEnvelope<T>(response.status, payload);
-    if (changesPublicContent(method, path)) warmPublicPages();
+    if (changesPublicContent(method, path)) {
+      warmPublicPages();
+      announceChange();
+    }
     return data;
   } catch (error) {
     // Keyed on the code: a wrong current code or setup token is also a 401.

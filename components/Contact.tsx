@@ -17,45 +17,25 @@ const FIELD_LABELS: Record<string, I18nKey> = {
   type: "form_type",
   message: "form_msg",
 };
+// The value is what the owner's email says, so it stays English whatever the visitor reads.
+const PROJECT_TYPES: [value: string, label: I18nKey][] = [
+  ["Commercial / Brand Film", "form_opt_commercial"],
+  ["Short-Form / Reels", "form_opt_short"],
+  ["YouTube / Long-Form", "form_opt_youtube"],
+  ["Color Grading", "form_opt_grading"],
+  ["Motion Graphics", "form_opt_motion"],
+  ["AI Video Campaign", "form_opt_ai"],
+  ["Other", "form_opt_other"],
+];
 type Failure = { key: I18nKey; fields?: string[] };
+// With no address on the site, an error must not send the visitor looking for one.
+const WITHOUT_EMAIL: Partial<Record<I18nKey, I18nKey>> = {
+  form_err_send: "form_err_send_noemail",
+  form_err_rate: "form_err_rate_noemail",
+};
 
 const mono = { fontFamily: "var(--font-mono), monospace" } as const;
 const anton = "var(--font-anton), sans-serif";
-
-const labelStyle: React.CSSProperties = {
-  ...mono,
-  fontSize: 11,
-  letterSpacing: ".12em",
-  color: "#8A8F98",
-  textTransform: "uppercase",
-};
-const inputStyle: React.CSSProperties = {
-  background: "#0E1015",
-  border: "1px solid rgba(255,255,255,.14)",
-  borderRadius: 14,
-  padding: "15px 16px",
-  color: "#F2EFE8",
-  fontSize: 15,
-  outline: "none",
-};
-const rowStyle: React.CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "space-between",
-  gap: 16,
-  padding: "20px 22px",
-  borderRadius: 16,
-};
-const socialStyle: React.CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  gap: 10,
-  padding: "16px 18px",
-  borderRadius: 16,
-  fontWeight: 600,
-  fontSize: 14,
-  color: "#F2EFE8",
-};
 
 const SOCIALS = [
   ["behance", "Behance"],
@@ -74,32 +54,43 @@ export function Contact({
   sectionNumber?: string;
 }) {
   const links = SOCIALS.filter(([key]) => social[key]);
+  // With nothing to set beside it, the form takes the middle of the page.
+  const alone = !social.email && !social.whatsapp && !links.length;
   const { t } = useLang();
   const formRef = useRef<HTMLFormElement | null>(null);
   // Held as keys, so what is on screen follows the language toggle.
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [length, setLength] = useState(0);
+  const [atFault, setAtFault] = useState<string[]>([]);
+  const [sent, setSent] = useState(false);
+  const busy = useRef(false);
+
+  // After the message and aria-invalid are in the page, so both are read on arrival.
+  useEffect(() => {
+    const first = failure?.fields?.[0];
+    if (!first) return;
+    setAtFault(failure.fields ?? []);
+    formRef.current?.querySelector<HTMLElement>(`[name=${first}]`)?.focus();
+  }, [failure]);
+
+  const fault = (name: string) =>
+    atFault.includes(name) ? ({ "aria-invalid": true, "aria-describedby": "contact-error" } as const) : {};
 
   // initForm() — focus/blur border, required + email regex validation, success state.
   useEffect(() => {
     const form = formRef.current;
     if (!form) return;
-    const success = form.querySelector<HTMLElement>("[data-form-success]");
-    const inputs = Array.from(form.querySelectorAll<HTMLElement>("[data-input]"));
-    const onFocus = (e: Event) => ((e.target as HTMLElement).style.borderColor = "#FF6A2C");
-    const onBlur = (e: Event) =>
-      ((e.target as HTMLElement).style.borderColor = "rgba(255,255,255,.14)");
-    inputs.forEach((i) => {
-      i.addEventListener("focus", onFocus);
-      i.addEventListener("blur", onBlur);
-    });
+    // The browser's own bubble speaks its own language; without JavaScript it still applies.
+    form.noValidate = true;
 
     const btn = form.querySelector<HTMLButtonElement>("button[type=submit]");
 
     const onSubmit = async (e: SubmitEvent) => {
       e.preventDefault();
+      if (busy.current) return;
       setFailure(null);
+      setAtFault([]);
       const invalid: string[] = [];
       const name = form.querySelector<HTMLInputElement>("[name=name]");
       const email = form.querySelector<HTMLInputElement>("[name=email]");
@@ -112,16 +103,14 @@ export function Contact({
           !f.value.trim() ||
           ((f as HTMLInputElement).type === "email" &&
             !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.value));
-        f.style.borderColor = bad ? "#ff4d4d" : "rgba(255,255,255,.14)";
         if (bad) invalid.push(f.name);
       });
       if (invalid.length) return setFailure({ key: "form_err_check", fields: invalid });
 
-      // sending state
-      if (btn) {
-        btn.disabled = true;
-        btn.style.opacity = "0.75";
-      }
+      // Not `disabled`: that would drop the keyboard's focus to the top of the page.
+      busy.current = true;
+      btn?.setAttribute("aria-disabled", "true");
+      if (btn) btn.style.opacity = "0.75";
       setSending(true);
 
       let answer: Failure = { key: "form_err_send" };
@@ -144,7 +133,7 @@ export function Contact({
             f.style.opacity = ".4";
           });
           if (btn) btn.style.display = "none";
-          if (success) success.style.display = "flex";
+          setSent(true);
           return;
         }
         if (res.status === 429) answer = { key: "form_err_rate" };
@@ -154,45 +143,28 @@ export function Contact({
       }
       setFailure(answer);
       setSending(false);
-      if (btn) {
-        btn.disabled = false;
-        btn.style.opacity = "1";
-      }
+      busy.current = false;
+      btn?.removeAttribute("aria-disabled");
+      if (btn) btn.style.opacity = "1";
     };
+    // A field being corrected stops being announced as wrong.
+    const onInput = (e: Event) => {
+      const { name } = e.target as HTMLInputElement;
+      setAtFault((now) => (now.includes(name) ? now.filter((n) => n !== name) : now));
+    };
+    form.addEventListener("input", onInput);
     form.addEventListener("submit", onSubmit);
 
     return () => {
-      inputs.forEach((i) => {
-        i.removeEventListener("focus", onFocus);
-        i.removeEventListener("blur", onBlur);
-      });
+      form.removeEventListener("input", onInput);
       form.removeEventListener("submit", onSubmit);
     };
   }, []);
 
   return (
-    <section
-      id="contact"
-      style={{
-        position: "relative",
-        padding: "clamp(80px,12vh,150px) clamp(18px,5vw,64px)",
-        overflow: "hidden",
-      }}
-    >
-      <div
-        aria-hidden="true"
-        style={{
-          position: "absolute",
-          bottom: "-20%",
-          left: "50%",
-          transform: "translateX(-50%)",
-          width: "90vw",
-          height: "60vh",
-          background: "radial-gradient(ellipse at center,rgba(255,106,44,.1),transparent 65%)",
-          filter: "blur(10px)",
-        }}
-      />
-      <div style={{ position: "relative", maxWidth: 1200, margin: "0 auto" }}>
+    <section id="contact">
+      <div aria-hidden="true" data-glow />
+      <div data-contact-wrap>
         <SectionTag num={sectionNumber} labelKey="sec_contact" center />
         <SplitHeading
           style={{
@@ -222,62 +194,52 @@ export function Contact({
           ]}
         />
         {available ? (
-          <Reveal style={{ display: "flex", justifyContent: "center", marginBottom: 56 }}>
-            <span
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 9,
-                padding: "9px 18px",
-                border: "1px solid rgba(74,222,128,.3)",
-                borderRadius: 100,
-                background: "rgba(74,222,128,.06)",
-                ...mono,
-                fontSize: 12,
-                letterSpacing: ".08em",
-                color: "#9be8b4",
-              }}
-            >
+          <Reveal data-avail>
+            <span>
               <span style={{ width: 8, height: 8, borderRadius: 100, background: "#4ade80", animation: "pulseDot 2.4s infinite" }} />
               {t("contact_avail")}
             </span>
           </Reveal>
         ) : null}
 
-        <div data-contact-grid style={{ display: "grid", gap: "clamp(30px,4vw,56px)", alignItems: "start" }}>
+        <div data-contact-grid data-alone={alone || undefined}>
           {/* form */}
           <Reveal as="form" ref={formRef} data-form style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-            <div data-field style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <label style={labelStyle}>{t("form_name")}</label>
-              <input data-input name="name" type="text" maxLength={MAX_LENGTH.name} placeholder="e.g. Layla Hassan" style={inputStyle} />
+            <div data-field>
+              <label data-flabel htmlFor="contact-name">{t("form_name")}</label>
+              <input data-input id="contact-name" {...fault("name")} required name="name" type="text" maxLength={MAX_LENGTH.name} placeholder={t("form_name_ph")} />
             </div>
-            <div data-field style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <label style={labelStyle}>{t("form_email")}</label>
-              <input data-input name="email" type="email" maxLength={MAX_LENGTH.email} placeholder="you@studio.com" style={inputStyle} />
+            <div data-field>
+              <label data-flabel htmlFor="contact-email">{t("form_email")}</label>
+              <input data-input id="contact-email" {...fault("email")} required name="email" type="email" maxLength={MAX_LENGTH.email} placeholder={t("form_email_ph")} />
             </div>
-            <div data-field style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <label style={labelStyle}>{t("form_type")}</label>
-              <select data-input name="type" style={inputStyle}>
-                <option>Commercial / Brand Film</option>
-                <option>Short-Form / Reels</option>
-                <option>YouTube / Long-Form</option>
-                <option>Color Grading</option>
-                <option>Motion Graphics</option>
-                <option>AI Video Campaign</option>
-                <option>Other</option>
+            <div data-field>
+              <label data-flabel htmlFor="contact-type">{t("form_type")}</label>
+              <select data-input id="contact-type" {...fault("type")} name="type">
+                {PROJECT_TYPES.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {t(label)}
+                  </option>
+                ))}
               </select>
             </div>
-            <div data-field style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <label style={labelStyle}>{t("form_msg")}</label>
+            <div data-field>
+              <label data-flabel htmlFor="contact-msg">{t("form_msg")}</label>
               <textarea
                 data-input
+                id="contact-msg"
                 name="message"
+                required
+                aria-invalid={atFault.includes("message") || undefined}
                 rows={4}
                 maxLength={MAX_LENGTH.message}
-                aria-describedby={length >= COUNT_FROM ? "brief-count" : undefined}
+                aria-describedby={
+                  [atFault.includes("message") && "contact-error", length >= COUNT_FROM && "brief-count"]
+                    .filter(Boolean)
+                    .join(" ") || undefined
+                }
                 onChange={(e) => setLength(e.target.value.length)}
-                placeholder="Tell me about the footage, the vibe, the deadline…"
-                style={{ ...inputStyle, resize: "vertical", fontFamily: "var(--font-archivo), sans-serif" }}
+                placeholder={t("form_msg_ph")}
               />
               {length >= COUNT_FROM ? (
                 <span id="brief-count" dir="ltr" style={{ ...mono, fontSize: 11, color: "#8A8F98", alignSelf: "flex-end" }}>
@@ -286,116 +248,73 @@ export function Contact({
               ) : null}
             </div>
             {/* honeypot — hidden from users, catches bots */}
-            <input
-              type="text"
-              name="company"
-              tabIndex={-1}
-              autoComplete="off"
-              aria-hidden="true"
-              style={{ position: "absolute", left: "-9999px", width: 1, height: 1, opacity: 0 }}
-            />
+            <input type="text" name="company" tabIndex={-1} autoComplete="off" aria-hidden="true" data-honey />
             <button
               type="submit"
               data-btn
               data-magnetic
               data-cursor="send"
-              style={{
-                marginTop: 6,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 11,
-                padding: "17px 26px",
-                background: "#FF6A2C",
-                color: "#08090C",
-                border: "none",
-                borderRadius: 100,
-                fontWeight: 700,
-                fontSize: 15,
-                letterSpacing: ".01em",
-                boxShadow: "0 10px 40px rgba(255,106,44,.28)",
-              }}
             >
               <span data-form-btn-label>{t(sending ? "form_sending" : "form_send")}</span>
               <svg data-arrow width="16" height="16" viewBox="0 0 16 16" fill="none">
                 <path d="M1 8H15M15 8L8 1M15 8L8 15" stroke="#08090C" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </button>
-            <div
-              data-form-success
-              style={{
-                display: "none",
-                alignItems: "center",
-                gap: 10,
-                padding: 16,
-                background: "rgba(74,222,128,.08)",
-                border: "1px solid rgba(74,222,128,.3)",
-                borderRadius: 8,
-                color: "#9be8b4",
-                fontSize: 14,
-              }}
-            >
-              <span style={{ fontSize: 18 }}>✓</span>
-              <span>{t("form_ok")}</span>
+            {/* In the page from the start, so that what appears in it is announced. */}
+            <div role="status" data-form-status>
+              {sent ? (
+                <div data-form-success>
+                  <span aria-hidden="true" style={{ fontSize: 18 }}>✓</span>
+                  <span>{t("form_ok")}</span>
+                </div>
+              ) : null}
             </div>
-            <div
-              data-form-error
-              role="alert"
-              style={{
-                display: failure ? "flex" : "none",
-                alignItems: "center",
-                gap: 10,
-                padding: 16,
-                background: "rgba(255,77,77,.08)",
-                border: "1px solid rgba(255,77,77,.35)",
-                borderRadius: 8,
-                color: "#ff9b9b",
-                fontSize: 14,
-              }}
-            >
-              {failure ? [t(failure.key), failure.fields?.map((f) => t(FIELD_LABELS[f] ?? "form_msg")).join(" · ")].filter(Boolean).join(" ") : null}
+            <div data-form-error id="contact-error" role="alert">
+              {failure ? [t((!social.email && WITHOUT_EMAIL[failure.key]) || failure.key), failure.fields?.map((f) => t(FIELD_LABELS[f] ?? "form_msg")).join(" · ")].filter(Boolean).join(" ") : null}
             </div>
           </Reveal>
 
           {/* direct */}
           <Reveal delay={80} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             {social.email ? (
-              <a href={`mailto:${social.email}`} data-contact-row data-spot data-cursor="email" style={rowStyle}>
-                <div>
-                  <div style={{ ...mono, fontSize: 11, color: "#8A8F98", letterSpacing: ".1em", marginBottom: 5 }}>EMAIL</div>
-                  <div style={{ fontSize: 16, fontWeight: 600, color: "#F2EFE8" }}>{social.email}</div>
+              <a href={`mailto:${social.email}`} data-contact-row="main" data-spot data-cursor="email">
+                <div data-cval>
+                  <div data-flabel="row">{t("form_email")}</div>
+                  <div data-cbig>
+                    <bdi dir="ltr">{social.email}</bdi>
+                  </div>
                 </div>
-                <span data-arrow style={{ color: "#FF6A2C", fontSize: 18 }}>↗</span>
+                <span data-arrow>↗</span>
               </a>
             ) : null}
             {social.whatsapp ? (
-              <a href={social.whatsapp} target="_blank" rel="noopener" data-contact-row data-spot data-cursor="whatsapp" style={rowStyle}>
-                <div>
-                  <div style={{ ...mono, fontSize: 11, color: "#8A8F98", letterSpacing: ".1em", marginBottom: 5 }}>WHATSAPP</div>
-                  <div style={{ fontSize: 16, fontWeight: 600, color: "#F2EFE8" }}>
-                    {social.whatsappDisplay || social.whatsapp.replace(/^https?:\/\//, "")}
+              <a href={social.whatsapp} target="_blank" rel="noopener" data-contact-row="main" data-spot data-cursor="whatsapp">
+                <div data-cval>
+                  <div data-flabel="row">{t("contact_whatsapp")}</div>
+                  <div data-cbig>
+                    <bdi dir="ltr">{social.whatsappDisplay || social.whatsapp.replace(/^https?:\/\//, "")}</bdi>
                   </div>
                 </div>
-                <span data-arrow style={{ color: "#FF6A2C", fontSize: 18 }}>↗</span>
+                <span data-arrow>↗</span>
               </a>
             ) : null}
             {links.length ? (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: 14, marginTop: 6 }}>
+              <div data-socials>
                 {links.map(([key, label]) => (
-                  <a key={key} href={social[key]} target="_blank" rel="noopener" data-contact-row data-spot data-cursor={key} style={socialStyle}>
+                  <a key={key} href={social[key]} target="_blank" rel="noopener" data-contact-row="social" data-spot data-cursor={key}>
                     {label}
                   </a>
                 ))}
               </div>
             ) : null}
-            <div data-panel style={{ marginTop: 8, padding: "20px 22px", borderRadius: 16 }}>
-              <div style={{ ...mono, fontSize: 11, color: "#8A8F98", letterSpacing: ".1em", marginBottom: 6 }}>BASED IN</div>
-              <div style={{ fontSize: 16, fontWeight: 600, color: "#F2EFE8" }}>
-                Cairo, Egypt
+            <div data-panel data-based>
+              <div data-flabel="row">{t("contact_based")}</div>
+              <div data-cbig>
+                {t("contact_city")}
                 {available ? (
                   <>
                     {" · "}
-                    <span style={{ color: "#8A8F98" }}>available worldwide, remote</span>
+                    <span data-remote>{t("contact_remote")}</span>
                   </>
                 ) : null}
               </div>

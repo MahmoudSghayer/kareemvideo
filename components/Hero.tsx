@@ -284,7 +284,7 @@ export function Hero({ available }: { available: boolean }) {
           ...mono,
           fontSize: 11,
           letterSpacing: ".16em",
-          color: "#6B7079",
+          color: "#7A7F89",
           opacity: 0,
         }}
       >
@@ -303,7 +303,7 @@ export function Hero({ available }: { available: boolean }) {
           ...mono,
           fontSize: 11,
           letterSpacing: ".16em",
-          color: "#6B7079",
+          color: "#7A7F89",
           textAlign: "right",
           opacity: 0,
         }}
@@ -507,7 +507,7 @@ export function Hero({ available }: { available: boolean }) {
             ...mono,
             fontSize: 10,
             letterSpacing: ".28em",
-            color: "#6B7079",
+            color: "#7A7F89",
             textTransform: "uppercase",
           }}
         >

@@ -182,7 +182,7 @@ export function Skills({
                   ...mono,
                   fontSize: 10,
                   letterSpacing: ".14em",
-                  color: "#6B7079",
+                  color: "#7A7F89",
                   writingMode: "vertical-rl",
                   transform: "rotate(180deg)",
                 }}

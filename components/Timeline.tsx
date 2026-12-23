@@ -136,7 +136,7 @@ export function Timeline({ scenes }: { scenes: ExperienceScene[] }) {
               <span dir="ltr" style={{ ...mono, fontSize: 12, letterSpacing: ".1em", color: TONES[scene.tone] }}>
                 {scene.period}
               </span>
-              <span style={{ ...mono, fontSize: 11, color: "#6B7079" }}>SCENE {String(i + 1).padStart(2, "0")}</span>
+              <span style={{ ...mono, fontSize: 11, color: "#7A7F89" }}>SCENE {String(i + 1).padStart(2, "0")}</span>
             </div>
             <h3 style={{ margin: scene.subtitle ? "0 0 6px" : "0 0 16px", fontFamily: "var(--font-archivo), sans-serif", fontWeight: 700, fontSize: "clamp(20px,2.6vw,28px)", color: "#F2EFE8" }}>
               {text(scene.title)}

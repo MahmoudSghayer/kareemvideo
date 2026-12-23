@@ -9,6 +9,7 @@ import { PointerFx } from "@/components/PointerFx";
 import { Parallax } from "@/components/Parallax";
 import { Cursor } from "@/components/Cursor";
 import { Loader } from "@/components/Loader";
+import { ContentSync } from "@/components/ContentSync";
 import { Nav } from "@/components/Nav";
 import { Footer } from "@/components/Footer";
 import { NoScript } from "@/components/NoScript";
@@ -65,6 +66,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
                 <Parallax />
                 <Cursor />
                 <Loader />
+                <ContentSync />
                 <Nav hasDownloads={downloads.length > 0} />
                 {children}
                 <Footer />

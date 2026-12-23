@@ -11,59 +11,135 @@ import { usePrefersReducedMotion } from "@/lib/motion/useReducedMotion";
 import portrait from "@/public/assets/kareem.webp";
 
 const EASE = [0.16, 1, 0.3, 1] as const;
-const mono = { fontFamily: "var(--font-mono), monospace" } as const;
+// The divider stops short of the edges, so the handle stays reachable.
+const MIN = 2;
+const MAX = 98;
+const STEP = 5;
+const SLOP = 6; // px a finger travels before we know which way it is going
 
 export function GradeSlider() {
   const { t } = useLang();
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const topRef = useRef<HTMLDivElement | null>(null);
   const divRef = useRef<HTMLDivElement | null>(null);
+  const knobRef = useRef<HTMLDivElement | null>(null);
   const picked = useRef<number | null>(null); // where the visitor dragged to
   const reduced = usePrefersReducedMotion();
+  const valueText = (p: number) => `${t("grade_raw")} ${p}%, ${t("grade_graded")} ${100 - p}%`;
+  const valueTextRef = useRef(valueText);
+  valueTextRef.current = valueText;
 
-  // initGrade() — pointer drag (clamp 2–98) + auto-nudge ±22% once on view.
+  // A change of language re-renders the handle's text for the starting position.
+  useEffect(() => {
+    const knob = knobRef.current;
+    if (!knob) return;
+    const p = Number(knob.getAttribute("aria-valuenow"));
+    knob.setAttribute("aria-valuetext", valueTextRef.current(p));
+  }, [t]);
+
+  // initGrade() — pointer drag (clamp 2–98), keys + auto-nudge ±22% once on view.
   useEffect(() => {
     const wrap = wrapRef.current;
     const top = topRef.current;
     const dv = divRef.current;
-    if (!wrap) return;
+    const knob = knobRef.current;
+    if (!wrap || !knob) return;
     let drag = false;
+    let touch: { id: number; x: number; y: number } | null = null;
     let raf = 0;
     const set = (p: number) => {
-      p = Math.max(2, Math.min(98, p));
+      p = Math.max(MIN, Math.min(MAX, p));
       if (top) top.style.clipPath = "inset(0 " + (100 - p) + "% 0 0)";
       if (dv) dv.style.transform = `translateX(${p}%)`;
+      const whole = Math.round(p);
+      knob.setAttribute("aria-valuenow", String(whole));
+      knob.setAttribute("aria-valuetext", valueTextRef.current(whole));
     };
     set(picked.current ?? 50);
-    const fromX = (x: number) => {
-      const r = wrap.getBoundingClientRect();
-      picked.current = ((x - r.left) / r.width) * 100;
+    const pick = (p: number) => {
+      cancelAnimationFrame(raf);
+      picked.current = Math.max(MIN, Math.min(MAX, p));
       set(picked.current);
     };
-    const onDown = (e: PointerEvent) => {
-      drag = true;
-      fromX(e.clientX);
+    const fromX = (x: number) => {
+      const r = wrap.getBoundingClientRect();
+      pick(((x - r.left) / r.width) * 100);
+    };
+    const capture = (e: PointerEvent) => {
       try {
         wrap.setPointerCapture(e.pointerId);
       } catch {}
     };
+    const onDown = (e: PointerEvent) => {
+      // A finger may be starting a vertical scroll; wait to see where it goes.
+      if (e.pointerType === "touch") {
+        touch = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        return;
+      }
+      if (e.button !== 0) return;
+      // Without this the press moves focus off the handle, and the arrow keys with it.
+      e.preventDefault();
+      // Chromium rings any focus set from script; a pointer press should not show one.
+      knob.dataset.pointer = "";
+      knob.focus({ preventScroll: true });
+      drag = true;
+      fromX(e.clientX);
+      capture(e);
+    };
     const onMove = (e: PointerEvent) => {
+      if (!drag && touch?.id === e.pointerId) {
+        const dx = Math.abs(e.clientX - touch.x);
+        if (dx < SLOP || dx <= Math.abs(e.clientY - touch.y)) return;
+        drag = true;
+        capture(e);
+      }
       if (drag) fromX(e.clientX);
     };
-    const onUp = () => {
+    const onUp = (e: PointerEvent) => {
+      // A tap, which never became a drag, still places the divider.
+      if (!drag && touch?.id === e.pointerId) {
+        if (Math.hypot(e.clientX - touch.x, e.clientY - touch.y) < SLOP) fromX(e.clientX);
+      }
       drag = false;
+      touch = null;
     };
+    const onCancel = () => {
+      drag = false;
+      touch = null;
+    };
+    // Left and right move the divider the way the arrow points, in either language.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      const now = picked.current ?? Number(knob.getAttribute("aria-valuenow"));
+      const to: Record<string, number> = {
+        ArrowLeft: now - STEP,
+        ArrowDown: now - STEP,
+        ArrowRight: now + STEP,
+        ArrowUp: now + STEP,
+        PageDown: now - STEP * 4,
+        PageUp: now + STEP * 4,
+        Home: MIN,
+        End: MAX,
+      };
+      if (!(e.key in to)) return;
+      e.preventDefault();
+      delete knob.dataset.pointer;
+      pick(to[e.key]);
+    };
+    const onBlur = () => delete knob.dataset.pointer;
     wrap.addEventListener("pointerdown", onDown);
     wrap.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
-    wrap.addEventListener("pointercancel", onUp);
+    wrap.addEventListener("pointercancel", onCancel);
+    knob.addEventListener("keydown", onKey);
+    knob.addEventListener("blur", onBlur);
 
     let io: IntersectionObserver | null = null;
     if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches && picked.current === null) {
       let t0: number | null = null;
       const dur = 1500;
       const anim = (now: number) => {
-        if (drag) return;
+        if (drag || picked.current !== null) return;
         if (!t0) t0 = now;
         const p = Math.min(1, (now - t0) / dur);
         set(50 + Math.sin(p * Math.PI * 2) * 22);
@@ -88,7 +164,9 @@ export function GradeSlider() {
       wrap.removeEventListener("pointerdown", onDown);
       wrap.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
-      wrap.removeEventListener("pointercancel", onUp);
+      wrap.removeEventListener("pointercancel", onCancel);
+      knob.removeEventListener("keydown", onKey);
+      knob.removeEventListener("blur", onBlur);
       io?.disconnect();
       cancelAnimationFrame(raf);
     };
@@ -116,16 +194,7 @@ export function GradeSlider() {
           }}
         >
           <div>
-            <div
-              style={{
-                ...mono,
-                fontSize: 12,
-                color: "#33CFD6",
-                letterSpacing: ".24em",
-                textTransform: "uppercase",
-                marginBottom: 16,
-              }}
-            >
+            <div data-grade-label>
               {t("grade_label")}
             </div>
             <SplitHeading
@@ -163,7 +232,7 @@ export function GradeSlider() {
             overflow: "hidden",
             border: "1px solid rgba(255,255,255,.1)",
             boxShadow: "0 40px 90px -40px rgba(0,0,0,.9),0 0 80px -30px rgba(255,106,44,.25)",
-            touchAction: "none",
+            touchAction: "pan-y",
             userSelect: "none",
           }}
         >
@@ -182,18 +251,9 @@ export function GradeSlider() {
           />
           <div
             aria-hidden="true"
-            style={{
-              position: "absolute",
-              inset: 0,
-              background:
-                "linear-gradient(120deg,rgba(51,207,214,.32),transparent 46%,rgba(255,106,44,.34))",
-              mixBlendMode: "overlay",
-            }}
+            data-grade-tint
           />
-          <div
-            aria-hidden="true"
-            style={{ position: "absolute", inset: 0, boxShadow: "inset 0 0 130px 22px rgba(0,0,0,.55)" }}
-          />
+          <div aria-hidden="true" data-grade-vignette />
           <div ref={topRef} data-grade-top style={{ position: "absolute", inset: 0, clipPath: "inset(0 50% 0 0)" }}>
             <Image
               src={portrait}
@@ -208,44 +268,12 @@ export function GradeSlider() {
                 filter: "saturate(.36) contrast(.84) brightness(1.09)",
               }}
             />
-            <div aria-hidden="true" style={{ position: "absolute", inset: 0, background: "rgba(126,128,140,.07)" }} />
+            <div aria-hidden="true" data-grade-wash />
           </div>
-          <span
-            dir="ltr"
-            style={{
-              position: "absolute",
-              top: 16,
-              left: 16,
-              padding: "6px 12px",
-              background: "rgba(8,9,12,.6)",
-              backdropFilter: "blur(4px)",
-              border: "1px solid rgba(255,255,255,.16)",
-              borderRadius: 100,
-              ...mono,
-              fontSize: 11,
-              letterSpacing: ".14em",
-              color: "#cfd3da",
-            }}
-          >
+          <span dir="ltr" data-grade-pill="raw">
             {t("grade_raw")} · LOG
           </span>
-          <span
-            dir="ltr"
-            style={{
-              position: "absolute",
-              top: 16,
-              right: 16,
-              padding: "6px 12px",
-              background: "rgba(255,106,44,.16)",
-              backdropFilter: "blur(4px)",
-              border: "1px solid rgba(255,106,44,.4)",
-              borderRadius: 100,
-              ...mono,
-              fontSize: 11,
-              letterSpacing: ".14em",
-              color: "#ffb98c",
-            }}
-          >
+          <span dir="ltr" data-grade-pill="graded">
             {t("grade_graded")} · REC.709
           </span>
           {/* full-width carrier so the handle moves by transform, not layout */}
@@ -255,32 +283,19 @@ export function GradeSlider() {
             style={{ position: "absolute", inset: 0, transform: "translateX(50%)", pointerEvents: "none" }}
           >
             <div
-              style={{
-                position: "absolute",
-                top: 0,
-                bottom: 0,
-                left: 0,
-                width: 2,
-                background: "#F2EFE8",
-                transform: "translateX(-1px)",
-                boxShadow: "0 0 16px rgba(0,0,0,.7)",
-              }}
+              data-grade-line
             >
               <div
-                style={{
-                  position: "absolute",
-                  top: "50%",
-                  left: "50%",
-                  transform: "translate(-50%,-50%)",
-                  width: 46,
-                  height: 46,
-                  borderRadius: 100,
-                  background: "#F2EFE8",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  boxShadow: "0 6px 22px rgba(0,0,0,.5)",
-                }}
+                ref={knobRef}
+                data-grade-knob
+                role="slider"
+                tabIndex={0}
+                aria-label={t("grade_slider")}
+                aria-orientation="horizontal"
+                aria-valuemin={MIN}
+                aria-valuemax={MAX}
+                aria-valuenow={50}
+                aria-valuetext={valueText(50)}
               >
                 <svg width="22" height="12" viewBox="0 0 22 12" fill="none">
                   <path
@@ -294,20 +309,7 @@ export function GradeSlider() {
               </div>
             </div>
           </div>
-          <span
-            dir="ltr"
-            style={{
-              position: "absolute",
-              bottom: 16,
-              left: "50%",
-              transform: "translateX(-50%)",
-              ...mono,
-              fontSize: 10,
-              letterSpacing: ".16em",
-              color: "rgba(242,239,232,.72)",
-              pointerEvents: "none",
-            }}
-          >
+          <span dir="ltr" data-grade-hint>
             {t("grade_hint")}
           </span>
         </m.div>

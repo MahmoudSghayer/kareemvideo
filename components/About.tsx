@@ -283,8 +283,10 @@ export function About({
                     lineHeight: 1,
                   }}
                 >
-                  <span data-count={stats[c.id].value}>0</span>
-                  {stats[c.id].suffix ? <span>{stats[c.id].suffix}</span> : null}
+                  <bdi dir="ltr">
+                    <span data-count={stats[c.id].value}>0</span>
+                    {stats[c.id].suffix ? <span>{stats[c.id].suffix}</span> : null}
+                  </bdi>
                 </div>
                 <div
                   style={{

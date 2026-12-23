@@ -150,7 +150,7 @@ export function Nav({ hasDownloads }: { hasDownloads: boolean }) {
         <TransitionLink
           href="/"
           data-magnetic
-          aria-label="Kareem Anis — home"
+          aria-label={t("nav_logo")}
           // On the home page the path does not change, so nothing else would close the menu.
           onClick={() => {
             linkChosen.current = true;
@@ -200,7 +200,6 @@ export function Nav({ hasDownloads }: { hasDownloads: boolean }) {
           <button
             data-lang-toggle
             onClick={toggle}
-            aria-label="Toggle language"
             style={{
               display: "flex",
               alignItems: "center",
@@ -217,9 +216,11 @@ export function Nav({ hasDownloads }: { hasDownloads: boolean }) {
               transition: "border-color .3s,color .3s",
             }}
           >
-            <span style={{ color: lang === "ar" ? "#6B7079" : "#F2EFE8" }}>EN</span>
+            <span lang="en" style={{ color: lang === "ar" ? "#7A7F89" : "#F2EFE8" }}>EN</span>
             <span style={{ color: "#3a3d44" }}>/</span>
-            <span style={{ color: lang === "ar" ? "#F2EFE8" : "#6B7079" }}>ع</span>
+            <span lang="ar" style={{ color: lang === "ar" ? "#F2EFE8" : "#7A7F89" }}>ع</span>
+            {/* after what is on the button, so that its name starts the way it looks */}
+            <span data-sr>{t("lang_switch")}</span>
           </button>
 
           <TransitionLink
