@@ -130,6 +130,17 @@ describe("URL fields", () => {
     "/relative",
     "a.example",
     "http://",
+    "https://google.com@evil.com",
+    "https://user:secret@a.example/",
+    "https:///evil",
+    "https://\\\\evil",
+    "https://a.example/\\evil",
+    "https://a.com\nx",
+    "https://a.co\tm/",
+    "https://a.example/a b",
+    "https://a.example/\u007f",
+    "https://?q=1",
+    "https://#x",
     `https://a.example/${long(2048)}`,
   ];
   const fields: [string, (url: string) => boolean][] = [
@@ -141,7 +152,17 @@ describe("URL fields", () => {
     ["behanceProfileUrl", (u) => s.settingsSchemas.general.safeParse({ ...DEFAULT_SETTINGS.general, behanceProfileUrl: u }).success],
   ];
   it.each(fields)("%s accepts only http and https", (_name, accepts) => {
-    expect(accepts("https://a.example/path?q=1")).toBe(true);
+    const good = [
+      "https://a.example/path?q=1",
+      "HTTP://a.example",
+      "https://a.example:8443/a/b#part",
+      "http://localhost:3000?x=1&y=%20z",
+      "https://a.example/%E2%9C%93?mail=a@b.example",
+      "https://bücher.example/straße",
+      "https://مثال.إختبار/صفحة",
+      "https://www.behance.net/gallery/1/a_b-c~d",
+    ];
+    for (const url of good) expect([url, accepts(url)]).toEqual([url, true]);
     for (const url of bad) expect([url, accepts(url)]).toEqual([url, false]);
   });
 });

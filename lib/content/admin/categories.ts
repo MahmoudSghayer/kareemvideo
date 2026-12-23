@@ -106,14 +106,32 @@ export async function updateCategory(id: string, input: CategoryUpdate): Promise
   );
 }
 
-/** Items in the category become uncategorised. */
-export async function deleteCategory(id: string): Promise<{ affectedItems: number }> {
+/**
+ * Items in the category become uncategorised. Uncategorised published items are public, so deleting
+ * a hidden category first turns its items into drafts: nothing may reappear by being deleted.
+ */
+export async function deleteCategory(
+  id: string,
+): Promise<{ affectedItems: number; unpublishedItems: number }> {
   return transaction(async (tx) => {
     const [row] = await tx.select().from(categories).where(eq(categories.id, id)).for("update");
     if (!row) throw notFound("category");
+    let unpublishedItems = 0;
+    if (!row.isVisible) {
+      for (const table of [portfolioItems, downloads]) {
+        // Locked first, so an item being published right now is waited for and then seen.
+        await tx.select({ id: table.id }).from(table).where(eq(table.categoryId, id)).for("update");
+        const drafted = await tx
+          .update(table)
+          .set({ status: "draft", updatedAt: new Date() })
+          .where(and(eq(table.categoryId, id), eq(table.status, "published")))
+          .returning({ id: table.id });
+        unpublishedItems += drafted.length;
+      }
+    }
     const affectedItems = (await itemCounts(tx)).get(id)?.total ?? 0;
     await tx.delete(categories).where(eq(categories.id, id));
-    return { affectedItems };
+    return { affectedItems, unpublishedItems };
   });
 }
 

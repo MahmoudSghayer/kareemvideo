@@ -8,9 +8,11 @@ import type { UploadPurpose } from "@/lib/storage/file-rules";
 import { DEFAULT_PALETTE, isPaletteKey } from "../palettes";
 import type { PortfolioBulk, PortfolioCreate, PortfolioQuery, PortfolioUpdate } from "../schemas";
 import type { BulkResult, MediaType, PortfolioItemDTO } from "../types";
+import { publicState } from "../visibility";
 import {
   assertCategory,
   assetsById,
+  categoriesById,
   chooseSlug,
   claimAssets,
   guardUnique,
@@ -45,7 +47,12 @@ async function toDTOs(db: Db | Tx, rows: PortfolioItemRow[]): Promise<PortfolioI
     db,
     rows.flatMap((r) => [r.mediaAssetId, r.coverAssetId]),
   );
+  const cats = await categoriesById(
+    db,
+    rows.map((r) => r.categoryId),
+  );
   return rows.map((row) => {
+    const category = row.categoryId ? (cats.get(row.categoryId) ?? null) : null;
     const media = row.mediaAssetId ? assets.get(row.mediaAssetId) : undefined;
     const cover = row.coverAssetId ? assets.get(row.coverAssetId) : undefined;
     return {
@@ -65,6 +72,7 @@ async function toDTOs(db: Db | Tx, rows: PortfolioItemRow[]): Promise<PortfolioI
       categoryId: row.categoryId,
       isFeatured: row.isFeatured,
       status: row.status,
+      publicState: publicState(row.status, category),
       sortOrder: row.sortOrder,
       publishedAt: row.publishedAt?.toISOString() ?? null,
       createdAt: row.createdAt.toISOString(),

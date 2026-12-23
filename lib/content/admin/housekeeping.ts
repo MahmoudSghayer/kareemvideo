@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, inArray, lt, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, lt, or, sql, type SQL } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import {
   adminSessions,
@@ -41,8 +41,11 @@ export async function tombstoneStalePending(limit: number): Promise<string[]> {
   return rows.map((r) => r.id);
 }
 
-/** A ready file that nothing references is an abandoned upload: there is no free-standing library. */
-export async function tombstoneUnusedReady(olderThanHours: number, limit: number): Promise<string[]> {
+/**
+ * A ready file that nothing references is an abandoned upload: there is no free-standing library.
+ * `olderThan` is the age test: by upload start for housekeeping, by completion for manual cleanup.
+ */
+export async function tombstoneUnusedReady(olderThan: SQL, limit: number): Promise<string[]> {
   return getDb().transaction(async (tx) => {
     const candidates = await tx
       .select({ id: mediaAssets.id })
@@ -50,7 +53,7 @@ export async function tombstoneUnusedReady(olderThanHours: number, limit: number
       .where(
         and(
           eq(mediaAssets.status, "ready"),
-          olderThanHours > 0 ? lt(mediaAssets.createdAt, hoursAgo(olderThanHours)) : undefined,
+          olderThan,
           sql`not ${referenced}`,
         ),
       )
@@ -106,7 +109,10 @@ export async function runHousekeeping(): Promise<{ ran: boolean; purged: number;
   await purge(BUDGET);
   const pending = await tombstoneStalePending(BUDGET);
   await purge(pending.length, pending);
-  const unused = await tombstoneUnusedReady(UNUSED_MAX_AGE_HOURS, BUDGET);
+  const unused = await tombstoneUnusedReady(
+    lt(mediaAssets.createdAt, hoursAgo(UNUSED_MAX_AGE_HOURS)),
+    BUDGET,
+  );
   await purge(unused.length, unused);
   await pruneRows();
   return result;

@@ -29,9 +29,11 @@ import type {
   DownloadFileDTO,
   DownloadVersionDTO,
 } from "../types";
+import { downloadPublicState } from "../visibility";
 import {
   assertCategory,
   assetsById,
+  categoriesById,
   chooseSlug,
   claimAssets,
   guardUnique,
@@ -107,7 +109,15 @@ async function toDTOs(
     db,
     rows.map((r) => r.coverAssetId),
   );
+  const cats = await categoriesById(
+    db,
+    rows.map((r) => r.categoryId),
+  );
   return rows.map((row) => {
+    const category = row.categoryId ? (cats.get(row.categoryId) ?? null) : null;
+    const hasReadyFile = versions.some(
+      (v) => v.downloadId === row.id && v.files.some((f) => f.asset.status === "ready"),
+    );
     const cover = row.coverAssetId ? covers.get(row.coverAssetId) : undefined;
     const current = versions.find((v) => v.downloadId === row.id && v.isCurrent);
     return {
@@ -124,6 +134,7 @@ async function toDTOs(
       githubUrl: row.githubUrl,
       isFeatured: row.isFeatured,
       status: row.status,
+      publicState: downloadPublicState(row.status, category, hasReadyFile),
       sortOrder: row.sortOrder,
       downloadCount: row.downloadCount,
       publishedAt: row.publishedAt?.toISOString() ?? null,

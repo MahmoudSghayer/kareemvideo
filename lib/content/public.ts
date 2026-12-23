@@ -1,4 +1,7 @@
-// What the public pages read. Every query falls back to the built-in content rather than throwing.
+// What the public pages read. One policy for cached and uncached getters when data is missing:
+// no database configured, or a query failing during `next build`, gives the built-in content; a query
+// failing at run time throws, so built-in content never replaces the owner's. Next then keeps the last
+// good page on a timed regeneration; right after an admin save there is none, and the request fails.
 import "server-only";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { unstable_cache } from "next/cache";
@@ -143,7 +146,7 @@ interface LoadedDownload {
   versions: PublicDownloadDetail["versions"];
 }
 
-/** Every public download, featured first, then by the owner's order, then newest. */
+/** Every public download with something to download, featured first, then by the owner's order, then newest. */
 async function queryDownloads(showCounts: boolean, slug?: string): Promise<LoadedDownload[]> {
   const db = getDb();
   const cats = await categoryRows("download");
@@ -185,9 +188,9 @@ async function queryDownloads(showCounts: boolean, slug?: string): Promise<Loade
     : [];
   const covers = await assetMap(rows.map((r) => r.coverAssetId));
 
-  return rows.map((row) => {
+  return rows.flatMap((row) => {
     // A version whose files are not uploaded yet is not public.
-    const versions = versionRows
+    const listed = versionRows
       .filter((v) => v.downloadId === row.id)
       .map((v) => ({
         id: v.id,
@@ -211,8 +214,11 @@ async function queryDownloads(showCounts: boolean, slug?: string): Promise<Loade
           ),
       }))
       .filter((v) => v.files.length > 0);
-    const current = versions.find((v) => v.isCurrent) ?? versions[0];
-    const primary = current?.files.find((f) => f.isPrimary) ?? current?.files[0];
+    // A new version is current before its first file arrives; an older one stands in until then.
+    const current = listed.find((v) => v.isCurrent) ?? listed[0];
+    if (!current) return [];
+    const versions = listed.map((v) => ({ ...v, isCurrent: v === current }));
+    const primary = current.files.find((f) => f.isPrimary) ?? current.files[0];
     const category = row.categoryId ? byId.get(row.categoryId) : undefined;
     const card: PublicDownloadCard = {
       id: row.id,
@@ -224,20 +230,18 @@ async function queryDownloads(showCounts: boolean, slug?: string): Promise<Loade
       isFeatured: row.isFeatured,
       category: category ? toCategory(category) : null,
       cover: toImage(row.coverAssetId ? covers.get(row.coverAssetId) : undefined),
-      currentVersion: current
-        ? {
-            version: current.version,
-            releasedAt: current.releasedAt,
-            totalSizeBytes: current.files.reduce((sum, f) => sum + f.sizeBytes, 0),
-            fileCount: current.files.length,
-            primaryFileId: primary?.id ?? null,
-          }
-        : null,
+      currentVersion: {
+        version: current.version,
+        releasedAt: current.releasedAt,
+        totalSizeBytes: current.files.reduce((sum, f) => sum + f.sizeBytes, 0),
+        fileCount: current.files.length,
+        primaryFileId: primary?.id ?? null,
+      },
       downloadCount: showCounts ? row.downloadCount : null,
       publishedAt: (row.publishedAt ?? row.createdAt).toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     };
-    return { card, row, versions };
+    return [{ card, row, versions }];
   });
 }
 
@@ -398,7 +402,7 @@ export function defaultHomeContent(): HomeContent {
 
 const failing = new Set<string>();
 
-/** Logs an outage once, and again only after the query has recovered in between. */
+/** See the policy at the top. An outage is logged once until the query recovers. */
 async function orDefault<T>(name: string, run: () => Promise<T>, fallback: () => T): Promise<T> {
   if (!isDbConfigured()) return fallback();
   try {
@@ -408,15 +412,18 @@ async function orDefault<T>(name: string, run: () => Promise<T>, fallback: () =>
   } catch (error) {
     // Next signals redirects and dynamic rendering by throwing.
     if (typeof (error as { digest?: unknown }).digest === "string") throw error;
+    const building = process.env.NEXT_PHASE === "phase-production-build";
     if (!failing.has(name)) {
       failing.add(name);
-      console.error(`[content] ${name} failed, using built-in content:`, describeError(error));
+      const outcome = building ? "using built-in content" : "not replaced with built-in content";
+      console.error(`[content] ${name} failed, ${outcome}:`, describeError(error));
     }
+    if (!building) throw error;
     return fallback();
   }
 }
 
-// A throwing query is not cached, so the fallback never outlives the outage.
+// A throwing query is not cached, so an outage never overwrites a good cache entry.
 const cached = <A extends unknown[], T>(name: string, query: (...args: A) => Promise<T>) =>
   unstable_cache(query, ["content", name], {
     tags: [CONTENT_TAG],
@@ -442,9 +449,12 @@ export const getCachedPublicSettings = () =>
   orDefault("settings", cached("settings", getSiteSettings), defaultSettings);
 export const getCachedDownloadsIndex = () =>
   orDefault("downloads", cached("downloads", queryDownloadsIndex), emptyIndex);
-export const getCachedDownloadBySlug = async (slug: string) =>
-  isSlug(slug)
-    ? orDefault("download", () => cached("download", queryDownloadBySlug)(slug), () => null)
-    : null;
 export const getCachedPublishedDownloadSlugs = () =>
   orDefault("slugs", cached("slugs", querySlugs), () => []);
+export async function getCachedDownloadBySlug(slug: string) {
+  if (!isSlug(slug)) return null;
+  // Anyone can ask for any address: only listed ones may cost a query and a cache entry.
+  const listed = await getCachedPublishedDownloadSlugs();
+  if (!listed.some((d) => d.slug === slug)) return null;
+  return orDefault("download", () => cached("download", queryDownloadBySlug)(slug), () => null);
+}

@@ -162,6 +162,7 @@ describe.skipIf(!enabled)("content HTTP contract", () => {
     await ok("POST", "/api/admin/categories/reorder", { scope: "portfolio", ids: [category.id] });
     expect(await ok("DELETE", `/api/admin/categories/${category.id}`)).toEqual({
       affectedItems: 0,
+      unpublishedItems: 0,
     });
   });
 
@@ -278,6 +279,7 @@ describe.skipIf(!enabled)("content HTTP contract", () => {
     await ok("DELETE", `/api/admin/assets/${loose.id}`);
     expect(await ok("POST", "/api/admin/assets/cleanup", { deleting: true })).toMatchObject({
       failed: 0,
+      kept: 0,
     });
 
     const { settings } = await ok("GET", "/api/admin/settings");
@@ -297,7 +299,8 @@ describe.skipIf(!enabled)("content HTTP contract", () => {
     expect((await call("PUT", "/api/admin/settings/_seeded", { value: 1 })).status).toBe(404);
 
     const stats = await ok("GET", "/api/admin/stats/overview");
-    expect(stats.counts.portfolioTotal).toBeGreaterThan(0);
+    expect(stats.counts.portfolioLive).toBeGreaterThan(0);
+    expect(stats.counts.downloadsLive).toEqual(expect.any(Number));
     expect(stats.downloads.byDay).toHaveLength(30);
   });
 });

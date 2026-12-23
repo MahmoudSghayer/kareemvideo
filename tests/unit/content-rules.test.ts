@@ -12,7 +12,11 @@ import { rateLimitSubject } from "@/lib/content/rate-limit";
 import { repairSetting } from "@/lib/content/settings-repair";
 import { slugify, SLUG_PATTERN, uniqueSlug } from "@/lib/content/slug";
 import { getTextCatalog, isOverridableKey } from "@/lib/content/text-catalog";
-import { isPubliclyVisible } from "@/lib/content/visibility";
+import {
+  downloadPublicState,
+  isPubliclyVisible,
+  publicState,
+} from "@/lib/content/visibility";
 import { en } from "@/lib/i18n";
 
 describe("slugs", () => {
@@ -52,6 +56,18 @@ describe("visibility rule", () => {
     ["draft", { isVisible: true }, false],
   ] as const)("%s in %j → %s", (status, category, expected) => {
     expect(isPubliclyVisible(status, category)).toBe(expected);
+  });
+});
+
+describe("public state", () => {
+  it.each([
+    ["draft", { isVisible: false }, false, "draft", "draft"],
+    ["published", { isVisible: false }, false, "hidden_category", "hidden_category"],
+    ["published", null, false, "live", "no_files"],
+    ["published", { isVisible: true }, true, "live", "live"],
+  ] as const)("%s in %j, files %s", (status, category, files, item, download) => {
+    expect(publicState(status, category)).toBe(item);
+    expect(downloadPublicState(status, category, files)).toBe(download);
   });
 });
 

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, ilike, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, ilike, lt, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import { mediaAssets, type MediaAssetRow } from "@/lib/db/schema";
 import { HttpError } from "@/lib/http/errors";
@@ -11,7 +11,7 @@ import {
   toAssetDTO,
 } from "@/lib/storage/assets";
 import { getStorage } from "@/lib/storage/client";
-import type { AssetCleanup, AssetListQuery } from "../schemas";
+import { CLEANUP_MIN_AGE_MINUTES, type AssetCleanup, type AssetListQuery } from "../schemas";
 import type { AssetAdminDTO } from "../types";
 import {
   fieldError,
@@ -113,10 +113,16 @@ export async function deleteAsset(id: string): Promise<void> {
 
 const BATCH = 100;
 
+export { CLEANUP_MIN_AGE_MINUTES };
+
+// `updated_at` of a ready file is when its upload completed.
+const cutoff = sql`now() - make_interval(mins => ${CLEANUP_MIN_AGE_MINUTES})`;
+
+/** `kept` counts unused files left alone because they are too recent. */
 export async function cleanupAssets(
   input: AssetCleanup,
-): Promise<{ deleted: number; failed: number }> {
-  const total = { deleted: 0, failed: 0 };
+): Promise<{ deleted: number; failed: number; kept: number }> {
+  const total = { deleted: 0, failed: 0, kept: 0 };
   const add = ({ purged, failed }: { purged: number; failed: number }) => {
     total.deleted += purged;
     total.failed += failed;
@@ -130,7 +136,13 @@ export async function cleanupAssets(
   };
   // Retry old tombstones first, so ones created below are not counted as failures twice.
   if (input.deleting) add(await purgeDeletingAssets(1000));
-  if (input.unused) await drain(() => tombstoneUnusedReady(0, BATCH));
+  if (input.unused) {
+    await drain(() => tombstoneUnusedReady(lt(mediaAssets.updatedAt, cutoff), BATCH));
+    total.kept = await getDb().$count(
+      mediaAssets,
+      and(eq(mediaAssets.status, "ready"), gte(mediaAssets.updatedAt, cutoff), sql`not ${referenced}`),
+    );
+  }
   if (input.pending) await drain(() => tombstoneStalePending(BATCH));
   return total;
 }

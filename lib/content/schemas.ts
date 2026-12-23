@@ -8,6 +8,8 @@ export const MAX_URL_LENGTH = 2048;
 export const MAX_REORDER_IDS = 2000;
 export const MAX_BULK_IDS = 500;
 export const MAX_SCREENSHOTS = 12;
+/** "Delete unused files" spares anything uploaded this recently: a form may not have saved it yet. */
+export const CLEANUP_MIN_AGE_MINUTES = 60;
 
 // Postgres text cannot hold NUL.
 const noNul = (value: string) => !value.includes("\u0000");
@@ -22,11 +24,14 @@ const optionalText = (max: number) =>
     .nullable()
     .optional();
 
+/** Rejects what `URL` would silently repair or what could disguise the real host. */
 export function isHttpUrl(value: string): boolean {
-  if (!/^https?:\/\//i.test(value)) return false;
+  const unsafe = (c: string) => c <= " " || c === "\u007f" || c === "\\";
+  if (Array.from(value).some(unsafe) || !/^https?:\/\/[^/?#\\@]/i.test(value)) return false;
   try {
-    const { protocol, hostname } = new URL(value);
-    return (protocol === "http:" || protocol === "https:") && hostname !== "";
+    const { protocol, hostname, username, password } = new URL(value);
+    const web = protocol === "http:" || protocol === "https:";
+    return web && hostname !== "" && username === "" && password === "";
   } catch {
     return false;
   }

@@ -23,6 +23,11 @@ import { getStatsOverview } from "@/lib/content/admin/stats";
 import { DEFAULT_SETTINGS } from "@/lib/content/defaults";
 import {
   defaultHomeContent,
+  getCachedDownloadBySlug,
+  getCachedDownloadsIndex,
+  getCachedHomeContent,
+  getCachedPublicSettings,
+  getCachedPublishedDownloadSlugs,
   getDownloadBySlug,
   getDownloadsIndex,
   getHomeContent,
@@ -40,6 +45,18 @@ import { markAssetsDeleting, purgeDeletingAssets } from "@/lib/storage/assets";
 import { getStorage } from "@/lib/storage/client";
 import type { UploadPurpose } from "@/lib/storage/file-rules";
 import { completeUpload, createUpload } from "@/lib/storage/uploads";
+
+// Outside a Next server there is no data cache: pass through, and record what would be cached.
+const cacheCalls = vi.hoisted(() => [] as unknown[][]);
+vi.mock("next/cache", () => ({
+  revalidateTag: () => {},
+  unstable_cache:
+    (query: (...args: unknown[]) => unknown, keys: string[]) =>
+    (...args: unknown[]) => {
+      cacheCalls.push([keys[1], ...args]);
+      return query(...args);
+    },
+}));
 
 const baseUrl = process.env.DATABASE_URL;
 const storageEnv = getStorageEnv();
@@ -129,6 +146,9 @@ const backdate = (id: string, hours: number) =>
     .update(schema.mediaAssets)
     .set({ createdAt: sql`now() - make_interval(hours => ${hours})` })
     .where(eq(schema.mediaAssets.id, id));
+
+const ageAllUploads = () =>
+  getDb().update(schema.mediaAssets).set({ updatedAt: sql`now() - interval '2 hours'` });
 
 const rejection = (status: number, code: string) => expect.objectContaining({ status, code });
 
@@ -271,7 +291,10 @@ describe.skipIf(!enabled)("content services", () => {
       expect((await categoriesSvc.listCategories("portfolio")).find((c) => c.id === a.id)).toEqual(
         expect.objectContaining({ itemCount: 1, publishedCount: 0 }),
       );
-      expect(await categoriesSvc.deleteCategory(a.id)).toEqual({ affectedItems: 1 });
+      expect(await categoriesSvc.deleteCategory(a.id)).toEqual({
+        affectedItems: 1,
+        unpublishedItems: 0,
+      });
       expect((await portfolioSvc.getPortfolioItem(item.id)).categoryId).toBeNull();
       await portfolioSvc.deletePortfolioItem(item.id);
       await categoriesSvc.deleteCategory(b.id);
@@ -744,6 +767,139 @@ describe.skipIf(!enabled)("content services", () => {
     });
   });
 
+  describe("what is public", () => {
+    const withFile = async (title: string, categoryId?: string) => {
+      const download = await downloadsSvc.createDownload({ title, categoryId });
+      const version = (await downloadsSvc.createVersion(download.id, { version: "1" })).versions[0]!;
+      const bin = await upload("download-file");
+      const detail = await downloadsSvc.createFile(version.id, { assetId: bin.id });
+      return { id: download.id, versionId: version.id, fileId: detail.versions[0]!.files[0]!.id };
+    };
+
+    it("drops a published download that has nothing to download", async () => {
+      const { id, versionId, fileId } = await withFile("Empties");
+      await downloadsSvc.updateDownload(id, { status: "published", isFeatured: true });
+      const live = (await getStatsOverview()).counts.downloadsLive;
+      expect((await downloadsSvc.getDownload(id)).publicState).toBe("live");
+
+      expect((await downloadsSvc.deleteFile(fileId)).publicState).toBe("no_files");
+      expect((await getDownloadsIndex()).items).toEqual([]);
+      expect(await getHomeContent()).toMatchObject({ featuredDownloads: [], hasDownloads: false });
+      expect(await getPublishedDownloadSlugs()).toEqual([]);
+      expect(await getDownloadBySlug("empties")).toBeNull();
+      expect((await downloadsSvc.listDownloads({}))[0]!.publicState).toBe("no_files");
+      expect((await getStatsOverview()).counts.downloadsLive).toBe(live - 1);
+      const response = await fileRoute(new NextRequest("http://localhost/x"), {
+        params: { fileId },
+      });
+      expect(response.status).toBe(404);
+
+      const bin = await upload("download-file");
+      expect((await downloadsSvc.createFile(versionId, { assetId: bin.id })).publicState).toBe("live");
+      expect((await getDownloadsIndex()).items.map((i) => i.id)).toEqual([id]);
+
+      const added = await downloadsSvc.createVersion(id, { version: "2" });
+      expect(added.publicState).toBe("live");
+      expect(added.currentVersion).toMatchObject({ version: "2", fileCount: 0 });
+      const shown = (await getDownloadBySlug("empties"))!;
+      expect(shown.currentVersion!.version).toBe("1");
+      expect(shown.versions.map((v) => [v.version, v.isCurrent])).toEqual([["1", true]]);
+      await downloadsSvc.deleteDownload(id);
+    });
+
+    it("reports why something is not public", async () => {
+      const category = await categoriesSvc.createCategory({ scope: "download", name: "State" });
+      const { id } = await withFile("Stateful", category.id);
+      expect((await downloadsSvc.getDownload(id)).publicState).toBe("draft");
+      await downloadsSvc.updateDownload(id, { status: "published" });
+      await categoriesSvc.updateCategory(category.id, { isVisible: false });
+      expect((await downloadsSvc.getDownload(id)).publicState).toBe("hidden_category");
+      await downloadsSvc.deleteDownload(id);
+      await categoriesSvc.deleteCategory(category.id);
+    });
+
+    it("deleting a hidden category unpublishes its items; a visible one does not", async () => {
+      const setup = async (name: string) => {
+        const pc = await categoriesSvc.createCategory({ scope: "portfolio", name });
+        const dc = await categoriesSvc.createCategory({ scope: "download", name });
+        const link = (title: string, status: "draft" | "published") =>
+          portfolioSvc.createPortfolioItem({
+            title,
+            status,
+            mediaType: "link",
+            externalUrl: "https://example.com",
+            categoryId: pc.id,
+          });
+        const item = await link(`${name} item`, "published");
+        const draft = await link(`${name} draft`, "draft");
+        const download = await withFile(`${name} download`, dc.id);
+        await downloadsSvc.updateDownload(download.id, { status: "published" });
+        return { pc, dc, item, draft, download };
+      };
+      const remove = async (s: Awaited<ReturnType<typeof setup>>) => {
+        await portfolioSvc.bulkPortfolio({ ids: [s.item.id, s.draft.id], action: "delete" });
+        await downloadsSvc.deleteDownload(s.download.id);
+      };
+      const visibleIds = async () => [
+        ...(await getHomeContent()).portfolio.items.map((i) => i.id),
+        ...(await getDownloadsIndex()).items.map((i) => i.id),
+      ];
+
+      const hidden = await setup("Secret");
+      await categoriesSvc.updateCategory(hidden.pc.id, { isVisible: false });
+      await categoriesSvc.updateCategory(hidden.dc.id, { isVisible: false });
+      expect((await portfolioSvc.getPortfolioItem(hidden.item.id)).publicState).toBe(
+        "hidden_category",
+      );
+      const before = await visibleIds();
+      for (const id of [hidden.pc.id, hidden.dc.id]) {
+        expect(await categoriesSvc.deleteCategory(id)).toEqual({
+          affectedItems: id === hidden.pc.id ? 2 : 1,
+          unpublishedItems: 1,
+        });
+      }
+      expect(await visibleIds()).toEqual(before);
+      const drafted = await portfolioSvc.getPortfolioItem(hidden.item.id);
+      expect(drafted).toMatchObject({
+        status: "draft",
+        publicState: "draft",
+        categoryId: null,
+        publishedAt: hidden.item.publishedAt,
+      });
+      expect(await downloadsSvc.getDownload(hidden.download.id)).toMatchObject({
+        status: "draft",
+        publicState: "draft",
+      });
+      await remove(hidden);
+
+      const shown = await setup("Open");
+      const visibleBefore = await visibleIds();
+      expect(await categoriesSvc.deleteCategory(shown.pc.id)).toEqual({
+        affectedItems: 2,
+        unpublishedItems: 0,
+      });
+      expect(await categoriesSvc.deleteCategory(shown.dc.id)).toEqual({
+        affectedItems: 1,
+        unpublishedItems: 0,
+      });
+      expect((await visibleIds()).sort()).toEqual(visibleBefore.sort());
+      await remove(shown);
+    });
+
+    it("never queries or caches an address that is not a published download", async () => {
+      const { id } = await withFile("Cached One");
+      await downloadsSvc.updateDownload(id, { status: "published" });
+      const perSlug = () => cacheCalls.filter((c) => c[0] === "download");
+      cacheCalls.length = 0;
+      expect(await getCachedDownloadBySlug("random-thing")).toBeNull();
+      expect(await getCachedDownloadBySlug("Not A Slug")).toBeNull();
+      expect(perSlug()).toEqual([]);
+      expect((await getCachedDownloadBySlug("cached-one"))!.id).toBe(id);
+      expect(perSlug()).toEqual([["download", "cached-one"]]);
+      await downloadsSvc.deleteDownload(id);
+    });
+  });
+
   describe("public file route", () => {
     const request = (ip: string, headers: Record<string, string> = {}, method = "GET") =>
       new NextRequest("http://localhost/api/downloads/file/x", {
@@ -888,6 +1044,7 @@ describe.skipIf(!enabled)("content services", () => {
 
   describe("files", () => {
     it("lists with usage, filters and pages through every row", async () => {
+      await ageAllUploads();
       await assetsSvc.cleanupAssets({ unused: true, pending: true, deleting: true });
       const used = await upload("cover", "used.png");
       const free = await upload("download-file", "50%_free.zip");
@@ -953,7 +1110,11 @@ describe.skipIf(!enabled)("content services", () => {
       quiet.mockRestore();
       expect((await assetRow(cover.id))?.status).toBe("deleting");
       expect((await getStatsOverview()).storage.deletingCount).toBe(1);
-      expect(await assetsSvc.cleanupAssets({ deleting: true })).toEqual({ deleted: 1, failed: 0 });
+      expect(await assetsSvc.cleanupAssets({ deleting: true })).toEqual({
+        deleted: 1,
+        failed: 0,
+        kept: 0,
+      });
       await expectGone(cover);
     });
 
@@ -1003,17 +1164,34 @@ describe.skipIf(!enabled)("content services", () => {
       await portfolioSvc.deletePortfolioItem(item.id);
     });
 
-    it("cleanup deletes unused files on request, whatever their age", async () => {
-      const cover = await upload("cover");
-      expect(await assetsSvc.cleanupAssets({})).toEqual({ deleted: 0, failed: 0 });
-      await expectKept(cover);
-      expect(await assetsSvc.cleanupAssets({ unused: true })).toEqual({ deleted: 1, failed: 0 });
-      await expectGone(cover);
+    it("cleanup spares uploads finished in the last hour; one file can still be deleted", async () => {
+      await ageAllUploads();
+      await assetsSvc.cleanupAssets({ unused: true });
+      const [old, fresh, slow] = [await upload("cover"), await upload("cover"), await upload("cover")];
+      await getDb()
+        .update(schema.mediaAssets)
+        .set({ updatedAt: sql`now() - interval '61 minutes'` })
+        .where(eq(schema.mediaAssets.id, old.id));
+      // Started long ago, finished just now: completion time is what counts.
+      await backdate(slow.id, 30);
+      expect(await assetsSvc.cleanupAssets({})).toEqual({ deleted: 0, failed: 0, kept: 0 });
+      await expectKept(old, fresh, slow);
+      expect(await assetsSvc.cleanupAssets({ unused: true })).toEqual({
+        deleted: 1,
+        failed: 0,
+        kept: 2,
+      });
+      await expectGone(old);
+      await expectKept(fresh, slow);
+      await assetsSvc.deleteAsset(fresh.id);
+      await assetsSvc.deleteAsset(slow.id);
+      await expectGone(fresh, slow);
     });
   });
 
   describe("stats", () => {
     it("adds up after a known sequence", async () => {
+      await ageAllUploads();
       await assetsSvc.cleanupAssets({ unused: true, pending: true, deleting: true });
       await getDb().delete(schema.downloadEvents);
       const before = await getStatsOverview();
@@ -1088,20 +1266,64 @@ describe.skipIf(!enabled)("content services", () => {
 
   // Last: it repoints the database.
   describe("when the database is unreachable", () => {
-    it("serves the built-in content and logs once", async () => {
+    const getters = [
+      getHomeContent,
+      getPublicSettings,
+      getDownloadsIndex,
+      getPublishedDownloadSlugs,
+      () => getDownloadBySlug("anything"),
+      getCachedHomeContent,
+      getCachedPublicSettings,
+      getCachedDownloadsIndex,
+      getCachedPublishedDownloadSlugs,
+      () => getCachedDownloadBySlug("anything"),
+    ];
+    const builtIn = () => {
+      const perSet = [
+        defaultHomeContent(),
+        DEFAULT_SETTINGS,
+        { categories: [], items: [] },
+        [],
+        null,
+      ];
+      return [...perSet, ...perSet];
+    };
+    const unreachable = async () => {
       await closeDb();
       vi.stubEnv("DATABASE_URL", "postgres://ka:ka@127.0.0.1:1/none");
-      const log = vi.spyOn(console, "error").mockImplementation(() => {});
-      expect(await getHomeContent()).toEqual(defaultHomeContent());
-      expect(await getHomeContent()).toEqual(defaultHomeContent());
-      expect(await getDownloadsIndex()).toEqual({ categories: [], items: [] });
-      expect(await getDownloadBySlug("anything")).toBeNull();
-      expect(await getPublishedDownloadSlugs()).toEqual([]);
-      expect(await getPublicSettings()).toEqual(DEFAULT_SETTINGS);
-      expect(log.mock.calls.filter((c) => String(c[0]).includes("home failed"))).toHaveLength(1);
-      log.mockRestore();
+    };
+
+    afterAll(async () => {
       await closeDb();
       vi.stubEnv("DATABASE_URL", databaseUrl(database));
+      vi.stubEnv("NEXT_PHASE", "");
+    });
+
+    it("serves the built-in content when none is configured", async () => {
+      await closeDb();
+      vi.stubEnv("DATABASE_URL", "");
+      expect(await Promise.all(getters.map((get) => get()))).toEqual(builtIn());
+    });
+
+    it("falls back during a build, logging once", async () => {
+      await unreachable();
+      vi.stubEnv("NEXT_PHASE", "phase-production-build");
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      for (const round of [1, 2]) {
+        const results = [];
+        for (const get of getters) results.push(await get());
+        expect([round, results]).toEqual([round, builtIn()]);
+      }
+      expect(log.mock.calls.filter((c) => String(c[0]).includes("home failed"))).toHaveLength(1);
+      log.mockRestore();
+    });
+
+    it("throws at run time, so the last good page survives", async () => {
+      await unreachable();
+      vi.stubEnv("NEXT_PHASE", "");
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      for (const get of getters) await expect(get()).rejects.toThrow();
+      log.mockRestore();
     });
   });
 });

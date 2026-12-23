@@ -8,6 +8,8 @@ export type { AssetDTO, ExperienceScene, Localized, SiteSettings, PaletteKey };
 export type ContentStatus = "draft" | "published";
 export type CategoryScope = "portfolio" | "download";
 export type MediaType = "video" | "image" | "link";
+/** Whether the public site shows it, and if not why. `no_files` applies to downloads only. */
+export type PublicState = "live" | "draft" | "hidden_category" | "no_files";
 
 export type CategoryDTO = {
   id: string;
@@ -39,6 +41,7 @@ export type PortfolioItemDTO = {
   categoryId: string | null;
   isFeatured: boolean;
   status: ContentStatus;
+  publicState: Exclude<PublicState, "no_files">;
   sortOrder: number;
   publishedAt: string | null;
   createdAt: string;
@@ -105,6 +108,7 @@ export type DownloadDTO = {
   githubUrl: string | null;
   isFeatured: boolean;
   status: ContentStatus;
+  publicState: PublicState;
   sortOrder: number;
   downloadCount: number;
   publishedAt: string | null;
@@ -146,12 +150,14 @@ export type StatsOverview = {
     portfolioTotal: number;
     portfolioPublished: number;
     portfolioDrafts: number;
+    portfolioLive: number;
     portfolioWithoutPreview: number;
     videos: number;
     images: number;
     links: number;
     downloadsTotal: number;
     downloadsPublished: number;
+    downloadsLive: number;
     portfolioCategories: number;
     downloadCategories: number;
     services: number;

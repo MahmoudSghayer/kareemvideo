@@ -270,6 +270,19 @@ export async function assetsById(
   return new Map(rows.map((r) => [r.id, r]));
 }
 
+export async function categoriesById(
+  db: Db | Tx,
+  ids: (string | null)[],
+): Promise<Map<string, { isVisible: boolean }>> {
+  const wanted = ids.filter((id): id is string => id !== null);
+  if (wanted.length === 0) return new Map();
+  const rows = await db
+    .select({ id: categories.id, isVisible: categories.isVisible })
+    .from(categories)
+    .where(inArray(categories.id, wanted));
+  return new Map(rows.map((r) => [r.id, r]));
+}
+
 type SortableTable = PgTable & { id: AnyPgColumn; sortOrder: AnyPgColumn };
 
 /** `end` for a row appended to a list, `top` for one that goes first. */

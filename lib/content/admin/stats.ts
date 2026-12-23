@@ -5,14 +5,17 @@ import {
   categories,
   clients,
   downloadEvents,
+  downloadFiles,
   downloads,
+  downloadVersions,
   mediaAssets,
   portfolioItems,
   services,
 } from "@/lib/db/schema";
 import type { StatsOverview } from "../types";
+import { downloadPublicState, publicState } from "../visibility";
 import { withUsage } from "./assets";
-import { referenced } from "./common";
+import { categoriesById, referenced } from "./common";
 
 const DAYS = 30;
 const RECENT = 8;
@@ -25,6 +28,35 @@ function lastDays(now: Date): string[] {
   return Array.from({ length: DAYS }, (_, i) =>
     new Date(now.getTime() - (DAYS - 1 - i) * 86_400_000).toISOString().slice(0, 10),
   );
+}
+
+/** How many items the public site shows, by the same rule the lists report. */
+async function liveCounts() {
+  const db = getDb();
+  const items = await db
+    .select({ status: portfolioItems.status, categoryId: portfolioItems.categoryId })
+    .from(portfolioItems);
+  const dls = await db
+    .select({ id: downloads.id, status: downloads.status, categoryId: downloads.categoryId })
+    .from(downloads);
+  const withFile = await db
+    .selectDistinct({ id: downloadVersions.downloadId })
+    .from(downloadVersions)
+    .innerJoin(downloadFiles, eq(downloadFiles.versionId, downloadVersions.id))
+    .innerJoin(mediaAssets, eq(mediaAssets.id, downloadFiles.assetId))
+    .where(eq(mediaAssets.status, "ready"));
+  const ready = new Set(withFile.map((r) => r.id));
+  const cats = await categoriesById(
+    db,
+    [...items, ...dls].map((r) => r.categoryId),
+  );
+  const category = (id: string | null) => (id ? (cats.get(id) ?? null) : null);
+  return {
+    portfolio: items.filter((i) => publicState(i.status, category(i.categoryId)) === "live").length,
+    downloads: dls.filter(
+      (d) => downloadPublicState(d.status, category(d.categoryId), ready.has(d.id)) === "live",
+    ).length,
+  };
 }
 
 export async function getStatsOverview(now = new Date()): Promise<StatsOverview> {
@@ -54,6 +86,7 @@ export async function getStatsOverview(now = new Date()): Promise<StatsOverview>
       downloadCount: sql<number>`coalesce(sum(${downloads.downloadCount}), 0)::float8`,
     })
     .from(downloads);
+  const live = await liveCounts();
   const scopes = await db
     .select({ scope: categories.scope, count })
     .from(categories)
@@ -140,12 +173,14 @@ export async function getStatsOverview(now = new Date()): Promise<StatsOverview>
       portfolioTotal: items?.total ?? 0,
       portfolioPublished: items?.published ?? 0,
       portfolioDrafts: (items?.total ?? 0) - (items?.published ?? 0),
+      portfolioLive: live.portfolio,
       portfolioWithoutPreview: items?.withoutPreview ?? 0,
       videos: items?.videos ?? 0,
       images: items?.images ?? 0,
       links: items?.links ?? 0,
       downloadsTotal: dl?.total ?? 0,
       downloadsPublished: dl?.published ?? 0,
+      downloadsLive: live.downloads,
       portfolioCategories: scopeCount("portfolio"),
       downloadCategories: scopeCount("download"),
       services: await db.$count(services),
