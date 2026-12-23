@@ -1,0 +1,7 @@
+import { getSiteSettings } from "@/lib/content/settings";
+import { adminRoute } from "@/lib/http/admin-route";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export const GET = adminRoute(async () => ({ settings: await getSiteSettings() }));

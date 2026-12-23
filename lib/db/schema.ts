@@ -93,6 +93,7 @@ export const categories = pgTable(
     scope: text("scope", { enum: ["portfolio", "download"] }).notNull(),
     slug: text("slug").notNull(),
     name: text("name").notNull(),
+    nameAr: text("name_ar"),
     description: text("description"),
     sortOrder: sortOrder(),
     isVisible: boolean("is_visible").notNull().default(true),
@@ -177,6 +178,8 @@ export const portfolioItems = pgTable(
     check("portfolio_items_status_check", sql`${t.status} IN ('draft','published')`),
     index("portfolio_items_status_sort_order_idx").on(t.status, t.sortOrder),
     index("portfolio_items_category_id_idx").on(t.categoryId),
+    uniqueIndex("portfolio_items_media_asset_id_unique").on(t.mediaAssetId),
+    uniqueIndex("portfolio_items_cover_asset_id_unique").on(t.coverAssetId),
   ],
 );
 
@@ -206,7 +209,7 @@ export const clients = pgTable("clients", {
   sortOrder: sortOrder(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
-});
+}, (t) => [uniqueIndex("clients_logo_asset_id_unique").on(t.logoAssetId)]);
 
 export const downloads = pgTable(
   "downloads",
@@ -236,6 +239,7 @@ export const downloads = pgTable(
     check("downloads_status_check", sql`${t.status} IN ('draft','published')`),
     index("downloads_status_sort_order_idx").on(t.status, t.sortOrder),
     index("downloads_category_id_idx").on(t.categoryId),
+    uniqueIndex("downloads_cover_asset_id_unique").on(t.coverAssetId),
   ],
 );
 
@@ -277,7 +281,10 @@ export const downloadFiles = pgTable(
     downloadCount: counter("download_count"),
     createdAt: createdAt(),
   },
-  (t) => [index("download_files_version_id_sort_order_idx").on(t.versionId, t.sortOrder)],
+  (t) => [
+    index("download_files_version_id_sort_order_idx").on(t.versionId, t.sortOrder),
+    uniqueIndex("download_files_asset_id_unique").on(t.assetId),
+  ],
 );
 
 export const downloadScreenshots = pgTable("download_screenshots", {
@@ -289,7 +296,7 @@ export const downloadScreenshots = pgTable("download_screenshots", {
     .notNull()
     .references(() => mediaAssets.id, { onDelete: "restrict" }),
   sortOrder: sortOrder(),
-});
+}, (t) => [uniqueIndex("download_screenshots_asset_id_unique").on(t.assetId)]);
 
 export const downloadEvents = pgTable(
   "download_events",
@@ -304,6 +311,20 @@ export const downloadEvents = pgTable(
   (t) => [
     index("download_events_created_at_idx").on(t.createdAt),
     index("download_events_download_id_created_at_idx").on(t.downloadId, t.createdAt),
+  ],
+);
+
+export const rateLimitEvents = pgTable(
+  "rate_limit_events",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    bucket: text("bucket").notNull(),
+    subject: text("subject").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("rate_limit_events_bucket_subject_created_at_idx").on(t.bucket, t.subject, t.createdAt),
+    index("rate_limit_events_created_at_idx").on(t.createdAt),
   ],
 );
 

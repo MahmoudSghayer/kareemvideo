@@ -1,0 +1,113 @@
+import "server-only";
+import { and, asc, eq, inArray, lt, or, sql } from "drizzle-orm";
+import { getDb } from "@/lib/db/client";
+import {
+  adminSessions,
+  downloadEvents,
+  loginAttempts,
+  mediaAssets,
+  rateLimitEvents,
+  siteSettings,
+} from "@/lib/db/schema";
+import { markAssetsDeleting, purgeDeletingAssets } from "@/lib/storage/assets";
+import { findUsage, referenced } from "./common";
+
+export const HOUSEKEEPING_KEY = "_housekeeping";
+const BUDGET = 25;
+export const PENDING_MAX_AGE_HOURS = 24;
+export const UNUSED_MAX_AGE_HOURS = 48;
+
+const hoursAgo = (hours: number) => sql`now() - make_interval(secs => ${hours * 3600})`;
+const daysAgo = (days: number) => hoursAgo(days * 24);
+
+export async function tombstoneStalePending(limit: number): Promise<string[]> {
+  const db = getDb();
+  const stale = db
+    .select({ id: mediaAssets.id })
+    .from(mediaAssets)
+    .where(
+      and(
+        eq(mediaAssets.status, "pending"),
+        lt(mediaAssets.createdAt, hoursAgo(PENDING_MAX_AGE_HOURS)),
+      ),
+    )
+    .limit(limit);
+  const rows = await db
+    .update(mediaAssets)
+    .set({ status: "deleting" })
+    // Conditional, so an upload that completes meanwhile is left alone.
+    .where(and(inArray(mediaAssets.id, stale), eq(mediaAssets.status, "pending")))
+    .returning({ id: mediaAssets.id });
+  return rows.map((r) => r.id);
+}
+
+/** A ready file that nothing references is an abandoned upload: there is no free-standing library. */
+export async function tombstoneUnusedReady(olderThanHours: number, limit: number): Promise<string[]> {
+  return getDb().transaction(async (tx) => {
+    const candidates = await tx
+      .select({ id: mediaAssets.id })
+      .from(mediaAssets)
+      .where(
+        and(
+          eq(mediaAssets.status, "ready"),
+          olderThanHours > 0 ? lt(mediaAssets.createdAt, hoursAgo(olderThanHours)) : undefined,
+          sql`not ${referenced}`,
+        ),
+      )
+      .orderBy(asc(mediaAssets.id))
+      .limit(limit)
+      .for("update", { skipLocked: true });
+    const ids = candidates.map((c) => c.id);
+    // Checked again now that the rows are locked: a claim may have committed in between.
+    const usage = await findUsage(tx, ids);
+    const unused = ids.filter((id) => !usage.has(id));
+    await markAssetsDeleting(tx, unused);
+    return unused;
+  });
+}
+
+/** Takes the once-an-hour slot; false when another request holds it. */
+async function claimSlot(): Promise<boolean> {
+  const value = { ranAt: new Date().toISOString() };
+  const rows = await getDb()
+    .insert(siteSettings)
+    .values({ key: HOUSEKEEPING_KEY, value })
+    .onConflictDoUpdate({
+      target: siteSettings.key,
+      set: { value, updatedAt: sql`now()` },
+      setWhere: lt(siteSettings.updatedAt, hoursAgo(1)),
+    })
+    .returning({ key: siteSettings.key });
+  return rows.length > 0;
+}
+
+async function pruneRows(): Promise<void> {
+  const db = getDb();
+  await db.delete(loginAttempts).where(lt(loginAttempts.createdAt, daysAgo(30)));
+  await db.delete(downloadEvents).where(lt(downloadEvents.createdAt, daysAgo(400)));
+  await db.delete(rateLimitEvents).where(lt(rateLimitEvents.createdAt, hoursAgo(24)));
+  await db
+    .delete(adminSessions)
+    .where(or(lt(adminSessions.expiresAt, daysAgo(30)), lt(adminSessions.revokedAt, daysAgo(30))));
+}
+
+/** At most once an hour, with a small budget so the request that triggers it stays quick. */
+export async function runHousekeeping(): Promise<{ ran: boolean; purged: number; failed: number }> {
+  const result = { ran: false, purged: 0, failed: 0 };
+  if (!(await claimSlot())) return result;
+  result.ran = true;
+  const purge = async (limit: number, ids?: string[]) => {
+    if (ids && ids.length === 0) return;
+    const { purged, failed } = await purgeDeletingAssets(limit, ids);
+    result.purged += purged;
+    result.failed += failed;
+  };
+  // Older failures first, so this run's own failures are not retried straight away.
+  await purge(BUDGET);
+  const pending = await tombstoneStalePending(BUDGET);
+  await purge(pending.length, pending);
+  const unused = await tombstoneUnusedReady(UNUSED_MAX_AGE_HOURS, BUDGET);
+  await purge(unused.length, unused);
+  await pruneRows();
+  return result;
+}

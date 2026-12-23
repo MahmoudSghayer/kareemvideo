@@ -140,7 +140,7 @@ describe.skipIf(!enabled)("integration", () => {
     it("can run twice without duplicating or resurrecting anything", async () => {
       expect(await seed()).toBe(true);
       const first = await rowCounts();
-      expect(first).toEqual({ categories: 11, items: 8, services: 6, clients: 10, settings: 6 });
+      expect(first).toEqual({ categories: 11, items: 8, services: 6, clients: 10, settings: 8 });
 
       await runMigrations(process.env.DATABASE_URL as string);
       expect(await seed()).toBe(false);

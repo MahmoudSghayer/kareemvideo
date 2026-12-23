@@ -3,8 +3,23 @@ import { clients, marqueeLogos } from "../clients";
 import { ar, en } from "../i18n";
 import { BEHANCE_PROFILE, projects } from "../projects";
 import { social } from "../site";
-import { aiTools, courses, meters, services } from "../skills";
+import { aiTools, courses, craftKeys, meters, services } from "../skills";
 import type { PaletteKey } from "./palettes";
+
+/** `ar` may be "", which means "use the English text". */
+export type Localized = { en: string; ar: string };
+
+export type ExperienceScene = {
+  /** Stable, slug-like, unique within the list. */
+  id: string;
+  period: string;
+  tone: "orange" | "teal" | "grey";
+  title: Localized;
+  subtitle: Localized | null;
+  layout: "bullets" | "paragraph" | "chips";
+  /** bullets: one per entry; paragraph: exactly one entry; chips: one per chip. */
+  body: Localized[];
+};
 
 export type SiteSettings = {
   general: {
@@ -12,6 +27,7 @@ export type SiteSettings = {
     behanceProfileUrl: string;
     seoTitle: string;
     seoDescription: string;
+    showDownloadCounts: boolean;
   };
   social: {
     behance: string;
@@ -26,10 +42,13 @@ export type SiteSettings = {
   skills: {
     meters: { name: string; value: number; tone: "orange" | "teal" }[];
     aiTools: string[];
-    courses: string[];
   };
+  crafts: Localized[];
+  experience: { scenes: ExperienceScene[] };
   textOverrides: Record<string, { en?: string; ar?: string }>;
 };
+
+const localized = (key: keyof typeof en): Localized => ({ en: en[key], ar: ar[key] ?? "" });
 
 export interface DefaultCategory {
   slug: string;
@@ -165,6 +184,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
     seoTitle: "Kareem Anis — Video Editor & Colorist",
     seoDescription:
       "Kareem Anis — Cairo-based video editor, colorist and motion designer. 4+ years turning footage into cinematic stories for automotive, food, medical and creator brands.",
+    showDownloadCounts: false,
   },
   social: {
     behance: social.behance,
@@ -188,7 +208,53 @@ export const DEFAULT_SETTINGS: SiteSettings = {
       tone: m.gradient.includes("#FF6A2C") ? "orange" : "teal",
     })),
     aiTools: [...aiTools],
-    courses: [...courses],
+  },
+  crafts: craftKeys.map(localized),
+  experience: {
+    scenes: [
+      {
+        id: "freelance-editor",
+        period: "2024 — PRESENT",
+        tone: "orange",
+        title: localized("exp1_t"),
+        subtitle: localized("exp1_s"),
+        layout: "bullets",
+        body: (["exp1_b1", "exp1_b2", "exp1_b3", "exp1_b4"] as const).map(localized),
+      },
+      {
+        id: "physical-education-degree",
+        period: "2020 — 2024",
+        tone: "teal",
+        title: localized("exp2_t"),
+        subtitle: localized("exp2_s"),
+        layout: "paragraph",
+        body: [localized("exp2_b1")],
+      },
+      {
+        id: "courses-training",
+        period: "ONGOING",
+        tone: "grey",
+        title: localized("exp3_t"),
+        subtitle: null,
+        layout: "chips",
+        // Course names are shown in English in both languages.
+        body: courses.map((course) => ({ en: course, ar: "" })),
+      },
+    ],
   },
   textOverrides: {},
+};
+
+/** Pixel sizes of the PNGs in public/assets/logos, so seeded logos reserve their space. */
+export const STATIC_LOGO_SIZES: Record<string, { width: number; height: number }> = {
+  "/assets/logos/almutamyz.png": { width: 398, height: 555 },
+  "/assets/logos/jazorakw.png": { width: 689, height: 704 },
+  "/assets/logos/makfm.png": { width: 1704, height: 612 },
+  "/assets/logos/manis.png": { width: 697, height: 699 },
+  "/assets/logos/masterkey.png": { width: 676, height: 681 },
+  "/assets/logos/reveera.png": { width: 917, height: 637 },
+  "/assets/logos/symbol.png": { width: 376, height: 465 },
+  "/assets/logos/vipgate.png": { width: 175, height: 233 },
+  "/assets/logos/wans.png": { width: 773, height: 483 },
+  "/assets/logos/yazan.png": { width: 747, height: 225 },
 };

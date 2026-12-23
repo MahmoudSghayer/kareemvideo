@@ -1,0 +1,303 @@
+// Run against a live server sharing this environment, seeded and with storage configured:
+//   TEST_BASE_URL=http://localhost:3204 DATABASE_URL=... ADMIN_SETUP_TOKEN=... npx vitest run tests/http
+// It resets the PIN and sessions, so it only runs against a local server and database.
+import { randomBytes } from "node:crypto";
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
+import postgres from "postgres";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+const base = process.env.TEST_BASE_URL;
+const databaseUrl = process.env.DATABASE_URL;
+const setupToken = process.env.ADMIN_SETUP_TOKEN;
+const isLocal = (url: string) => ["localhost", "127.0.0.1"].includes(new URL(url).hostname);
+const enabled = Boolean(
+  base && databaseUrl && setupToken && isLocal(base) && isLocal(databaseUrl),
+);
+
+const PIN = "639402-content";
+const UNKNOWN = "4b6f3c1e-8a1a-4a0e-9c59-0b1f0a5d9f11";
+const run = randomBytes(3).toString("hex");
+
+let cookie = "";
+
+async function call(
+  method: string,
+  url: string,
+  body?: unknown,
+  headers: Record<string, string> = {},
+) {
+  const response = await fetch(`${base}${url}`, {
+    method,
+    redirect: "manual",
+    headers: {
+      origin: new URL(base as string).origin,
+      cookie,
+      "content-type": "application/json",
+      ...headers,
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const json = response.headers.get("content-type")?.includes("application/json")
+    ? await response.json().catch(() => null)
+    : null;
+  return { status: response.status, headers: response.headers, json };
+}
+
+async function ok(method: string, url: string, body?: unknown) {
+  const res = await call(method, url, body);
+  expect([method, url, res.status, res.json?.error]).toEqual([method, url, 200, undefined]);
+  return res.json.data;
+}
+
+async function upload(purpose: string, filename: string) {
+  const bytes = randomBytes(256);
+  if (filename.endsWith(".png")) bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const created = await ok("POST", "/api/admin/uploads", {
+    purpose,
+    filename,
+    contentType: "",
+    size: bytes.length,
+  });
+  const put = await fetch(created.upload.url, {
+    method: "PUT",
+    headers: created.upload.headers,
+    body: new Uint8Array(bytes),
+  });
+  expect(put.status).toBe(200);
+  return (await ok("POST", `/api/admin/uploads/${created.asset.id}/complete`, {})).asset;
+}
+
+/** Every admin route added for content, read from disk so a new one cannot be forgotten. */
+async function adminRoutes() {
+  const root = path.join(process.cwd(), "app/api/admin");
+  const files = (await readdir(root, { recursive: true }))
+    .map((f) => f.split(path.sep).join("/"))
+    .filter((f) => f.endsWith("route.ts") && !/^(auth|uploads|system)\//.test(f));
+  const routes: [method: string, url: string][] = [];
+  for (const file of files) {
+    const source = await readFile(path.join(root, file), "utf8");
+    const url = `/api/admin/${file.replace(/\/route\.ts$/, "")}`.replace(/\[\w+\]/g, UNKNOWN);
+    for (const [, method] of source.matchAll(/export const (GET|POST|PATCH|PUT|DELETE)\b/g)) {
+      routes.push([method as string, url]);
+    }
+  }
+  return routes;
+}
+
+describe.skipIf(!enabled)("content HTTP contract", () => {
+  const sql = enabled ? postgres(databaseUrl as string, { max: 1, onnotice: () => {} }) : null;
+  const reset = async () => {
+    await sql!`delete from login_attempts`;
+    await sql!`delete from admin_devices`;
+    await sql!`delete from admin_credentials`;
+    await sql!`delete from admin_sessions`;
+  };
+
+  beforeAll(async () => {
+    await reset();
+    await sql!`delete from rate_limit_events`;
+    const setup = await call("POST", "/api/admin/auth/setup", { setupToken, pin: PIN });
+    expect(setup.status).toBe(200);
+    const login = await call("POST", "/api/admin/auth/login", { pin: PIN });
+    expect(login.status).toBe(200);
+    cookie = login.headers
+      .getSetCookie()
+      .find((line) => line.startsWith("ka_session="))!
+      .split(";")[0] as string;
+  });
+  afterAll(async () => {
+    await reset();
+    await sql!.end();
+  });
+
+  it("answers 401 without a session on every content route", async () => {
+    const routes = await adminRoutes();
+    expect(routes.length).toBeGreaterThanOrEqual(45);
+    for (const [method, url] of routes) {
+      for (const forged of ["", `ka_session=${"A".repeat(43)}`]) {
+        const res = await call(method, url, method === "GET" ? undefined : {}, { cookie: forged });
+        expect([method, url, res.status, res.json?.error.code]).toEqual([
+          method,
+          url,
+          401,
+          "unauthenticated",
+        ]);
+      }
+    }
+  });
+
+  it("refuses cross-origin writes on every content route", async () => {
+    for (const [method, url] of await adminRoutes()) {
+      if (method === "GET") continue;
+      const res = await call(method, url, {}, { origin: "https://evil.example" });
+      expect([method, url, res.status]).toEqual([method, url, 403]);
+    }
+  });
+
+  it("reports validation errors by field", async () => {
+    const res = await call("POST", "/api/admin/portfolio", {
+      title: "",
+      mediaType: "link",
+      externalUrl: "javascript:alert(1)",
+    });
+    expect(res.status).toBe(400);
+    expect(res.json.error).toMatchObject({
+      code: "validation_error",
+      fields: { title: [expect.any(String)], externalUrl: [expect.any(String)] },
+    });
+    expect((await call("GET", "/api/admin/assets?cursor=zzz")).status).toBe(400);
+    expect((await call("GET", "/api/admin/portfolio/nope")).status).toBe(404);
+  });
+
+  it("categories", async () => {
+    const { category } = await ok("POST", "/api/admin/categories", {
+      scope: "portfolio",
+      name: `Http ${run}`,
+    });
+    const listed = await ok("GET", "/api/admin/categories?scope=portfolio");
+    expect(listed.categories.map((c: { id: string }) => c.id)).toContain(category.id);
+    const patched = await ok("PATCH", `/api/admin/categories/${category.id}`, { nameAr: "فئة" });
+    expect(patched.category.nameAr).toBe("فئة");
+    await ok("POST", "/api/admin/categories/reorder", { scope: "portfolio", ids: [category.id] });
+    expect(await ok("DELETE", `/api/admin/categories/${category.id}`)).toEqual({
+      affectedItems: 0,
+    });
+  });
+
+  it("portfolio", async () => {
+    const cover = await upload("cover", "c.png");
+    const { item } = await ok("POST", "/api/admin/portfolio", {
+      title: `Http ${run}`,
+      mediaType: "link",
+      externalUrl: "https://example.com",
+      coverAssetId: cover.id,
+      status: "published",
+    });
+    expect(item).toMatchObject({ hasPreview: true, status: "published" });
+    const got = await ok("GET", `/api/admin/portfolio/${item.id}`);
+    expect(got.item.cover.url).toBe(cover.url);
+    const listed = await ok("GET", `/api/admin/portfolio?q=${run}&status=published`);
+    expect(listed.items).toHaveLength(1);
+    const patched = await ok("PATCH", `/api/admin/portfolio/${item.id}`, { coverAssetId: null });
+    expect(patched.item.hasPreview).toBe(false);
+    expect((await fetch(cover.url)).status).toBe(404);
+    const missing = await ok("GET", "/api/admin/portfolio?missing=cover&categoryId=none");
+    expect(missing.items.map((i: { id: string }) => i.id)).toContain(item.id);
+    await ok("POST", "/api/admin/portfolio/reorder", { ids: [item.id] });
+    const bulk = await ok("POST", "/api/admin/portfolio/bulk", {
+      ids: [item.id],
+      action: "unpublish",
+    });
+    expect(bulk).toEqual({ updated: 1, skipped: [] });
+    await ok("DELETE", `/api/admin/portfolio/${item.id}`);
+  });
+
+  it("services and clients", async () => {
+    const { service } = await ok("POST", "/api/admin/services", { title: run, description: "d" });
+    await ok("PATCH", `/api/admin/services/${service.id}`, { isVisible: false });
+    await ok("POST", "/api/admin/services/reorder", { ids: [service.id] });
+    expect((await ok("GET", "/api/admin/services")).services.length).toBeGreaterThan(0);
+    await ok("DELETE", `/api/admin/services/${service.id}`);
+
+    const logo = await upload("client-logo", "l.png");
+    const { client } = await ok("POST", "/api/admin/clients", { name: run, logoAssetId: logo.id });
+    expect(client.logoUrl).toBe(logo.url);
+    await ok("PATCH", `/api/admin/clients/${client.id}`, { wallHeight: 40 });
+    await ok("POST", "/api/admin/clients/reorder", { ids: [client.id] });
+    expect((await ok("GET", "/api/admin/clients")).clients.length).toBeGreaterThan(0);
+    await ok("DELETE", `/api/admin/clients/${client.id}`);
+  });
+
+  it("downloads and the public file route", async () => {
+    const { category } = await ok("POST", "/api/admin/categories", {
+      scope: "download",
+      name: `Http ${run}`,
+    });
+    const { download } = await ok("POST", "/api/admin/downloads", {
+      title: `Http Tool ${run}`,
+      categoryId: category.id,
+    });
+    const id = download.id;
+    const shot = await upload("screenshot", "s.png");
+    await ok("PUT", `/api/admin/downloads/${id}/screenshots`, { assetIds: [shot.id] });
+    let data = await ok("POST", `/api/admin/downloads/${id}/versions`, { version: "1.0" });
+    const versionId = data.download.versions[0].id;
+    const bin = await upload("download-file", `tool ${run}.zip`);
+    data = await ok("POST", `/api/admin/download-versions/${versionId}/files`, { assetId: bin.id });
+    const fileId = data.download.versions[0].files[0].id;
+    await ok("POST", `/api/admin/download-versions/${versionId}/files/reorder`, { ids: [fileId] });
+    await ok("PATCH", `/api/admin/download-versions/${versionId}`, { changelog: "first" });
+    await ok("PATCH", `/api/admin/download-files/${fileId}`, { platform: "Windows" });
+
+    const file = `/api/downloads/file/${fileId}`;
+    const anonymous = (method = "GET") => call(method, file, undefined, { cookie: "" });
+    expect((await anonymous()).status).toBe(404);
+    await ok("PATCH", `/api/admin/downloads/${id}`, { status: "published" });
+
+    const got = await anonymous();
+    expect(got.status).toBe(302);
+    expect(got.headers.get("cache-control")).toBe("no-store");
+    expect(got.headers.get("x-robots-tag")).toBe("noindex");
+    const served = await fetch(got.headers.get("location")!);
+    expect(served.headers.get("content-disposition")).toBe(
+      `attachment; filename="tool ${run}.zip"`,
+    );
+    expect((await anonymous("HEAD")).status).toBe(302);
+    const after = await ok("GET", `/api/admin/downloads/${id}`);
+    expect(after.download.downloadCount).toBe(1);
+    expect(after.download.versions[0].files[0].downloadCount).toBe(1);
+
+    await ok("PATCH", `/api/admin/categories/${category.id}`, { isVisible: false });
+    expect((await anonymous()).status).toBe(404);
+    await ok("PATCH", `/api/admin/categories/${category.id}`, { isVisible: true });
+
+    const listed = await ok("GET", `/api/admin/downloads?q=${run}&categoryId=${category.id}`);
+    expect(listed.downloads).toHaveLength(1);
+    await ok("POST", "/api/admin/downloads/reorder", { ids: [id] });
+    await ok("POST", "/api/admin/downloads/bulk", { ids: [id], action: "unpublish" });
+
+    const redirect = await call("GET", `/api/admin/assets/${bin.id}/download`);
+    expect(redirect.status).toBe(302);
+    expect(redirect.headers.get("location")).toContain("X-Amz-Signature");
+    const inUse = await call("DELETE", `/api/admin/assets/${bin.id}`);
+    expect([inUse.status, inUse.json.error.code]).toEqual([409, "asset_in_use"]);
+    expect(inUse.json.error.usage[0].type).toBe("download-file");
+
+    await ok("DELETE", `/api/admin/download-files/${fileId}`);
+    await ok("DELETE", `/api/admin/download-versions/${versionId}`);
+    await ok("DELETE", `/api/admin/downloads/${id}`);
+    await ok("DELETE", `/api/admin/categories/${category.id}`);
+  });
+
+  it("files, settings and stats", async () => {
+    const loose = await upload("cover", "loose.png");
+    const list = await ok("GET", "/api/admin/assets?usage=unused&limit=100");
+    expect(list.assets.map((a: { id: string }) => a.id)).toContain(loose.id);
+    expect((await ok("GET", `/api/admin/assets/${loose.id}`)).asset.usage).toEqual([]);
+    await ok("DELETE", `/api/admin/assets/${loose.id}`);
+    expect(await ok("POST", "/api/admin/assets/cleanup", { deleting: true })).toMatchObject({
+      failed: 0,
+    });
+
+    const { settings } = await ok("GET", "/api/admin/settings");
+    const saved = await ok("PUT", "/api/admin/settings/textOverrides", {
+      value: { hero_l1: { en: run } },
+    });
+    expect(saved.settings.textOverrides).toEqual({ hero_l1: { en: run } });
+    const texts = await ok("GET", "/api/admin/settings/texts");
+    expect(texts.overrides).toEqual({ hero_l1: { en: run } });
+    expect(texts.groups.length).toBeGreaterThan(5);
+    await ok("PUT", "/api/admin/settings/textOverrides", { value: settings.textOverrides });
+
+    const bad = await call("PUT", "/api/admin/settings/general", {
+      value: { ...settings.general, seoTitle: "" },
+    });
+    expect(bad.json.error.fields["value.seoTitle"]).toHaveLength(1);
+    expect((await call("PUT", "/api/admin/settings/_seeded", { value: 1 })).status).toBe(404);
+
+    const stats = await ok("GET", "/api/admin/stats/overview");
+    expect(stats.counts.portfolioTotal).toBeGreaterThan(0);
+    expect(stats.downloads.byDay).toHaveLength(30);
+  });
+});

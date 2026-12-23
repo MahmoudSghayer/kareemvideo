@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { takeRateLimit } from "@/lib/content/rate-limit";
+import { clientIp } from "@/lib/http/request";
 import { social } from "@/lib/site";
 
 export const runtime = "nodejs";
@@ -32,6 +34,19 @@ export async function POST(req: Request) {
 
   if (!name || !message || !EMAIL_RE.test(email)) {
     return NextResponse.json({ ok: false, error: "Please fill in all fields correctly." }, { status: 400 });
+  }
+
+  const rate = await takeRateLimit("contact", clientIp(req.headers), {
+    limit: 5,
+    windowSeconds: 10 * 60,
+    globalLimit: 60,
+    globalWindowSeconds: 60 * 60,
+  });
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { ok: false, error: "Too many messages just now. Please try again later, or email me directly." },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } },
+    );
   }
 
   const apiKey = process.env.RESEND_API_KEY;
