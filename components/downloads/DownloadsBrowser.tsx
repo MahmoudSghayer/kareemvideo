@@ -11,6 +11,7 @@ import { useLang } from "@/providers/LangProvider";
 import type { PublicCategory, PublicDownloadCard } from "@/lib/content/types";
 import { DownloadCard } from "./DownloadCard";
 import { NeedTool } from "./NeedTool";
+import { RefusedNotice } from "./RefusedNotice";
 
 const haystack = (card: PublicDownloadCard) =>
   [card.title, card.summary, ...card.tags, card.category?.name, card.category?.nameAr, card.fileTypeLabel]
@@ -116,6 +117,8 @@ export function DownloadsBrowser({
           color: "#F2EFE8",
         }}
       />
+
+      <RefusedNotice />
 
       {items.length === 0 ? (
         <NeedTool empty />

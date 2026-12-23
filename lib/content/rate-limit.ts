@@ -100,3 +100,30 @@ export async function takeRateLimit(
     return open;
   }
 }
+
+/** What `takeRateLimit` would answer now, without using up any of the budget. */
+export async function peekRateLimit(
+  bucket: string,
+  ip: string,
+  { limit, windowSeconds, globalLimit, globalWindowSeconds = windowSeconds }: RateLimitOptions,
+): Promise<RateLimitResult> {
+  const open = { allowed: true, retryAfterSeconds: 0 };
+  if (!isDbConfigured()) return open;
+  try {
+    // One less than the limit: there has to be room for the request that would follow.
+    let retryAfterSeconds =
+      ip === UNKNOWN_ADDRESS
+        ? 0
+        : await overLimit(bucket, rateLimitSubject(ip), limit - 1, windowSeconds);
+    if (globalLimit !== undefined) {
+      retryAfterSeconds = Math.max(
+        retryAfterSeconds,
+        await overLimit(bucket, null, globalLimit - 1, globalWindowSeconds),
+      );
+    }
+    return retryAfterSeconds === 0 ? open : { allowed: false, retryAfterSeconds };
+  } catch (error) {
+    console.error("[rate-limit]", describeError(error));
+    return open;
+  }
+}

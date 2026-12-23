@@ -10,6 +10,7 @@ import { StorageNotConfiguredError } from "@/lib/storage/errors";
 import { readLimitedText } from "./body";
 import { describeError } from "./describe-error";
 import { HttpError } from "./errors";
+import { fieldErrors } from "./field-errors";
 import { isSameOrigin } from "./request";
 
 export { HttpError };
@@ -43,15 +44,6 @@ function errorResponse(error: HttpError): NextResponse {
     },
     { status: error.status, headers: error.options.headers },
   );
-}
-
-function fieldErrors(error: ZodError): Record<string, string[]> {
-  const fields: Record<string, string[]> = {};
-  for (const issue of error.issues) {
-    const key = issue.path.map(String).join(".") || "_";
-    (fields[key] ??= []).push(issue.message);
-  }
-  return fields;
 }
 
 function toHttpError(error: unknown): HttpError {

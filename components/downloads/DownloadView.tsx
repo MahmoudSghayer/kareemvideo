@@ -10,6 +10,7 @@ import { useLang } from "@/providers/LangProvider";
 import type { I18nKey } from "@/lib/i18n";
 import type { PublicDownloadDetail, PublicDownloadFile } from "@/lib/content/types";
 import { DownloadButton, DownloadGlyph } from "./DownloadButton";
+import { RefusedNotice } from "./RefusedNotice";
 import { Gallery } from "./Gallery";
 import { RichText } from "./RichText";
 import { countText, dottedType, formatBytes, formatDate, versionLabel } from "./format";
@@ -136,6 +137,7 @@ export function DownloadView({ download }: { download: PublicDownloadDetail }) {
                 <DownloadGlyph /> {t("dl_download_free")}
               </DownloadButton>
             )}
+            <RefusedNotice />
           </div>
           <span data-dllabel data-dlcentre>{t("dl_no_account")}</span>
 

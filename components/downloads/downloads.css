@@ -52,6 +52,7 @@
 [data-dlget="text"]:hover { color: #FFB07A; }
 [data-dlmsg] { flex-basis: 100%; font-size: 12.5px; line-height: 1.5; color: #FFB07A; }
 [data-dlmsg]:empty { position: absolute; width: 0; height: 0; overflow: hidden; }
+[data-dlwrap] > [data-dlmsg]:not(:empty) { margin-bottom: 18px; }
 
 [data-dlghost] {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 13px 26px;

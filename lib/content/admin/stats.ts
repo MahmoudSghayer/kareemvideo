@@ -16,6 +16,7 @@ import type { PublicState, StatsOverview } from "../types";
 import { downloadPublicState, publicState } from "../visibility";
 import { withUsage } from "./assets";
 import { categoriesById, referenced } from "./common";
+import { listPortfolio } from "./portfolio";
 
 const DAYS = 30;
 const RECENT = 8;
@@ -70,16 +71,10 @@ export async function getStatsOverview(now = new Date()): Promise<StatsOverview>
       videos: sql<number>`(count(*) filter (where ${portfolioItems.mediaType} = 'video'))::int`,
       images: sql<number>`(count(*) filter (where ${portfolioItems.mediaType} = 'image'))::int`,
       links: sql<number>`(count(*) filter (where ${portfolioItems.mediaType} = 'link'))::int`,
-      // Same rule as `hasPreview`.
-      withoutPreview: sql<number>`(count(*) filter (where not (
-        exists (select 1 from media_assets c
-                where c.id = portfolio_items.cover_asset_id and c.status = 'ready')
-        or (portfolio_items.media_type = 'image' and exists (
-              select 1 from media_assets m
-              where m.id = portfolio_items.media_asset_id and m.status = 'ready'))
-      )))::int`,
     })
     .from(portfolioItems);
+  // The list the Overview's notice links to, so the number cannot differ from what it shows.
+  const withoutPreview = await listPortfolio({ missing: "cover" });
   const [dl] = await db
     .select({
       total: count,
@@ -177,7 +172,7 @@ export async function getStatsOverview(now = new Date()): Promise<StatsOverview>
       portfolioPublished: items?.published ?? 0,
       portfolioDrafts: (items?.total ?? 0) - (items?.published ?? 0),
       portfolioLive: live(portfolioIds),
-      portfolioWithoutPreview: items?.withoutPreview ?? 0,
+      portfolioWithoutPreview: withoutPreview.length,
       videos: items?.videos ?? 0,
       images: items?.images ?? 0,
       links: items?.links ?? 0,

@@ -17,7 +17,7 @@ import * as assetsSvc from "@/lib/content/admin/assets";
 import * as categoriesSvc from "@/lib/content/admin/categories";
 import * as clientsSvc from "@/lib/content/admin/clients";
 import * as downloadsSvc from "@/lib/content/admin/downloads";
-import { HOUSEKEEPING_KEY, runHousekeeping } from "@/lib/content/admin/housekeeping";
+import { brokenFilesMarker, HOUSEKEEPING_KEY, runHousekeeping } from "@/lib/content/admin/housekeeping";
 import * as portfolioSvc from "@/lib/content/admin/portfolio";
 import * as servicesSvc from "@/lib/content/admin/services";
 import { getStatsOverview } from "@/lib/content/admin/stats";
@@ -1030,6 +1030,47 @@ describe.skipIf(!enabled)("content services", () => {
     const check = (ip: string) =>
       fileHead(request(ip, {}, "HEAD"), { params: { fileId } });
 
+    const navigate = (ip: string, id = fileId) =>
+      get(ip, { accept: "text/html,application/xhtml+xml,*/*;q=0.8" }, id);
+    const slug = async () => (await downloadsSvc.getDownload(downloadId)).slug;
+
+    it("refuses the pre-check when the download itself would be refused, spending nothing", async () => {
+      for (let i = 0; i < 59; i++) await get("10.0.1.1", { "user-agent": "bot/1" });
+      const spent = () =>
+        getDb().$count(schema.rateLimitEvents, eq(schema.rateLimitEvents.bucket, "download-file"));
+      const before = await spent();
+      expect((await check("10.0.1.1")).status).toBe(302);
+      expect(await spent()).toBe(before);
+      expect((await get("10.0.1.1", { "user-agent": "bot/1" })).status).toBe(302);
+      const refused = await check("10.0.1.1");
+      expect(refused.status).toBe(429);
+      expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
+      expect((await check("10.0.1.2")).status).toBe(302);
+    });
+
+    it("sends a refused navigation back to the download's page, and answers JSON otherwise", async () => {
+      for (let i = 0; i < 60; i++) await get("10.0.1.3", { "user-agent": "bot/1" });
+      const page = await navigate("10.0.1.3");
+      expect([page.status, page.headers.get("location")]).toEqual([
+        303,
+        `/downloads/${await slug()}?refused=rate`,
+      ]);
+      expect(Number(page.headers.get("retry-after"))).toBeGreaterThan(0);
+      const json = await get("10.0.1.3", { accept: "application/json" });
+      expect([json.status, (await json.json()).error.code]).toEqual([429, "rate_limited"]);
+
+      vi.stubEnv("R2_PUBLIC_BUCKET", "");
+      expect((await navigate("10.0.1.4")).headers.get("location")).toBe(
+        `/downloads/${await slug()}?refused=down`,
+      );
+      vi.stubEnv("R2_PUBLIC_BUCKET", storageEnv!.publicBucket);
+      for (const id of [downloadId, "nope"]) {
+        expect((await navigate("10.0.1.4", id)).headers.get("location")).toBe(
+          "/downloads?refused=gone",
+        );
+      }
+    });
+
     it("says so before the visitor leaves when storage does not answer", async () => {
       // Accepts the connection and never replies.
       const sockets: Socket[] = [];
@@ -1237,6 +1278,43 @@ describe.skipIf(!enabled)("content services", () => {
       await expect(
         updateSetting(key, { ...DEFAULT_SETTINGS[key], [field]: value }),
       ).rejects.toThrow();
+    });
+  });
+
+  describe("cuts without a preview", () => {
+    it("counts a removed file as no preview, on exactly the cuts the list shows", async () => {
+      const cut = async (title: string, part: "coverAssetId" | "mediaAssetId") => {
+        const asset = await upload(part === "coverAssetId" ? "cover" : "portfolio-image");
+        const item = await portfolioSvc.createPortfolioItem({
+          title,
+          mediaType: "image",
+          [part]: asset.id,
+        });
+        return { item, asset };
+      };
+      const counted = async () => (await getStatsOverview()).counts.portfolioWithoutPreview;
+      const listed = async () =>
+        (await portfolioSvc.listPortfolio({ missing: "cover" })).map((i) => i.id);
+      const cuts = [
+        await cut("Broken cover", "coverAssetId"),
+        await cut("Broken picture", "mediaAssetId"),
+        await cut("Healthy", "coverAssetId"),
+      ];
+      const before = await counted();
+      const marker = await brokenFilesMarker();
+      expect(await brokenFilesMarker()).toBe(marker);
+      for (const { asset } of cuts.slice(0, 2)) {
+        await getDb()
+          .update(schema.mediaAssets)
+          .set({ brokenAt: new Date() })
+          .where(eq(schema.mediaAssets.id, asset.id));
+      }
+      expect(await brokenFilesMarker()).not.toBe(marker);
+      expect(await counted()).toBe(before + 2);
+      const ids = await listed();
+      expect(ids.length).toBe(await counted());
+      expect(cuts.map((c) => ids.includes(c.item.id))).toEqual([true, true, false]);
+      for (const { item } of cuts) await portfolioSvc.deletePortfolioItem(item.id);
     });
   });
 
