@@ -18,7 +18,8 @@ Visitors never sign in. They can read published content, download published file
 - A session ends 7 days after it was created, or after 24 hours without use, or when revoked. Activity is recorded at most every five minutes.
 - The session cookie is `__Host-ka_session`: `HttpOnly`, `Secure`, `SameSite=Strict`, path `/`. On plain HTTP at `localhost` or `127.0.0.1` it is `ka_session` without `Secure`.
 - A second cookie, `__Host-ka_device` (400 days), marks a browser that has signed in before. It grants no access. It only decides which lockout counter applies. At most 20 such devices are kept.
-- The owner can list active sessions and sign out any of them or all others. "Sign out everywhere else" also forgets other trusted devices and replaces your own session cookie; the new session ends when the old one would have. Changing the access code starts a new 7 days.
+- The owner can list active sessions and sign out any of them or all others. "Sign out everywhere else" also forgets other trusted devices and replaces your own session cookie; the new session ends when the old one would have, and its cookie lasts only that long. Changing the access code starts a new 7 days.
+- When a session has ended, the dashboard sends the owner back to the screen they asked for after sign-in. The path comes from a request header the middleware always overwrites and is limited to addresses inside `/admin`.
 - Dashboard API requests that change something must come from the same origin: the `Origin` header must match the host, or be absent with `Sec-Fetch-Site: same-origin`.
 
 ## Lockout
@@ -30,6 +31,8 @@ The window is 15 minutes. A refused attempt is not recorded, so retrying does no
 | A trusted device (sign-in, code change) | 5 failures from that device since its last success |
 | Any other browser (sign-in, code change) | 5 failures from that address since its last success, or 20 failures in total across all addresses and devices |
 | Setup with the token | 5 failed setup attempts from that address |
+
+While sign-in is paused for a browser, the public `GET /api/admin/auth/session` tells that browser how long is left (`retryAfterSeconds`). Asking records nothing.
 
 The total limit means that someone guessing from many addresses also locks out unknown browsers. A trusted device is not affected by it, and `npm run admin:set-pin` clears the failures.
 
@@ -45,7 +48,7 @@ Otherwise the address is unknown, so that nobody can dodge a limit by writing th
 | Contact form | Only the 60 per hour total |
 | Downloads | Only the site-wide limits, and every download is counted, not once per hour |
 
-`GET /api/admin/system/health` (signed in) reports `clientAddress` as `seen` or `unknown` for that request.
+`GET /api/admin/system/health` (signed in) reports `clientAddress` as `seen` or `unknown` for that request, and **System status** on the Security page shows it as **Visitor addresses**, with a warning when unknown.
 
 ## The setup token
 
@@ -72,7 +75,8 @@ The database connection is encrypted and the server certificate verified for any
 - File names are reduced to one safe path segment; control and direction-override characters are removed.
 - A single upload link is bound to the content type, exact length and cache header, and can create the object only once. Parts are bound to their length, and completion requires the ETag of every part.
 - Completion checks the stored size and headers (an added `Content-Encoding` or `Content-Disposition`, or a different `Cache-Control`, is refused), checks that public images and videos begin with the byte signature of their extension, and records the object's ETag.
-- If a stored object later differs (checked before each download link is issued, and once after an upload link has died), it is refused, marked broken and taken off the public pages.
+- A stored object is looked at once more after its upload link has died. If it differs, it is removed, marked broken and taken off the public pages at once.
+- Before issuing a download link the app also asks storage for the file (3 second limit) and refuses with 503 if it is missing or differs.
 - Deleting a file whose upload link could still be alive deletes it a second time later.
 - Download files are **not** inspected: their contents are not checked and there is no malware scan. They are stored and served as `application/octet-stream` attachments, so a browser saves them instead of running them as part of the site. Executables and scripts are allowed on purpose, so visitors are trusting the owner.
 - Width, height, duration and the blur placeholder are supplied by the owner's browser and not verified.

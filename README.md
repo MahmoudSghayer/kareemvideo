@@ -16,7 +16,7 @@ If you are the site's owner, read the [owner guide](docs/OWNER-GUIDE.md).
 
 - Next.js 14.2 (App Router, plus `pages/500.tsx`), React 18, TypeScript in strict mode. `@/` is an alias for the repository root.
 - Framer Motion, Lenis, Three.js and Tailwind CSS 3 for the interface.
-- Postgres through Drizzle ORM and `postgres` (postgres-js). Migrations are generated with `drizzle-kit`.
+- Postgres 14 or newer (developed and tested on 16) through Drizzle ORM and `postgres` (postgres-js). Migrations are generated with `drizzle-kit`.
 - Cloudflare R2 through the AWS S3 SDK.
 - Zod for input validation, Vitest for tests.
 - Resend's HTTP API for the contact form.
@@ -66,7 +66,7 @@ No environment variables are needed. The public site shows its built-in content 
 
 ### Adding a database
 
-1. Create an empty Postgres database on your machine.
+1. Create an empty Postgres database (version 14 or newer) on your machine.
 2. Copy the example environment file:
 
 ```bash

@@ -11,6 +11,8 @@ Changes you save go to the public site straight away. If a page still looks old,
 
 To leave, press **Lock** (at the bottom of the menu, or on the **Security** page). Do this on any computer that is not yours. You are also signed out after 24 hours without using the studio, and after 7 days in any case. If a form has unsaved changes, the studio asks before throwing them away.
 
+If you are signed out while a screen is open, a **Session ended** box appears over it. Type your access code and press **Unlock studio**: what you typed is still there, and you save again. If an upload was interrupted, start it again. **Go to the sign-in page** leaves the screen instead, without what you typed.
+
 On a phone, the menu is behind the menu button at the top left. **View site** in the menu opens your public site.
 
 ## The four words that tell you what visitors see
@@ -30,9 +32,9 @@ Visitors switch language on the site, and their browser remembers the choice. To
 
 ## The first page: Overview
 
-**Overview** shows how many cuts, downloads and files you have, what was edited and uploaded lately, and how often things were downloaded. If something is wrong with the database or file storage it says so, with **Check in Security**. If cuts are missing a preview image it offers **Add it** or **Add them**.
+**Overview** shows how many cuts, downloads and files you have, what was edited and uploaded lately, and how often things were downloaded. If something is wrong with the database or file storage it says so, with **Check in Security**. If cuts are missing a preview image it offers **Add it** or **Add them**. If published downloads have no files, it says so, and **Show it** or **Show them** lists exactly those.
 
-The buttons at the top are **New cut**, **New download** and **Upload media**.
+The buttons at the top are **New cut**, **New download** and **Upload video**.
 
 ## Adding a cut
 
@@ -56,6 +58,8 @@ By hand: press **New cut**.
 
 For a cut that is already live, press **Save changes**. **Unpublish** takes it off the site without deleting it.
 
+On a phone or tablet, the state of the cut or download you are editing and its two main buttons stay in a bar at the bottom of the screen. On a touch screen the bar moves out of the way while you type.
+
 Videos can be MP4, WEBM, MOV or M4V, up to 2 GB; MP4 plays in the most browsers. Pictures can be JPG, PNG, WEBP, AVIF or GIF, up to 25 MB. Keep the page open until uploads finish.
 
 **Delete this cut** removes the card and deletes its video or picture. This cannot be undone.
@@ -75,7 +79,7 @@ The **Videos** and **Images** pages show the same cuts by their files. There you
 
 **Categories** has two lists: **Featured Cuts** and **Downloads**. Visitors use them as filter buttons. A category's button shows only when something in it is on the site, and the buttons for cuts appear when at least two categories have something.
 
-- **New category**: give it a **Name**, and if you like an **Arabic name**, then **Create category**.
+- **New category**: give it a **Name**, and if you like an **Arabic name**, then **Create category**. Two categories for cuts, or two for downloads, cannot have the same name.
 - Drag categories to set the order of the buttons.
 - Open a category to **Add cuts…** or **Add downloads…**, or **Remove from category**. An item has one category.
 - **Shown on site** switched off hides the category and everything published in it. Those items read **Hidden**. Switch it on to bring them back.
@@ -109,9 +113,9 @@ Press **New version**, check the **Version** number, write **What changed**, and
 ### Cover, screenshots, words and links
 
 - **Picture on the card** is the cover. Without one the site draws a poster from the file type.
-- **Screenshots**: up to 12; the first one leads. Drag to reorder. Changes to screenshots are saved at once.
+- **Screenshots**: up to 12, shown on the download page in your order, after the cover if there is one. Drag to reorder. Changes to screenshots are saved at once.
 - **Title**, **File type**, **Short summary**, **Description** and **Tags** describe it.
-- Under **Links**, **Docs** and **GitHub** add buttons to other pages. Use full addresses starting with `https://`.
+- Under **Links**, **Docs** and **GitHub** add buttons to other pages. Use full addresses starting with `https://`. Empty a box to remove its button.
 - **Featured** gives it a wide card at the top of the Downloads page. The home page shows up to three downloads as soon as any is live: featured ones first, then the newest.
 
 Press **Save changes**, then **Publish**. If **Publish** is greyed out, the line **Before you can publish:** says why. **View page** opens the live page.
@@ -133,6 +137,10 @@ The buttons above the list filter it: **All**, **Live**, **Drafts** and **Hidden
 
 Each tab saves on its own with **Save changes**; **Discard** throws away what you have not saved.
 
+If you have the studio open twice (two tabs, or a phone and a computer) and save the same tab in one of them, the other cannot save over it: it says **This tab was changed somewhere else since you opened it.** Press **Load the latest**, then make your change again; what you had typed there is replaced.
+
+To take a contact button or link off your site, empty its box and save. This works for the email address, WhatsApp, each social button and the Behance profile link.
+
 | Tab | What you change there |
 | --- | --- |
 | **General** | **Available for work** (the green badge and the availability notices, including the words after your location in the contact section), the **Behance profile link** behind the view-archive link, **Show download counts on the site**, and the **Search title** and **Search description** that search engines show. |
@@ -148,7 +156,7 @@ Each tab saves on its own with **Save changes**; **Discard** throws away what yo
 - **Change access code**: enter **Current code**, **New code** and **Confirm new code**, then **Update access code**. A code needs at least 8 characters, or 10 if it is only numbers. A sentence you can remember is best. Every other device is signed out.
 - **Signed-in devices**: each browser that is signed in. **Revoke** signs one out. **Sign out everywhere else** keeps only this one. Use it if you left the studio open somewhere.
 - **Sign-in attempts**: who tried, when and from which address. **Wrong code** entries you do not recognise mean someone is guessing; a long code keeps you safe.
-- **System status**: **All good** means the database and file storage answer. If it says **Needs attention**, send your developer a picture of that card. **Setup token** should read **Closed**.
+- **System status**: **All good** means the database and file storage answer and the site can tell visitors apart. If it says **Needs attention**, send your developer a picture of that card. **Setup token** should read **Closed**.
 
 ## When you are locked out
 

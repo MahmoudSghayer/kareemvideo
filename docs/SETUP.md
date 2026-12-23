@@ -11,7 +11,7 @@ Throughout, `example.com` stands for your site's domain and `cdn.example.com` fo
 You need:
 
 - A Vercel project connected to this repository.
-- A Postgres database.
+- A Postgres database, version 14 or newer.
 - A Cloudflare account with R2 enabled and the domain added to it.
 - A Resend account, for the contact form.
 - For the optional command line steps, a local copy of the repository with Node.js 22 (22.12 or newer; the project was developed and tested on 22, and `package.json` declares no required version). `npm ci` installs the dependencies.
@@ -20,7 +20,7 @@ Some values are written into the code, not configured. `lib/site.ts` holds the s
 
 ## 1. Database
 
-Any Postgres will do. Create an empty database and copy its connection string.
+Any hosted or self-run Postgres of version 14 or newer will do; the app was developed and tested on 16. Create an empty database and copy its connection string.
 
 - `DATABASE_URL` is what the running site uses. Migrations and the seed use it too, unless the next variable is set.
 - `DIRECT_DATABASE_URL` is optional. Set it when `DATABASE_URL` points at a connection pooler that cannot run schema changes. Only migrate and seed read it. `npm run admin:set-pin` and the site itself always use `DATABASE_URL`.
@@ -167,7 +167,7 @@ It applies pending migrations from `drizzle/`, seeds the default content once (c
 2. Paste the setup token and choose the access code. It needs at least 8 characters, or 10 if it is only digits, and must not be a repeated character, a straight run such as `123456`, or a common code. A long passphrase is best.
 3. Press **Set access code**. You land on the Overview.
 
-**See that it worked:** the Overview shows your content, and no warning about file storage or the database. Open **Security**: in **System status**, **Upload self-test** reads **Passed** and the public and private storage rows read **Online**. If they do not, fix that before going on.
+**See that it worked:** the Overview shows your content, and no warning about file storage or the database. Open **Security**: in **System status**, **Upload self-test** reads **Passed**, the public and private storage rows read **Online** and **Visitor addresses** reads **Seen**. If they do not, fix that before going on.
 
 Now remove `ADMIN_SETUP_TOKEN` from Vercel and redeploy. While it is configured, anyone who has it can replace the access code.
 
@@ -223,8 +223,8 @@ Large files are uploaded in parts, and an interrupted upload leaves parts in the
 
 1. **Upload a small image and a file over 64 MiB.** For the image: **Portfolio**, **New cut**, choose **Image**, upload a picture. For the large file: **Downloads**, **New download**, give it a title, **Create draft**, then drop a file over 64 MiB on **Drop files to start version 1.0**. Both must finish. (Above 64 MiB the upload uses parts, which is a different path.) This also shows that R2 stores the headers the app asked for. Drafts are not visible to visitors.
 2. **Download a file from the public page.** Press **Publish** on that download, open `https://example.com/downloads`, open it and download the file. It should arrive under its original name, and in the browser's network panel the response from storage should carry `Cache-Control: private, no-store`. `https://example.com/sitemap.xml` should list the download's page straight away. Then delete the test download and the test cut: the home page and the sitemap should drop them at once. After your next redeploy, check that the pages still show your current content.
-3. **Try a wrong code.** In a private window, open `/admin/login` and enter a wrong code once. In your own window, **Security**, **Sign-in attempts** shows **Wrong code** with your real public address. If it says `From unknown`, the app is not receiving visitor addresses. If it shows an address that is not yours and not `unknown` (for example one belonging to a CDN), a proxy sits in front of the host, such as a proxied Cloudflare DNS record in front of Vercel: set that record to DNS only, or accept that visitors behind the proxy share limits. While signed in you can also open `https://example.com/api/admin/system/health`, which should show `"clientAddress":"seen"`; that says an address arrived, not that it is the right one.
-4. **System status is all green.** The label at the top of the card reads **All good**, and **Setup token** reads **Closed**.
+3. **Try a wrong code.** In a private window, open `/admin/login` and enter a wrong code once. In your own window, **Security**, **Sign-in attempts** shows **Wrong code** with your real public address. If it says `From unknown`, the app is not receiving visitor addresses. If it shows an address that is not yours and not `unknown` (for example one belonging to a CDN), a proxy sits in front of the host, such as a proxied Cloudflare DNS record in front of Vercel: set that record to DNS only, or accept that visitors behind the proxy share limits. On the same page, **System status**, **Visitor addresses** should read **Seen** (`"clientAddress":"seen"` in `/api/admin/system/health`); that says an address arrived, not that it is the right one.
+4. **System status is all green.** The label at the top of the card reads **All good** (the database and storage answer and visitor addresses are seen), and **Setup token** reads **Closed**.
 5. **Send the contact form** from the public site. The page confirms, and the message arrives in the inbox (`CONTACT_INBOX` if set). If the message comes from Resend's shared sender, the domain is not verified in Resend yet, and it can be delivered only if the inbox is the Resend account's own address.
 
 ## Troubleshooting
@@ -245,6 +245,7 @@ Server messages appear in the Vercel function logs or the build log, mostly pref
 | **File storage is not connected yet. ...** | A required R2 variable is missing. | Set all of them and redeploy. |
 | **Storage refused the file (HTTP 403).** | Wrong keys, a token without access to the bucket, a wrong endpoint, or the computer's clock is far off. | Check **System status**. |
 | **That file is too large. The limit is ...** | Above `UPLOAD_MAX_*_MB`. | Raise the variable and redeploy. |
+| **Your session ended before this finished. Sign in, then try again.** | The session ended while the file was uploading. | Enter the access code in the **Session ended** dialog, then retry the upload. |
 | **That file type is not allowed here. ...** | The extension is not accepted for that place (`lib/storage/file-rules.ts`). | Use an accepted type. |
 | **This file changed after it was uploaded and was taken off the site. Upload it again.** | The stored object no longer matches what was verified. | Upload it again, and find out what wrote to the bucket. |
 
@@ -276,12 +277,12 @@ Server messages appear in the Vercel function logs or the build log, mostly pref
 
 | What you see | Cause | Fix |
 | --- | --- | --- |
-| Attempts read `From unknown`; the health check shows `"clientAddress":"unknown"` | The app trusts proxy address headers only on Vercel (`VERCEL` present) or with `TRUST_PROXY_HEADERS=1`. Without an address, per-address limits are skipped: only the site-wide ones apply, browsers that have never signed in lock only at 20 failures in total, and every download is counted rather than once per hour. | On Vercel, turn on the system environment variables. Elsewhere, see [Self-hosting](#self-hosting). |
+| **System status** reads **Needs attention** and **Visitor addresses** reads **Unknown**; attempts read `From unknown`; the health check shows `"clientAddress":"unknown"` | The app trusts proxy address headers only on Vercel (`VERCEL` present) or with `TRUST_PROXY_HEADERS=1`. Without an address, per-address limits are skipped: only the site-wide ones apply, browsers that have never signed in lock only at 20 failures in total, and every download is counted rather than once per hour. | On Vercel, turn on the system environment variables. Elsewhere, see [Self-hosting](#self-hosting). |
 | Attempts show an address that is not the person's own (a CDN's, say), and unrelated people hit lockouts or limits together | A proxy in front of the host, such as a proxied Cloudflare DNS record in front of Vercel. | Set the site's DNS record to DNS only, or accept the coarser limits. |
 | **Too many downloads right now** | More than 60 requests a minute from one address, or 600 a minute across the site. | Wait. |
 | A change is not showing on the site | Pages are cached for up to five minutes. Saving in the dashboard refreshes them; editing the database or bucket by hand does not. The first visit after expiry can still get the old copy. | Reload twice after a minute. Save anything in the dashboard. Check the item is **Live**, not **Draft** or **Hidden**. |
 | Images fail through `/_next/image`, or the console reports a content security policy violation | `R2_PUBLIC_BASE_URL` or the endpoint changed after the last build. | Redeploy. |
-| **Downloads are not available right now.** | Database or storage is missing or failing, or the stored file changed. | Read the logs. |
+| **Downloads are not available right now.** (the download page says **Downloads are unavailable right now**) | Database or storage is missing or failing, storage did not answer within 3 seconds, or the stored file is gone or has changed. | Read the logs. |
 | **This file is no longer available** | The download is a draft, its category is hidden, or the file was removed. | Publish it, or add the file again. |
 | Contact form: **Email service not configured.** | `RESEND_API_KEY` is missing. | Set it and redeploy. |
 | Contact form: **Could not send right now. Please email me directly.** | Resend refused the message. | The `Resend error` log line has the status. |
@@ -311,7 +312,7 @@ Seed once with `npm run db:seed` if you want the default content. Put a reverse 
 - Pass the `Host` header through unchanged, with the value the visitor used. The CORS button trusts an `Origin` that matches `Host`.
 - The `.next/cache` directory may be kept between deployments to speed up builds. `npm run build` deletes `.next/cache/fetch-cache` first, so content cached by an earlier build is not reused; running `next build` directly skips that.
 
-**See that it worked:** check 3 above shows your real address.
+**See that it worked:** check 3 above shows your real address, and **Visitor addresses** reads **Seen**.
 
 ## Changing or recovering the access code
 

@@ -8,7 +8,7 @@ A Next.js 14 App Router application (plus one Pages Router file, `pages/500.tsx`
 | --- | --- |
 | Public pages (`app/(site)/`) | Rendered from the database but cached, so visitors get static-like pages and the database is not on the path of each visit. |
 | Dashboard (`app/admin/`, `components/admin/`) | Server components load the first data; client components change it through `/api/admin/**`. |
-| Postgres (Drizzle) | Content, settings, sessions, attempts, rate limit counters and download counts. No separate cache or session store to run. |
+| Postgres (Drizzle), 14 or newer | Content, settings, sessions, attempts, rate limit counters and download counts. No separate cache or session store to run. Developed and tested on 16. |
 | Two R2 buckets | Public access is a setting of a whole bucket, so what anyone may read and what needs a signed link are kept apart. |
 | Presigned uploads and downloads | Files do not pass through the application, so host body limits and function time limits do not apply to them. |
 | Resend | Delivers contact form messages; nothing about them is stored. |
@@ -62,13 +62,14 @@ The object key is `<R2_KEY_PREFIX>/<folder>/<asset id>/<sanitised file name>`. T
 2. `ready`: the stored object has been verified.
 3. `deleting`: a tombstone. The object is to be removed. The row is deleted only after the object is gone, so a failed removal is retried instead of being forgotten.
 
-A `ready` asset can also be **broken** (`broken_at`): its stored object no longer matches the ETag recorded when it was verified. It is then left out of public pages and shown as broken in the dashboard.
+A `ready` asset can also be **broken** (`broken_at`): its stored object no longer matches the ETag recorded when it was verified. The re-check described below sets this. The asset is then left out of public pages and shown as broken in the dashboard.
 
 ### Cleaning up
 
 - **Replaced or removed files.** The content services mark an asset `deleting` in the same transaction that removes the last reference to it, then delete the object immediately after the commit. Anything that fails stays `deleting`. If the asset's single upload link could still be alive, a `storage_tombstones` row schedules a second delete.
-- **Housekeeping** (`lib/content/admin/housekeeping.ts`) retries old tombstones, discards uploads still `pending` after 24 hours, removes `ready` assets older than 48 hours that nothing references, performs due second deletes, looks once more at uploads whose link has died (a changed object is deleted and the asset marked broken) and prunes old log rows. It handles up to 25 files per step and runs at most once an hour, when the dashboard's Overview is opened or `GET /api/admin/stats/overview` is requested.
-- **Cleanup on other requests.** Any signed-in dashboard API request also runs the security part of this: due second deletes, another look at changed files, stale `pending` uploads and failed deletions, up to 10 per step. Each server instance asks at most once every 10 minutes, and the `_cleanup` marker lets one instance win each period, so with several instances the gap can approach 20 minutes. It holds the request for at most about 1.5 seconds. Removing unused files and pruning old log rows are not part of it. **There is no scheduled job.**
+- **Housekeeping** (`lib/content/admin/housekeeping.ts`) retries old tombstones, discards uploads still `pending` after 24 hours, removes `ready` assets older than 48 hours that nothing references, performs due second deletes, looks once more at uploads whose link has died (a changed object is deleted and the asset marked broken) and prunes old log rows. It handles up to 25 files per step and runs at most once an hour. It does not run while a page is rendered: once the dashboard's Overview has loaded, the browser calls `POST /api/admin/system/housekeeping` (so it needs JavaScript) and reloads the figures if files were removed. `GET /api/admin/stats/overview` also runs it. Both routes allow 60 seconds.
+- **Cleanup on other requests.** Any signed-in dashboard API request also runs the security part of this: due second deletes, another look at changed files, stale `pending` uploads and failed deletions, up to 10 per step. Each server instance asks at most once every 10 minutes, and the `_cleanup` marker lets one instance win each period, so with several instances the gap can approach 20 minutes. It holds the request for at most about 1.5 seconds; a file whose storage calls miss that limit is left for the next pass. Removing unused files and pruning old log rows are not part of it. **There is no scheduled job.**
+- **Public pages after a re-check.** When either kind of pass finds a changed file, it refreshes the cached public pages in the same request, so the file leaves them at once.
 - **Manual cleanup.** The Files page, or `POST /api/admin/assets/cleanup` with any of `unused`, `pending` and `deleting` set to `true`. Unused files completed within the last 60 minutes are kept, because a form may not have been saved yet.
 
 ## Three flows
@@ -100,12 +101,12 @@ All these calls require a session and a same-origin request. Code: `lib/storage/
 
 1. Rate limit: 60 requests per minute per address and 600 across the site.
 2. Look up the file. It must be ready, not broken, and belong to a publicly visible download, otherwise 404.
-3. Compare the stored object's ETag with the recorded one; a mismatch answers 503 and is logged.
+3. Ask storage for the object, with a 3 second limit. `HEAD` always asks; `GET` asks when an ETag is recorded for the file, which every file verified by this code has. No answer in time, a missing object or a different ETag answers 503 and is logged. This check does not mark the asset broken.
 4. Sign a GET URL for the private bucket, valid 5 minutes, which forces a download with the original file name and answers `Cache-Control: private, no-store`.
 5. Count it, at most once per hour for each address and file (every time if the address is unknown), unless it is a prefetch or preview or looks like a crawler. At most 600 downloads per minute are counted across the site.
 6. Redirect (302) to the signed URL.
 
-The button on the site is a plain link, so it works without JavaScript. With JavaScript it first sends `HEAD`, which does the same checks without counting and has its own budgets of the same size, so a refusal can be shown on the page. The dashboard fetches a file through `GET /api/admin/assets/[id]/download`.
+The button on the site is a plain link, so it works without JavaScript. With JavaScript it first sends `HEAD`, which does the same checks without counting and has its own budgets of the same size, so a refusal can be shown on the page (for a 503, the text `dl_err_down`). The dashboard fetches a file through `GET /api/admin/assets/[id]/download`.
 
 ## Sign-in and sessions
 
@@ -114,15 +115,20 @@ Code: `lib/auth/`. Rules and lifetimes are listed in [Security](SECURITY.md).
 1. `POST /api/admin/auth/login` records the attempt as a failure before checking it, so parallel guesses cannot all pass under the limit, and marks it successful afterwards.
 2. The code is verified against the scrypt hash. A session row is created with the SHA-256 of a random token, and the token is set as an HttpOnly cookie. A second cookie marks the browser as a known device.
 3. `middleware.ts` rejects requests to `/admin` and `/api/admin` that have no session cookie (401 for the API, a redirect to `/admin/login` for pages). It only checks presence. The login, setup and session endpoints are exempt.
+
+   The sign-in address carries the screen that was asked for (`next`, query string included), and signing in returns there. A redirect from the middleware sets it directly. When a cookie is present but the session has ended, the page guard does the redirect: the middleware writes the request path into the `x-ka-path` request header, always overwriting what the browser sent, and `requireAdmin()` cleans it with the same function the sign-in page uses (`lib/auth/return-path.ts`, `lib/admin/next-path.ts`). Only paths inside `/admin` survive.
 4. The real check is `adminRoute` in `lib/http/admin-route.ts` for API handlers, and `requireAdmin()` in `lib/auth/guards.ts` for server components. **Every new protected handler or page must use one of them.**
+5. On a screen that is already open, an API call answered with `unauthenticated` does not navigate. `lib/admin/api.ts` reports it and `components/admin/auth/SessionGuard.tsx` opens a **Session ended** dialog over the screen, so what was typed stays; after sign-in the owner saves again. While sign-in is paused, `GET /api/admin/auth/session` returns `retryAfterSeconds`, which the dialog and the sign-in page use to show the countdown.
 
 ## Dashboard API conventions
 
 - Every handler under `app/api/admin/` is wrapped in `adminRoute` (or `publicAdminRoute` for sign-in, setup and session), exports `runtime = "nodejs"` and `dynamic = "force-dynamic"`, and calls `revalidateContent()` after a change visitors can see.
 - Responses are `{"ok":true,"data":...}` or `{"ok":false,"error":{"code","message","fields?"}}`, with `Cache-Control: no-store`. `fields` maps a dotted path to messages. The wrapper enforces the same-origin rule on anything but GET and HEAD and maps validation errors to 400, a missing database or storage to 503, and unexpected errors to 500. JSON bodies are limited to 1 MiB, and reading stops there.
+- Site settings are versioned per group. `GET /api/admin/settings` and `GET /api/admin/settings/texts` return `versions`, derived from each row's update time (no extra column). `PUT /api/admin/settings/[key]` takes an optional `baseVersion` and answers 409 `conflict` ("This tab was changed somewhere else since you opened it.") if the group was written since. Without `baseVersion` it overwrites.
+- Two categories of the same scope cannot share a name (letter case and extra spaces ignored); the field error on `name` is "Another category already has this name." It is checked in the service under a transaction lock, not by an index, so pairs already stored stay editable while their names are unchanged.
 - Validation lives on the server, in Zod schemas: `lib/content/schemas.ts`, `lib/storage/schemas.ts`, and the plain modules `lib/storage/file-rules.ts` and `lib/auth/pin-policy.ts`, which the browser shares.
 - **Never import Zod, or a module that imports it, into a dashboard client component.** Zod probes `new Function` when loaded, which the dashboard's content security policy refuses, and it adds weight to the bundle. Send the request and show the field errors the server returns. Where a rule is needed before sending, copy it into a plain module (as `components/admin/downloads/model.ts` does). Types may be imported with `import type`.
-- The client side goes through `lib/admin/api.ts`, which turns error bodies into `ApiError`, sends an expired session to the sign-in page and warms public pages after a change.
+- The client side goes through `lib/admin/api.ts`, which turns error bodies into `ApiError`, reports an ended session to the dashboard (see Sign-in and sessions) and warms public pages after a change.
 
 ## How public pages get their data
 
