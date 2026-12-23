@@ -35,7 +35,7 @@ The schema is `lib/db/schema.ts`; the SQL is in `drizzle/` (`0000` to `0002`). P
 | `download_files` | A file in a version: label, platform, main flag, count. | `version_id` (cascade), `asset_id` ("restrict"). | `(version_id, sort_order)`; unique `asset_id`. |
 | `download_screenshots` | An ordered screenshot. | `download_id` (cascade), `asset_id` ("restrict"). | Unique `asset_id`. |
 | `download_events` | One counted download (numeric id). | `download_id` (cascade), `file_id` ("set null"). | `created_at`; `(download_id, created_at)`. |
-| `site_settings` | Key and JSON value. Also holds the `_seeded` and `_housekeeping` markers. | | |
+| `site_settings` | Key and JSON value. Also holds the `_seeded`, `_housekeeping` and `_cleanup` markers. | | |
 
 Deleting a category leaves its items uncategorised. "Restrict" means an asset row cannot be deleted while a file or screenshot points at it.
 
@@ -67,7 +67,8 @@ A `ready` asset can also be **broken** (`broken_at`): its stored object no longe
 ### Cleaning up
 
 - **Replaced or removed files.** The content services mark an asset `deleting` in the same transaction that removes the last reference to it, then delete the object immediately after the commit. Anything that fails stays `deleting`. If the asset's single upload link could still be alive, a `storage_tombstones` row schedules a second delete.
-- **Housekeeping** (`lib/content/admin/housekeeping.ts`) retries old tombstones, discards uploads still `pending` after 24 hours, removes `ready` assets older than 48 hours that nothing references, performs due second deletes, looks once more at uploads whose link has died (a changed object is deleted and the asset marked broken) and prunes old log rows. It handles up to 25 files per step and runs at most once an hour. **There is no scheduled job.** It runs when the dashboard's Overview is opened or `GET /api/admin/stats/overview` is requested.
+- **Housekeeping** (`lib/content/admin/housekeeping.ts`) retries old tombstones, discards uploads still `pending` after 24 hours, removes `ready` assets older than 48 hours that nothing references, performs due second deletes, looks once more at uploads whose link has died (a changed object is deleted and the asset marked broken) and prunes old log rows. It handles up to 25 files per step and runs at most once an hour, when the dashboard's Overview is opened or `GET /api/admin/stats/overview` is requested.
+- **Cleanup on other requests.** Any signed-in dashboard API request also runs the security part of this: due second deletes, another look at changed files, stale `pending` uploads and failed deletions, up to 10 per step. Each server instance asks at most once every 10 minutes, and the `_cleanup` marker lets one instance win each period, so with several instances the gap can approach 20 minutes. It holds the request for at most about 1.5 seconds. Removing unused files and pruning old log rows are not part of it. **There is no scheduled job.**
 - **Manual cleanup.** The Files page, or `POST /api/admin/assets/cleanup` with any of `unused`, `pending` and `deleting` set to `true`. Unused files completed within the last 60 minutes are kept, because a form may not have been saved yet.
 
 ## Three flows
@@ -88,7 +89,7 @@ All these calls require a session and a same-origin request. Code: `lib/storage/
 3. Up to 64 MiB: one presigned PUT URL, valid 15 minutes, signed for that content type, exact length, `Cache-Control: public, max-age=14400` and `If-None-Match: *`, so it can create the object once. The browser PUTs the file with those headers.
 4. Above 64 MiB: multipart. Parts are at least 16 MiB, at most 1000. The browser asks `POST /api/admin/uploads/[assetId]/parts` for up to 50 URLs at a time (valid one hour, each bound to its part's length) and PUTs each part, keeping the `ETag` storage returns.
 5. `POST /api/admin/uploads/[assetId]/complete`. For multipart the body must list every part's ETag; the server compares them with what storage holds, and checks count, numbering and total size before completing.
-6. The server checks the stored object: the announced size, no `Content-Encoding` or `Content-Disposition`, exactly the expected `Cache-Control`, and for public files that the first 32 bytes match the extension's signature. It records the object's ETag. Any failure discards the object and answers 422. Calling `complete` again returns the same result.
+6. The server checks the stored object: the announced size, and for public files that the first 32 bytes match the extension's signature; then that no `Content-Encoding` or `Content-Disposition` was added and that `Cache-Control`, if present, is the expected one (ignoring letter case and spaces around `,` and `=`). A header difference answers 422 `upload_headers_mismatch`, naming the headers; other failures answer 422 `upload_verification_failed`. It records the object's ETag. A failed check discards the object, except that a multipart upload which is incomplete, or whose object is not there yet, is only refused: another instance may still be assembling it. The browser aborts it, or cleanup removes it after 24 hours. Calls to complete one upload take turns within a server instance, and calling `complete` again returns the same result.
 7. Another call attaches the asset to content (for example creating a cut with `mediaAssetId`). Attaching checks that it is ready, not broken, uploaded for that slot and not already used.
 
 `POST /api/admin/uploads/[assetId]/abort` cancels an unfinished upload. Public files are stored with the canonical type of their extension; files in the private bucket as `application/octet-stream`.
@@ -97,14 +98,14 @@ All these calls require a session and a same-origin request. Code: `lib/storage/
 
 `GET /api/downloads/file/[fileId]`, public:
 
-1. Rate limit: 60 requests per minute per address.
+1. Rate limit: 60 requests per minute per address and 600 across the site.
 2. Look up the file. It must be ready, not broken, and belong to a publicly visible download, otherwise 404.
 3. Compare the stored object's ETag with the recorded one; a mismatch answers 503 and is logged.
-4. Sign a GET URL for the private bucket, valid 5 minutes, which forces a download with the original file name.
-5. Count it, at most once per hour for each address and file, unless it is a prefetch or preview or looks like a crawler. At most 600 downloads per minute are counted across the site.
+4. Sign a GET URL for the private bucket, valid 5 minutes, which forces a download with the original file name and answers `Cache-Control: private, no-store`.
+5. Count it, at most once per hour for each address and file (every time if the address is unknown), unless it is a prefetch or preview or looks like a crawler. At most 600 downloads per minute are counted across the site.
 6. Redirect (302) to the signed URL.
 
-The button on the site is a plain link, so it works without JavaScript. With JavaScript it first sends `HEAD`, which does the same checks without counting and has its own budget of 60 a minute, so a refusal can be shown on the page. The dashboard fetches a file through `GET /api/admin/assets/[id]/download`.
+The button on the site is a plain link, so it works without JavaScript. With JavaScript it first sends `HEAD`, which does the same checks without counting and has its own budgets of the same size, so a refusal can be shown on the page. The dashboard fetches a file through `GET /api/admin/assets/[id]/download`.
 
 ## Sign-in and sessions
 
@@ -128,6 +129,8 @@ Code: `lib/auth/`. Rules and lifetimes are listed in [Security](SECURITY.md).
 `app/(site)/page.tsx`, the downloads pages and the sitemap use the cached getters in `lib/content/public.ts` (`getCachedHomeContent`, `getCachedDownloadsIndex`, `getCachedDownloadBySlug`, `getCachedPublishedDownloadSlugs`, `getCachedPublicSettings`). The uncached ones are for tests and scripts.
 
 - Cached results carry the tag `content` and pages are revalidated every 300 seconds. Saving in the dashboard invalidates the tag.
+- `app/sitemap.ts` is built on each request from the cached query, so publishing and unpublishing show in it at once.
+- A new build does not show content cached by an earlier one. `npm run build` and `vercel-build` delete `.next/cache/fetch-cache` first (`scripts/clear-data-cache.mjs`), and during `next build` the content cache uses keys of its own, so prerendered pages are made from the database and still carry the tag.
 - Download counts do not invalidate it, and neither do changes made directly in the database; both appear on the timed revalidation.
 
 | Situation | Result |
@@ -153,10 +156,10 @@ Stored settings are repaired on read (`lib/content/settings-repair.ts`): fields 
 | --- | --- | --- |
 | Sign-in, setup and code change | `lib/auth/rate-limit.ts`, `login_attempts` | Lockout rules in [Security](SECURITY.md#lockout) |
 | Contact form | `lib/content/rate-limit.ts`, `rate_limit_events` | 5 per 10 minutes per address, 60 per hour in total |
-| Download links | same | 60 per minute per address, separately for `GET` and `HEAD` |
+| Download links | same | 60 per minute per address and 600 in total, each separately for `GET` and `HEAD` |
 | Download counting | same, and `lib/content/file-download.ts` | Once per hour per address and file; 600 per minute in total |
 
-All but the first fail open: without a database, or if the query fails, the request is allowed. The address is stored as a keyed hash that changes daily.
+All but the first fail open: without a database, or if the query fails, the request is allowed. The address is stored as a keyed hash that changes daily. When the address is unknown, per-address limits are skipped and only the totals apply.
 
 ## Conventions for contributors
 

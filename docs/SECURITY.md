@@ -18,7 +18,7 @@ Visitors never sign in. They can read published content, download published file
 - A session ends 7 days after it was created, or after 24 hours without use, or when revoked. Activity is recorded at most every five minutes.
 - The session cookie is `__Host-ka_session`: `HttpOnly`, `Secure`, `SameSite=Strict`, path `/`. On plain HTTP at `localhost` or `127.0.0.1` it is `ka_session` without `Secure`.
 - A second cookie, `__Host-ka_device` (400 days), marks a browser that has signed in before. It grants no access. It only decides which lockout counter applies. At most 20 such devices are kept.
-- The owner can list active sessions and sign out any of them or all others. "Sign out everywhere else" also forgets other trusted devices and replaces your own session cookie.
+- The owner can list active sessions and sign out any of them or all others. "Sign out everywhere else" also forgets other trusted devices and replaces your own session cookie; the new session ends when the old one would have. Changing the access code starts a new 7 days.
 - Dashboard API requests that change something must come from the same origin: the `Origin` header must match the host, or be absent with `Sec-Fetch-Site: same-origin`.
 
 ## Lockout
@@ -33,7 +33,19 @@ The window is 15 minutes. A refused attempt is not recorded, so retrying does no
 
 The total limit means that someone guessing from many addresses also locks out unknown browsers. A trusted device is not affected by it, and `npm run admin:set-pin` clears the failures.
 
-The client address is used only when the host is known to set it: on Vercel (`VERCEL` present) or with `TRUST_PROXY_HEADERS=1`. It is then taken from `x-vercel-forwarded-for`, `x-real-ip` or `x-forwarded-for`, in that order. Otherwise every request counts as one unknown address, so nobody can dodge a limit by writing these headers, but everyone shares the limits. Counters treat an IPv6 /64 as one address.
+The client address is used only when the host is known to set it: on Vercel (`VERCEL` present) or with `TRUST_PROXY_HEADERS=1`. It is then taken from `x-vercel-forwarded-for`, `x-real-ip` or `x-forwarded-for`, in that order. Counters treat an IPv6 /64 as one address.
+
+Otherwise the address is unknown, so that nobody can dodge a limit by writing these headers. Per-address limits are then skipped, not shared by everyone:
+
+| What | Limit when the address is unknown |
+| --- | --- |
+| Sign-in or code change from a browser that has not signed in before | 20 failures in total |
+| The same from a trusted device | 5 failures from that device, as usual |
+| Setup with the token | 20 failed setup attempts in total |
+| Contact form | Only the 60 per hour total |
+| Downloads | Only the site-wide limits, and every download is counted, not once per hour |
+
+`GET /api/admin/system/health` (signed in) reports `clientAddress` as `seen` or `unknown` for that request.
 
 ## The setup token
 
@@ -45,6 +57,10 @@ The client address is used only when the host is known to set it: on Vercel (`VE
 
 **Private bucket:** download files. They are reachable only through signed URLs, issued to visitors for published files (5 minutes) and to the signed-in owner. A signed URL works for anyone who has it until it expires.
 
+A signed download answers `Cache-Control: private, no-store`.
+
+The dashboard's **Allow uploads from this site** button and its API accept only `https://kareem.video` and the address the owner is on, so a session alone cannot open the buckets to another site. The `r2:cors` script accepts any origin.
+
 The R2 keys are server side only. The token should be limited to object read and write on these two buckets.
 
 The database connection is encrypted and the server certificate verified for any host that is not local, unless the URL says `sslmode=no-verify` or `sslmode=disable`.
@@ -55,7 +71,7 @@ The database connection is encrypted and the server certificate verified for any
 - The extension must be on the list for that purpose. A type declared by the browser must fit the extension. SVG is not accepted as an image.
 - File names are reduced to one safe path segment; control and direction-override characters are removed.
 - A single upload link is bound to the content type, exact length and cache header, and can create the object only once. Parts are bound to their length, and completion requires the ETag of every part.
-- Completion checks the stored size and headers, checks that public images and videos begin with the byte signature of their extension, and records the object's ETag.
+- Completion checks the stored size and headers (an added `Content-Encoding` or `Content-Disposition`, or a different `Cache-Control`, is refused), checks that public images and videos begin with the byte signature of their extension, and records the object's ETag.
 - If a stored object later differs (checked before each download link is issued, and once after an upload link has died), it is refused, marked broken and taken off the public pages.
 - Deleting a file whose upload link could still be alive deletes it a second time later.
 - Download files are **not** inspected: their contents are not checked and there is no malware scan. They are stored and served as `application/octet-stream` attachments, so a browser saves them instead of running them as part of the site. Executables and scripts are allowed on purpose, so visitors are trusting the owner.
@@ -99,7 +115,7 @@ For local work they are in `.env.local`, which `.gitignore` excludes. None is se
 They **can**:
 
 - read everything published, and any public-bucket file whose address they have, including files of drafts;
-- download published files, up to the rate limit, and inflate download counts from many addresses (or download without being counted by using `HEAD`);
+- download published files, up to the rate limits (60 a minute per address and 600 a minute across the site, separately for `GET` and `HEAD`), and inflate download counts from many addresses (or download without being counted by using `HEAD`);
 - send the contact form up to the limits, and by flooding it use up the hourly total so that real messages are refused for a while;
 - try codes, and by failing on purpose lock out browsers that have never signed in, for 15 minutes;
 - see whether the setup token is currently configured.
@@ -119,9 +135,9 @@ There is no scheduled job, so these periods are applied when later activity trig
 
 The hash is an HMAC whose key is derived from `DATABASE_URL`, which is not stored with the data. Someone holding both could recover an IPv4 address by trying all of them, so treat it as pseudonymous.
 
-Contact form messages (name, email address, project type, message) are not stored by the app. They are sent to Resend and delivered by email. If Resend refuses a message, its error response is written to the server log.
+Contact form messages (name, email address, project type, message) are not stored by the app. They are sent to Resend and delivered by email. If Resend refuses a message, its error response is written to the server log, with email addresses removed.
 
-The public site keeps a flag in the browser's session storage so the loading screen shows once. The only cookies the app sets are the two dashboard cookies. Your hosting and CDN providers keep their own logs.
+The public site keeps two things in the visitor's browser, neither sent to the server: the chosen language (local storage, key `ka_lang`), and a session storage flag (`ka_loaded`) so the loading screen shows once. The only cookies the app sets are the two dashboard cookies. Your hosting and CDN providers keep their own logs.
 
 ## Operations checklist
 
@@ -160,7 +176,8 @@ After any of these, check that `ADMIN_SETUP_TOKEN` is not set.
 
 - **Anonymous failures can lock out new browsers** for 15 minutes. A browser that has signed in before is exempt, and the setup token recovers.
 - **The contact form's hourly total can be used up by a flood.** A challenge such as Turnstile would be the next step.
-- **Download counts are counted per address and hour**, so they can be inflated from many addresses, and `HEAD` downloads a link without counting.
+- **Download counts are counted per address and hour**, so they can be inflated from many addresses, and `HEAD` downloads a link without counting. When addresses are unknown every download is counted.
+- **The CORS button trusts an `Origin` that matches `Host`.** When self-hosting, the proxy must pass the real `Host`.
 - **The same-origin check compares host, not scheme.**
 - **Request bodies to `/api/admin` may be buffered by the framework** before the size check. Vercel limits them; when self-hosting, set a limit in the reverse proxy.
 - **One secret.** No second factor, no roles, no log of content changes.
@@ -174,3 +191,12 @@ After any of these, check that `ADMIN_SETUP_TOKEN` is not set.
 ## What could not be tested
 
 Nothing has been run against the real R2 service, a hosted database (including Supabase), Resend, Cloudflare or the production host. In particular these are untested there: that R2 honours the single-use upload condition and the signed headers, its CORS behaviour, a provider's certificate chain, the visitor address headers on Vercel, and mail delivery. The test suites use a local Postgres and a local S3 compatible server. The checks in [Setup](SETUP.md#after-the-first-deploy-five-checks) cover the main ones by hand.
+
+To check again on the real services:
+
+- R2: uploads complete (the stored headers are accepted), and a private download answers `Cache-Control: private, no-store`.
+- R2: what a part listing returns while a multipart completion is in progress. The app assumes it may list nothing, and therefore does not delete an upload for that reason. This cannot be checked by hand from the site.
+- Vercel: the sitemap and home page change right after publishing or unpublishing, and a redeploy shows current content.
+- Vercel: the health check reports `clientAddress` as `seen`.
+- Resend: with the fallback sender, `CONTACT_INBOX` works only if it is the Resend account's own address.
+- Self-hosting: the proxy passes the real `Host`, on which the CORS button's origin check relies.

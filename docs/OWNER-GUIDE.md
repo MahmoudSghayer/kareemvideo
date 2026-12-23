@@ -24,6 +24,10 @@ On a phone, the menu is behind the menu button at the top left. **View site** in
 
 One thing to know: pictures and videos are stored at public addresses as soon as you upload them, even while the cut is a **Draft**. Nobody is shown the address, but do not upload anything confidential.
 
+## English and Arabic
+
+Visitors switch language on the site, and their browser remembers the choice. To send someone the Arabic version, add `?lang=ar` to the address, for example `kareem.video/?lang=ar` or `kareem.video/downloads?lang=ar`. `?lang=en` does the same for English.
+
 ## The first page: Overview
 
 **Overview** shows how many cuts, downloads and files you have, what was edited and uploaded lately, and how often things were downloaded. If something is wrong with the database or file storage it says so, with **Check in Security**. If cuts are missing a preview image it offers **Add it** or **Add them**.
@@ -108,11 +112,13 @@ Press **New version**, check the **Version** number, write **What changed**, and
 - **Screenshots**: up to 12; the first one leads. Drag to reorder. Changes to screenshots are saved at once.
 - **Title**, **File type**, **Short summary**, **Description** and **Tags** describe it.
 - Under **Links**, **Docs** and **GitHub** add buttons to other pages. Use full addresses starting with `https://`.
-- **Featured** gives it a wide card at the top of the Downloads page. Your home page shows up to three downloads as soon as any is live: featured ones first, then the newest.
+- **Featured** gives it a wide card at the top of the Downloads page. The home page shows up to three downloads as soon as any is live: featured ones first, then the newest.
 
 Press **Save changes**, then **Publish**. If **Publish** is greyed out, the line **Before you can publish:** says why. **View page** opens the live page.
 
 **Delete this download** removes the page and every file of every version.
+
+The buttons above the list filter it: **All**, **Live**, **Drafts** and **Hidden**, plus **No files yet** when a published download has no file.
 
 ## Files
 
@@ -129,8 +135,8 @@ Each tab saves on its own with **Save changes**; **Discard** throws away what yo
 
 | Tab | What you change there |
 | --- | --- |
-| **General** | **Available for work** (the green badge and the availability notices), the **Behance profile link** behind the view-archive link, **Show download counts on the site**, and the **Search title** and **Search description** that search engines show. |
-| **Contact & social** | The email address, WhatsApp link and number, and the Behance, Instagram, TikTok and LinkedIn buttons. Changing the email here changes what the page shows. Messages from the contact form still go to the address set in the code, so ask your developer to change that one. |
+| **General** | **Available for work** (the green badge and the availability notices, including the words after your location in the contact section), the **Behance profile link** behind the view-archive link, **Show download counts on the site**, and the **Search title** and **Search description** that search engines show. |
+| **Contact & social** | The email address, WhatsApp link and number, and the Behance, Instagram, TikTok and LinkedIn buttons. Changing the email here changes what the page shows, not where the contact form's messages arrive. To change that, ask your developer: it is a hosting setting (`CONTACT_INBOX`), with no code change. |
 | **Numbers** | The four counters in the About section. |
 | **Skills** | The skill bars (**Add a skill**) and the list of AI tools. |
 | **Crafts** | The craft chips (**Add a craft**), in English and Arabic. |

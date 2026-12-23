@@ -14,9 +14,9 @@ You need:
 - A Postgres database.
 - A Cloudflare account with R2 enabled and the domain added to it.
 - A Resend account, for the contact form.
-- For the optional command line steps, a local copy of the repository with Node.js 22.12 or newer (`npm ci` installs the dependencies).
+- For the optional command line steps, a local copy of the repository with Node.js 22 (22.12 or newer; the project was developed and tested on 22, and `package.json` declares no required version). `npm ci` installs the dependencies.
 
-Some values are written into the code, not configured. `lib/site.ts` holds the site address (`SITE_URL`, used for sitemap, sharing links and the dashboard's address labels) and the inbox that receives contact form messages (`social.inbox`). `app/api/contact/route.ts` holds the sender address. Change them there if the site moves to another domain or owner. Editing the email address in Site settings changes what the page shows, not where the form delivers.
+Some values are written into the code, not configured. `lib/site.ts` holds the site address (`SITE_URL`, used for sitemap, sharing links, the dashboard's address labels and the origins the CORS button accepts) and the built-in inbox for contact form messages (`social.inbox`), which `CONTACT_INBOX` replaces without a code change. `app/api/contact/route.ts` holds the sender address. Change them there if the site moves to another domain or owner. Editing the email address in Site settings changes what the page shows, not where the form delivers.
 
 ## 1. Database
 
@@ -111,7 +111,7 @@ The address is read at build time as well as at run time (`next.config.mjs` uses
 
 ## 3. Resend key
 
-Create an API key in Resend. The form sends from an address at `kareem.video`, which works once that domain is verified in Resend; if that fails it retries from Resend's shared sender, which can deliver only to the Resend account's own address. Both deliver to the inbox in `lib/site.ts`.
+Create an API key in Resend. The form sends from an address at `kareem.video`, which works once that domain is verified in Resend; if that fails it retries from Resend's shared sender, which can deliver only to the Resend account's own address. Both deliver to `CONTACT_INBOX` if it is set, and otherwise to the inbox in `lib/site.ts`. So while the domain is not verified, set `CONTACT_INBOX` to the Resend account's own address unless the built-in inbox already is that address.
 
 **See that it worked:** the key is shown once; keep it for step 4. The first of the [five checks](#after-the-first-deploy-five-checks) that sends mail is number 5.
 
@@ -131,6 +131,7 @@ In the Vercel project's environment variable settings, add these **for the Produ
 | `R2_PUBLIC_BUCKET`, `R2_PRIVATE_BUCKET` | The two bucket names | No |
 | `R2_PUBLIC_BASE_URL` | `https://cdn.example.com` | Yes |
 | `RESEND_API_KEY` | From step 3 | No |
+| `CONTACT_INBOX` | Optional: one email address that receives contact form messages (step 3) | No |
 
 The optional ones (`R2_KEY_PREFIX`, `UPLOAD_MAX_*_MB`) are described in [.env.example](../.env.example). Every variable, with what happens without it, is in the [README](../README.md#environment-variables).
 
@@ -154,9 +155,11 @@ Vercel runs the `vercel-build` script from `package.json`. If the project's buil
 npm run vercel-build
 ```
 
-It applies pending migrations from `drizzle/`, seeds the default content once (categories, the portfolio items, services, clients and site settings), then runs `next build`. It is safe to repeat: applied migrations are skipped, and a marker row (`_seeded` in `site_settings`) stops a second seed, so content you delete does not come back. If the database is configured but cannot be reached or verified, the deploy fails.
+It applies pending migrations from `drizzle/`, seeds the default content once (categories, the portfolio items, services, clients and site settings), deletes content cached by an earlier build (`.next/cache/fetch-cache`), then runs `next build`. It is safe to repeat: applied migrations are skipped, and a marker row (`_seeded` in `site_settings`) stops a second seed, so content you delete does not come back. If the database is configured but cannot be reached or verified, the deploy fails.
 
 **See that it worked:** the build log shows `Migrations applied.` and `Seeded default content.` (later deploys show `Already seeded.`). The site loads, and `https://example.com/api/admin/auth/session` shows `"dbConfigured":true`.
+
+**The domain's DNS record.** If the domain's DNS is in Cloudflare and the site runs on Vercel, set the record that points the site at Vercel to **DNS only** (not proxied). A proxied record puts Cloudflare in front of the host, and many visitors then appear to share its addresses, so lockouts and rate limits hit them together. Check 3 below shows whether this has happened. The custom domain of the media bucket is a separate record and is not meant by this.
 
 ## 6. Create the access code, then remove the setup token
 
@@ -180,7 +183,7 @@ npm run admin:set-pin
 
 The browser uploads files straight to R2, so both buckets need a CORS rule that allows your site's origin.
 
-Sign in at the address you will use, open **Security**, and in **System status** press **Allow uploads from this site**. It replaces the rules on both buckets with one for the address you are on.
+Sign in at the address you will use, open **Security**, and in **System status** press **Allow uploads from this site**. It replaces the rules on both buckets with one for the address you are on. The button and its API accept only `https://kareem.video` (the `SITE_URL` in the code) and the address you are on; anything else is refused.
 
 With the least-privilege token from step 2 it cannot change bucket settings. It then shows **Your storage key cannot change bucket settings. Add the rule by hand:** with a **Copy rule** button. Paste that into the CORS policy of **both** buckets. It looks like this:
 
@@ -208,7 +211,7 @@ npm run r2:cors -- https://example.com https://www.example.com
 
 ### Lifecycle rule
 
-Large files are uploaded in parts, and an interrupted upload leaves parts in the bucket. The app clears them only when its housekeeping runs, which is only while someone uses the dashboard. Add a lifecycle rule on both buckets that aborts incomplete multipart uploads after a few days, for example seven, and not fewer than two.
+Large files are uploaded in parts, and an interrupted upload leaves parts in the bucket. The app clears them only when its cleanup runs, which is only while someone uses the dashboard. Add a lifecycle rule on both buckets that aborts incomplete multipart uploads after a few days, for example seven, and not fewer than two.
 
 ## 8. Contact form
 
@@ -218,22 +221,25 @@ Large files are uploaded in parts, and an interrupted upload leaves parts in the
 
 ## After the first deploy: five checks
 
-1. **Upload a small image and a file over 64 MiB.** For the image: **Portfolio**, **New cut**, choose **Image**, upload a picture. For the large file: **Downloads**, **New download**, give it a title, **Create draft**, then drop a file over 64 MiB on **Drop files to start version 1.0**. Both must finish. (Above 64 MiB the upload uses parts, which is a different path.) Drafts are not visible to visitors.
-2. **Download a file from the public page.** Press **Publish** on that download, open `https://example.com/downloads`, open it and download the file. It should arrive under its original name. Then delete the test download and the test cut.
-3. **Try a wrong code.** In a private window, open `/admin/login` and enter a wrong code once. In your own window, **Security**, **Sign-in attempts** shows **Wrong code** with your real public address. If it says `From unknown`, the app is not receiving visitor addresses (see the troubleshooting table).
+1. **Upload a small image and a file over 64 MiB.** For the image: **Portfolio**, **New cut**, choose **Image**, upload a picture. For the large file: **Downloads**, **New download**, give it a title, **Create draft**, then drop a file over 64 MiB on **Drop files to start version 1.0**. Both must finish. (Above 64 MiB the upload uses parts, which is a different path.) This also shows that R2 stores the headers the app asked for. Drafts are not visible to visitors.
+2. **Download a file from the public page.** Press **Publish** on that download, open `https://example.com/downloads`, open it and download the file. It should arrive under its original name, and in the browser's network panel the response from storage should carry `Cache-Control: private, no-store`. `https://example.com/sitemap.xml` should list the download's page straight away. Then delete the test download and the test cut: the home page and the sitemap should drop them at once. After your next redeploy, check that the pages still show your current content.
+3. **Try a wrong code.** In a private window, open `/admin/login` and enter a wrong code once. In your own window, **Security**, **Sign-in attempts** shows **Wrong code** with your real public address. If it says `From unknown`, the app is not receiving visitor addresses. If it shows an address that is not yours and not `unknown` (for example one belonging to a CDN), a proxy sits in front of the host, such as a proxied Cloudflare DNS record in front of Vercel: set that record to DNS only, or accept that visitors behind the proxy share limits. While signed in you can also open `https://example.com/api/admin/system/health`, which should show `"clientAddress":"seen"`; that says an address arrived, not that it is the right one.
 4. **System status is all green.** The label at the top of the card reads **All good**, and **Setup token** reads **Closed**.
-5. **Send the contact form** from the public site. The page confirms, and the message arrives in the inbox. If the message comes from Resend's shared sender, the domain is not verified in Resend yet.
+5. **Send the contact form** from the public site. The page confirms, and the message arrives in the inbox (`CONTACT_INBOX` if set). If the message comes from Resend's shared sender, the domain is not verified in Resend yet, and it can be delivered only if the inbox is the Resend account's own address.
 
 ## Troubleshooting
 
-Server messages appear in the Vercel function logs or the build log, mostly prefixed with `[admin-api]`, `[content]`, `[storage]`, `[downloads]`, `[rate-limit]`, `[housekeeping]` or `[health]`.
+Server messages appear in the Vercel function logs or the build log, mostly prefixed with `[admin-api]`, `[content]`, `[storage]`, `[downloads]`, `[rate-limit]`, `[housekeeping]`, `[cleanup]` or `[health]`.
 
 ### Uploads
 
 | What you see | Cause | Fix |
 | --- | --- | --- |
 | Upload fails at once: **This upload link had already been used, so the file was not accepted. Upload it again.** | Storage answered that the object already exists (HTTP 412). Each upload link works once. A proxy or extension that sends a request twice does this, as does someone else using a leaked link. | Upload again. If it repeats, try without extensions or VPN; if you suspect misuse, sign out everywhere else and change the code. |
-| Upload reaches 100% and is refused: **That file isn't a real image or video. Export it again and retry.** | The server's check after upload failed: size differed, a public file's content did not match its extension, or the stored headers differ from what was sent. The dashboard shows this wording even for a download file and even when the headers are the cause. | For an image or video, export it again. If every file is refused, check that nothing between browser and storage (a Cloudflare rule, a proxy) changes `Cache-Control`, `Content-Encoding` or `Content-Disposition` on uploads; the app requires `Cache-Control: public, max-age=14400` and neither of the other two. |
+| Upload reaches 100% and is refused: **That file isn't a real image or video. Export it again and retry.** | The server's check after upload failed for an image or video: the stored size differed, or a public file's content did not match its extension. | Export it again. |
+| A download file is refused: **The uploaded file did not match what was announced. Upload it again.** | The stored size differed, or a multipart upload was incomplete. | Upload it again. |
+| **The storage service stored different headers than were requested (...), so the file was not accepted.** | The object came back with a `Content-Encoding` or `Content-Disposition` that was not asked for, or a different `Cache-Control`. The log line `[storage] asset <id>: <header> requested "...", stored "..."` shows which. | Check that nothing between browser and storage (a Cloudflare rule, a proxy) adds or changes these headers. The app sends `Cache-Control: public, max-age=14400` and neither of the other two. |
+| **Only this site's own addresses can be allowed here. ...** (from the CORS API) | An origin other than `https://kareem.video` or the current address. | Use `npm run r2:cors`, which accepts any origin. |
 | **The file could not reach storage. Check your connection, or allow uploads from this site on the Security page.** and the browser console mentions CORS | No CORS rule for this origin on that bucket. | Step 7. |
 | **Storage did not confirm a part. Allow uploads from this site on the Security page.** | The CORS rule does not expose `ETag`. | Use the rule in step 7. |
 | **File storage is not connected yet. ...** | A required R2 variable is missing. | Set all of them and redeploy. |
@@ -270,8 +276,10 @@ Server messages appear in the Vercel function logs or the build log, mostly pref
 
 | What you see | Cause | Fix |
 | --- | --- | --- |
-| Everyone shares one address: one person's wrong codes lock others out, attempts read `From unknown`, download counts are very low, and visitors soon get **Too many downloads right now** | The app trusts proxy address headers only on Vercel (`VERCEL` present) or with `TRUST_PROXY_HEADERS=1`. | On Vercel, turn on the system environment variables. Elsewhere, see [Self-hosting](#self-hosting). |
-| A change is not showing on the site | Pages are cached for up to five minutes. Saving in the dashboard refreshes them; editing the database or bucket by hand does not. The first visit after expiry can still get the old copy. A kept `.next/cache` also carries old content into a new build, for instance after pointing at another database. | Reload twice after a minute. Save anything in the dashboard, or redeploy without the build cache. Check the item is **Live**, not **Draft** or **Hidden**. |
+| Attempts read `From unknown`; the health check shows `"clientAddress":"unknown"` | The app trusts proxy address headers only on Vercel (`VERCEL` present) or with `TRUST_PROXY_HEADERS=1`. Without an address, per-address limits are skipped: only the site-wide ones apply, browsers that have never signed in lock only at 20 failures in total, and every download is counted rather than once per hour. | On Vercel, turn on the system environment variables. Elsewhere, see [Self-hosting](#self-hosting). |
+| Attempts show an address that is not the person's own (a CDN's, say), and unrelated people hit lockouts or limits together | A proxy in front of the host, such as a proxied Cloudflare DNS record in front of Vercel. | Set the site's DNS record to DNS only, or accept the coarser limits. |
+| **Too many downloads right now** | More than 60 requests a minute from one address, or 600 a minute across the site. | Wait. |
+| A change is not showing on the site | Pages are cached for up to five minutes. Saving in the dashboard refreshes them; editing the database or bucket by hand does not. The first visit after expiry can still get the old copy. | Reload twice after a minute. Save anything in the dashboard. Check the item is **Live**, not **Draft** or **Hidden**. |
 | Images fail through `/_next/image`, or the console reports a content security policy violation | `R2_PUBLIC_BASE_URL` or the endpoint changed after the last build. | Redeploy. |
 | **Downloads are not available right now.** | Database or storage is missing or failing, or the stored file changed. | Read the logs. |
 | **This file is no longer available** | The download is a draft, its category is hidden, or the file was removed. | Publish it, or add the file again. |
@@ -298,10 +306,10 @@ npm start
 
 Seed once with `npm run db:seed` if you want the default content. Put a reverse proxy in front for HTTPS, and:
 
-- Have the proxy **overwrite** `X-Forwarded-For` and `X-Real-IP` with the real client address, remove any incoming `X-Vercel-Forwarded-For`, and only then set `TRUST_PROXY_HEADERS=1`. If the proxy passes client-supplied values through, anyone can fake their address and get around lockouts. Without the variable every visitor counts as one address.
+- Have the proxy **overwrite** `X-Forwarded-For` and `X-Real-IP` with the real client address, remove any incoming `X-Vercel-Forwarded-For`, and only then set `TRUST_PROXY_HEADERS=1`. If the proxy passes client-supplied values through, anyone can fake their address and get around lockouts. Without the variable addresses are unknown, per-address limits are skipped and only the site-wide ones apply.
 - Set a request body size limit in the proxy, for example 2 MB. Files never pass through the app, and the app refuses larger API bodies itself, but the framework may buffer a body before that check.
-- Pass the `Host` header through unchanged.
-- The `.next/cache` directory does not need to be kept between deployments. Keeping it can show content from before a database change until something is saved.
+- Pass the `Host` header through unchanged, with the value the visitor used. The CORS button trusts an `Origin` that matches `Host`.
+- The `.next/cache` directory may be kept between deployments to speed up builds. `npm run build` deletes `.next/cache/fetch-cache` first, so content cached by an earlier build is not reused; running `next build` directly skips that.
 
 **See that it worked:** check 3 above shows your real address.
 

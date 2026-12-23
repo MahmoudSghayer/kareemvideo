@@ -6,7 +6,7 @@ The website of Kareem Anis, a video editor and colorist, at `https://kareem.vide
 
 | Part | Address | What it does |
 | --- | --- | --- |
-| Portfolio | `/` | The animated one-page site in English and Arabic: featured cuts that open in a viewer (a cut's own address is `/#cut=<slug>`), services, clients and a contact form. It is drawn from the database, and from built-in content when there is no database. |
+| Portfolio | `/` | The animated one-page site in English and Arabic (the visitor's choice is remembered, and `?lang=ar` or `?lang=en` on a public address selects one): featured cuts that open in a viewer (a cut's own address is `/#cut=<slug>`), services, clients and a contact form. It is drawn from the database, and from built-in content when there is no database. |
 | Downloads | `/downloads`, `/downloads/<slug>` | Tools, presets and packs with versions, several files per version and screenshots. Files are handed out through `/api/downloads/file/<fileId>`, which redirects to a short-lived signed link. The home page shows up to three of them, featured first and then newest, once any is public. |
 | Owner dashboard | `/admin` | One owner, one access code, no email sign-in. Sections: Overview, Portfolio, Videos, Images, Categories, Services, Clients, Downloads, Files, Site settings, Security. |
 
@@ -39,14 +39,14 @@ If you are the site's owner, read the [owner guide](docs/OWNER-GUIDE.md).
 | `lib/storage/` | R2 client, upload rules, presigned URLs, deletion. |
 | `lib/env.ts` | Reads most environment variables (see the table below). |
 | `drizzle/` | SQL migrations and their metadata. |
-| `scripts/` | Command line tools: migrate, seed, set the access code, apply CORS, generate brand assets. |
+| `scripts/` | Command line tools: migrate, seed, set the access code, apply CORS, generate brand assets, and clear cached content before a build. |
 | `tests/` | Unit, integration and HTTP test suites. |
 | `middleware.ts` | Turns away requests to `/admin` and `/api/admin` that carry no session cookie. |
 | `next.config.mjs` | Security headers, content security policy and image settings. |
 
 ## Running it locally
 
-Use Node.js 22.12 or newer (the test runner requires it).
+Use Node.js 22. The project was developed and tested on it, and `package.json` declares no required version. The installed test runner (Vitest) needs 22.12 or newer on the 22 line (it also accepts 24, and 26 or newer); Next.js accepts 18.17 or newer.
 
 Install the dependencies:
 
@@ -130,8 +130,9 @@ Set them in the host's settings for production and in `.env.local` for local wor
 | `UPLOAD_MAX_IMAGE_MB` | Optional | Largest image, in units of 1,048,576 bytes. | 25. |
 | `UPLOAD_MAX_VIDEO_MB` | Optional | Largest portfolio video. | 2048. |
 | `UPLOAD_MAX_DOWNLOAD_MB` | Optional | Largest download file. | 5120. |
-| `TRUST_PROXY_HEADERS` | Only when self-hosting behind a proxy | `1` reads visitor addresses from proxy headers. | Off Vercel, every visitor counts as one unknown address. |
+| `TRUST_PROXY_HEADERS` | Only when self-hosting behind a proxy | `1` reads visitor addresses from proxy headers. | Off Vercel, visitor addresses are unknown: per-address limits are skipped and only the site-wide ones apply ([Security](docs/SECURITY.md#lockout)). |
 | `RESEND_API_KEY` | For the contact form | Sends the form's messages through Resend. | The form answers "Email service not configured." |
+| `CONTACT_INBOX` | Optional | One email address that receives contact form messages. It does not change the email shown on the site. Until the sending domain is verified in Resend it must be the Resend account's own address. | The inbox written in `lib/site.ts`. A malformed value is ignored the same way, with a warning in the server log. |
 
 The code also reads `NODE_ENV`, `NEXT_PHASE`, `VERCEL` and `VERCEL_ENV`. Next.js and Vercel set these; do not set them yourself. On Vercel, "Automatically expose System Environment Variables" must be on, or `VERCEL` and `VERCEL_ENV` are missing.
 
@@ -142,7 +143,7 @@ The code also reads `NODE_ENV`, `NEXT_PHASE`, `VERCEL` and `VERCEL_ENV`. Next.js
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Starts the development server. |
-| `npm run build` | Runs `next build` only. |
+| `npm run build` | Deletes `.next/cache/fetch-cache` (content cached by an earlier build), then runs `next build`. |
 | `npm start` | Serves a finished build. |
 | `npm run lint` | Runs `next lint`. |
 | `npm test` | Runs `vitest run` over `tests/**/*.test.ts`. |
@@ -151,7 +152,7 @@ The code also reads `NODE_ENV`, `NEXT_PHASE`, `VERCEL` and `VERCEL_ENV`. Next.js
 | `npm run db:seed` | Inserts the default content once. Later runs print "Already seeded." |
 | `npm run admin:set-pin` | Sets or resets the access code directly in the database, signs every device out and clears lockouts. Add `-- --stdin` to pipe it in. |
 | `npm run r2:cors -- <origin> [<origin> ...]` | Replaces the CORS rules of both buckets. |
-| `npm run vercel-build` | Applies migrations and the seed if a database URL is set, then builds. Vercel runs this one. |
+| `npm run vercel-build` | Applies migrations and the seed if a database URL is set, deletes `.next/cache/fetch-cache`, then builds. Vercel runs this one. |
 
 Type checking has no script:
 
