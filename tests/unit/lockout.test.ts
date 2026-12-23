@@ -104,3 +104,26 @@ describe("decideLockout for setup", () => {
     expect(decideLockout(me, many)).toEqual(open(4));
   });
 });
+
+describe("when the address is not known", () => {
+  const anyone: AttemptContext = { ip: "unknown", kind: "login", deviceId: null };
+  const failures = (count: number, over: Partial<PriorAttempt> = {}) =>
+    rows(count, { ip: "unknown", ...over });
+
+  it("does not let five wrong codes lock every new browser", () => {
+    expect(decideLockout(anyone, failures(5))).toEqual({ locked: false, attemptsRemaining: 14 });
+    expect(decideLockout(anyone, failures(20)).locked).toBe(true);
+  });
+
+  it("still limits a known device by itself", () => {
+    const device = { ...anyone, deviceId: "device-a" };
+    expect(decideLockout(device, failures(5, { deviceId: "device-a" })).locked).toBe(true);
+    expect(decideLockout(device, failures(30)).locked).toBe(false);
+  });
+
+  it("caps setup across everyone instead of per address", () => {
+    const setup: AttemptContext = { ...anyone, kind: "setup" };
+    expect(decideLockout(setup, failures(5, { kind: "setup" })).locked).toBe(false);
+    expect(decideLockout(setup, failures(20, { kind: "setup" })).locked).toBe(true);
+  });
+});

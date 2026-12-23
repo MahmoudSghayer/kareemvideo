@@ -4,6 +4,7 @@ import { certificateProblem } from "@/lib/db/tls";
 import { getSetupToken, getUploadLimits } from "@/lib/env";
 import { adminRoute } from "@/lib/http/admin-route";
 import { describeError } from "@/lib/http/describe-error";
+import { clientIp, UNKNOWN_ADDRESS } from "@/lib/http/request";
 import { checkStorage } from "@/lib/storage/health";
 
 export const runtime = "nodejs";
@@ -24,12 +25,13 @@ async function checkDatabase(): Promise<{ ok: boolean; latencyMs: number; error?
   return { ok, latencyMs: Math.round(performance.now() - started), error: problem };
 }
 
-export const GET = adminRoute(async () => {
+export const GET = adminRoute(async (req) => {
   const [db, storage] = await Promise.all([checkDatabase(), checkStorage()]);
   return {
     db,
     storage,
     setupTokenPresent: getSetupToken() !== null,
+    clientAddress: clientIp(req.headers) === UNKNOWN_ADDRESS ? "unknown" : "seen",
     uploadLimits: getUploadLimits(),
   };
 });

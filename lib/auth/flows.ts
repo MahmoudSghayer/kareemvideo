@@ -39,8 +39,12 @@ function assertPolicy(pin: string, field: "pin" | "newPin"): void {
 }
 
 /** The caller's own session is replaced too, so a copy of its cookie dies with the others. */
-async function replaceAllSessions(origin: SessionOrigin, tx: Tx): Promise<string> {
-  const { token, session } = await createSession(origin, tx);
+async function replaceAllSessions(
+  origin: SessionOrigin,
+  tx: Tx,
+  expiresAt?: Date,
+): Promise<string> {
+  const { token, session } = await createSession(origin, tx, expiresAt);
   await revokeOtherSessions(session.id, tx);
   return token;
 }
@@ -148,7 +152,7 @@ export async function signOutOthers(
 ): Promise<{ token: string }> {
   const deviceId = await findDeviceId(presentedDevice);
   return getDb().transaction(async (tx) => {
-    const token = await replaceAllSessions(session, tx);
+    const token = await replaceAllSessions(session, tx, session.expiresAt);
     await deleteOtherDevices(deviceId, tx);
     return { token };
   });

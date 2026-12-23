@@ -76,7 +76,11 @@ const newDatabase = async () => {
   await admin!.unsafe(`CREATE DATABASE ${name}`);
   return name;
 };
-const dropDatabase = (name: string) => admin!.unsafe(`DROP DATABASE ${name} WITH (FORCE)`);
+// Forcing fails on an autovacuum worker this role may not signal; a plain drop cancels it itself.
+const dropDatabase = (name: string) =>
+  admin!
+    .unsafe(`DROP DATABASE ${name}`)
+    .catch(() => admin!.unsafe(`DROP DATABASE ${name} WITH (FORCE)`));
 
 afterAll(async () => {
   await admin?.end();

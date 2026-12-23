@@ -5,7 +5,7 @@ import { getDb } from "@/lib/db/client";
 import { rateLimitEvents } from "@/lib/db/schema";
 import { isDbConfigured } from "@/lib/env";
 import { describeError } from "@/lib/http/describe-error";
-import { addressKey } from "@/lib/http/request";
+import { addressKey, UNKNOWN_ADDRESS } from "@/lib/http/request";
 
 export interface RateLimitOptions {
   limit: number;
@@ -83,7 +83,8 @@ export async function takeRateLimit(
       .insert(rateLimitEvents)
       .values({ bucket, subject })
       .returning({ id: rateLimitEvents.id });
-    let retryAfterSeconds = await overLimit(bucket, subject, limit, windowSeconds);
+    let retryAfterSeconds =
+      ip === UNKNOWN_ADDRESS ? 0 : await overLimit(bucket, subject, limit, windowSeconds);
     if (globalLimit !== undefined) {
       retryAfterSeconds = Math.max(
         retryAfterSeconds,

@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node scripts/clear-data-cache.mjs && next build",
     "start": "next start",
     "lint": "next lint",
     "db:generate": "drizzle-kit generate",
@@ -13,7 +13,7 @@
     "admin:set-pin": "tsx --conditions=react-server scripts/set-pin.ts",
     "r2:cors": "tsx --conditions=react-server scripts/r2-cors.ts",
     "test": "vitest run",
-    "vercel-build": "tsx --conditions=react-server scripts/migrate.ts --if-configured --seed && next build"
+    "vercel-build": "tsx --conditions=react-server scripts/migrate.ts --if-configured --seed && node scripts/clear-data-cache.mjs && next build"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1196.0",

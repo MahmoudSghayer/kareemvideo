@@ -205,6 +205,35 @@ const verificationFailed = () =>
     "The uploaded file did not match what was announced. Upload it again.",
   );
 
+const canonical = (value: string) => value.trim().toLowerCase().replace(/\s*([,=])\s*/g, "$1");
+
+/** Headers the object carries that the server did not ask for: `[name, requested, stored]`. */
+function unexpectedHeaders(head: {
+  ContentEncoding?: string;
+  ContentDisposition?: string;
+  CacheControl?: string;
+}): [name: string, requested: string, stored: string][] {
+  const none = "(none)";
+  const found: [string, string, string][] = [];
+  if (head.ContentEncoding) found.push(["Content-Encoding", none, head.ContentEncoding]);
+  if (head.ContentDisposition) found.push(["Content-Disposition", none, head.ContentDisposition]);
+  // Signed, so storage already refuses any other value: a difference here is how a provider
+  // reports it, and only a real one may fail an upload.
+  const cache = head.CacheControl;
+  if (cache && canonical(cache) !== canonical(UPLOAD_CACHE_CONTROL)) {
+    found.push(["Cache-Control", UPLOAD_CACHE_CONTROL, cache]);
+  }
+  return found;
+}
+
+const headerMismatch = (names: string[]) =>
+  new HttpError(
+    422,
+    "upload_headers_mismatch",
+    `The storage service stored different headers than were requested (${names.join(", ")}), ` +
+      "so the file was not accepted.",
+  );
+
 const errorName = (error: unknown) => (error as { name?: string } | null)?.name;
 
 async function listParts(
@@ -258,7 +287,28 @@ function partsMatch(stored: Part[], sent: UploadedPart[]): boolean {
   );
 }
 
-export async function completeUpload(
+const turns = new Map<string, Promise<unknown>>();
+
+/**
+ * Calls for one upload take turns on this instance, so a repeat finds the finished file.
+ * Another instance can still overlap; `finishUpload` therefore destroys nothing for being absent.
+ */
+export function completeUpload(
+  assetId: string,
+  meta?: UploadMeta,
+  sentParts?: UploadedPart[],
+): Promise<{ asset: AssetDTO }> {
+  const previous = turns.get(assetId) ?? Promise.resolve();
+  const turn = previous.catch(() => {}).then(() => finishUpload(assetId, meta, sentParts));
+  turns.set(assetId, turn);
+  const forget = () => {
+    if (turns.get(assetId) === turn) turns.delete(assetId);
+  };
+  void turn.then(forget, forget);
+  return turn;
+}
+
+async function finishUpload(
   assetId: string,
   meta?: UploadMeta,
   sentParts?: UploadedPart[],
@@ -278,10 +328,9 @@ export async function completeUpload(
         parts.length === asset.partCount &&
         parts.every((part, i) => part.PartNumber === i + 1) &&
         total === asset.sizeBytes;
-      if (!complete) {
-        await discard(assetId);
-        throw verificationFailed();
-      }
+      // Not discarded: storage also lists nothing while another instance is assembling the file.
+      // The client aborts a failed upload, and stale ones are cleaned up.
+      if (!complete) throw verificationFailed();
       if (!sentParts) {
         throw new HttpError(400, "validation_error", "Check the highlighted fields.", {
           fields: { parts: ["Send the ETag of every uploaded part."] },
@@ -316,18 +365,27 @@ export async function completeUpload(
 
   // The ETag is taken before the bytes are read, so a later change cannot slip in as verified.
   const head = await storedObject(asset.bucket, asset.storageKey);
+  // Likewise: a multipart object that is not there may only not be there yet.
+  if (!head && asset.uploadId) throw verificationFailed();
   const verified =
     head?.ContentLength === asset.sizeBytes &&
-    // Anything else here was added by whoever used the link.
-    !head.ContentEncoding &&
-    !head.ContentDisposition &&
-    head.CacheControl === UPLOAD_CACHE_CONTROL &&
     // Public files are served as their declared type, so their bytes have to look like it.
     (asset.bucket !== "public" ||
       matchesSignature(asset.ext, await firstBytes(bucket, asset.storageKey)));
   if (!verified) {
     await discard(assetId);
     throw verificationFailed();
+  }
+  const unexpected = unexpectedHeaders(head);
+  if (unexpected.length > 0) {
+    for (const [name, requested, stored] of unexpected) {
+      console.error(
+        `[storage] asset ${assetId}: ${name} requested ${JSON.stringify(requested)}, ` +
+          `stored ${JSON.stringify(stored.slice(0, 200))}`,
+      );
+    }
+    await discard(assetId);
+    throw headerMismatch(unexpected.map(([name]) => name));
   }
 
   const [ready] = await getDb()

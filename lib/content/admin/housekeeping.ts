@@ -21,6 +21,10 @@ import { LINK_GRACE_SECONDS } from "@/lib/storage/presign";
 import { findUsage, referenced } from "./common";
 
 export const HOUSEKEEPING_KEY = "_housekeeping";
+const CLEANUP_KEY = "_cleanup";
+const CLEANUP_EVERY_MS = 10 * 60_000;
+const CLEANUP_TIME_MS = 1500;
+const CLEANUP_BUDGET = 10;
 const BUDGET = 25;
 export const PENDING_MAX_AGE_HOURS = 24;
 export const UNUSED_MAX_AGE_HOURS = 48;
@@ -78,7 +82,7 @@ export async function tombstoneUnusedReady(olderThan: SQL, limit: number): Promi
 }
 
 /** Looks once more at every upload after its link has died; a changed file is removed. */
-export async function recheckUploaded(limit: number): Promise<void> {
+export async function recheckUploaded(limit: number, deadline = Infinity): Promise<void> {
   const db = getDb();
   const rows = await db
     .select()
@@ -93,6 +97,7 @@ export async function recheckUploaded(limit: number): Promise<void> {
     .orderBy(asc(mediaAssets.linkExpiresAt))
     .limit(limit);
   for (const asset of rows) {
+    if (Date.now() >= deadline) return;
     try {
       const head = await storedObject(asset.bucket, asset.storageKey);
       const changed = asset.etag !== null && head?.ETag !== asset.etag;
@@ -115,7 +120,7 @@ export async function recheckUploaded(limit: number): Promise<void> {
 }
 
 /** The second delete of objects whose upload link was still alive when they were deleted. */
-export async function deleteRecreated(limit: number): Promise<void> {
+export async function deleteRecreated(limit: number, deadline = Infinity): Promise<void> {
   const db = getDb();
   const due = await db
     .select()
@@ -123,6 +128,7 @@ export async function deleteRecreated(limit: number): Promise<void> {
     .where(lt(storageTombstones.deleteAfter, sql`now()`))
     .limit(limit);
   for (const row of due) {
+    if (Date.now() >= deadline) return;
     try {
       await deleteObject(row.bucket, row.storageKey);
       await db.delete(storageTombstones).where(eq(storageTombstones.id, row.id));
@@ -132,19 +138,58 @@ export async function deleteRecreated(limit: number): Promise<void> {
   }
 }
 
-/** Takes the once-an-hour slot; false when another request holds it. */
-async function claimSlot(): Promise<boolean> {
+/** One statement on the primary key, so only one server instance can win a period. */
+async function claimSlot(key: string, everyHours: number): Promise<boolean> {
   const value = { ranAt: new Date().toISOString() };
   const rows = await getDb()
     .insert(siteSettings)
-    .values({ key: HOUSEKEEPING_KEY, value })
+    .values({ key, value })
     .onConflictDoUpdate({
       target: siteSettings.key,
       set: { value, updatedAt: sql`now()` },
-      setWhere: lt(siteSettings.updatedAt, hoursAgo(1)),
+      setWhere: lt(siteSettings.updatedAt, hoursAgo(everyHours)),
     })
     .returning({ key: siteSettings.key });
   return rows.length > 0;
+}
+
+export const claimCleanup = () => claimSlot(CLEANUP_KEY, CLEANUP_EVERY_MS / 3_600_000);
+
+async function cleanUp(deadline: number): Promise<void> {
+  if (!(await claimCleanup())) return;
+  await deleteRecreated(CLEANUP_BUDGET, deadline);
+  await recheckUploaded(CLEANUP_BUDGET, deadline);
+  if (Date.now() >= deadline) return;
+  const pending = await tombstoneStalePending(CLEANUP_BUDGET);
+  if (pending.length > 0) await purgeDeletingAssets(pending.length, pending);
+  if (Date.now() >= deadline) return;
+  await purgeDeletingAssets(CLEANUP_BUDGET);
+}
+
+let lastAttempt = -Infinity;
+/** For tests: makes this instance ask again. */
+export const forgetCleanupAttempt = () => {
+  lastAttempt = -Infinity;
+};
+
+/**
+ * The security part of housekeeping, run from ordinary dashboard requests so that it does not
+ * wait for the Overview. Never throws, and holds its caller for at most `CLEANUP_TIME_MS`.
+ */
+export async function runDeferredCleanup(): Promise<void> {
+  // Asking for the slot is a database round trip, so each instance asks once per period at most.
+  // Set before asking: a lost or failed claim waits as long as a won one.
+  if (Date.now() - lastAttempt < CLEANUP_EVERY_MS) return;
+  lastAttempt = Date.now();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const work = cleanUp(Date.now() + CLEANUP_TIME_MS).catch((error) => {
+    console.error("[cleanup]", describeError(error));
+  });
+  const limit = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, CLEANUP_TIME_MS);
+  });
+  await Promise.race([work, limit]);
+  clearTimeout(timer);
 }
 
 async function pruneRows(): Promise<void> {
@@ -160,7 +205,7 @@ async function pruneRows(): Promise<void> {
 /** At most once an hour, with a small budget so the request that triggers it stays quick. */
 export async function runHousekeeping(): Promise<{ ran: boolean; purged: number; failed: number }> {
   const result = { ran: false, purged: 0, failed: 0 };
-  if (!(await claimSlot())) return result;
+  if (!(await claimSlot(HOUSEKEEPING_KEY, 1))) return result;
   result.ran = true;
   const purge = async (limit: number, ids?: string[]) => {
     if (ids && ids.length === 0) return;

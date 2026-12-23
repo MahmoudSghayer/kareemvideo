@@ -1,10 +1,12 @@
 import "server-only";
 import { desc, sql } from "drizzle-orm";
+import { headers } from "next/headers";
 import { listActiveSessions, type AdminSession } from "@/lib/auth/session";
 import { getDb } from "@/lib/db/client";
 import { loginAttempts } from "@/lib/db/schema";
 import { getSetupToken, getUploadLimits } from "@/lib/env";
 import { describeError } from "@/lib/http/describe-error";
+import { clientIp, UNKNOWN_ADDRESS } from "@/lib/http/request";
 import { checkStorage } from "@/lib/storage/health";
 import type { AttemptDTO, HealthDTO, SessionDTO } from "../types";
 
@@ -51,6 +53,7 @@ export async function loadHealth(): Promise<HealthDTO> {
     db,
     storage,
     setupTokenPresent: getSetupToken() !== null,
+    clientAddress: clientIp(headers()) === UNKNOWN_ADDRESS ? "unknown" : "seen",
     uploadLimits: getUploadLimits(),
   };
 }

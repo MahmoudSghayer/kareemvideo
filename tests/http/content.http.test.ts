@@ -271,6 +271,38 @@ describe.skipIf(!enabled)("content HTTP contract", () => {
     await ok("DELETE", `/api/admin/categories/${category.id}`);
   });
 
+  it("drops an unpublished download from the sitemap at once", async () => {
+    const { download } = await ok("POST", "/api/admin/downloads", { title: `Map Tool ${run}` });
+    const data = await ok("POST", `/api/admin/downloads/${download.id}/versions`, { version: "1" });
+    const bin = await upload("download-file", `map ${run}.zip`);
+    await ok("POST", `/api/admin/download-versions/${data.download.versions[0].id}/files`, {
+      assetId: bin.id,
+    });
+    const listed = async () =>
+      (await (await fetch(`${base}/sitemap.xml`)).text()).includes(`/downloads/${download.slug}<`);
+    const set = (status: string) =>
+      ok("PATCH", `/api/admin/downloads/${download.id}`, { status });
+
+    await set("published");
+    expect(await listed()).toBe(true);
+    await set("draft");
+    expect(await listed()).toBe(false);
+    await set("published");
+    expect(await listed()).toBe(true);
+    await ok("DELETE", `/api/admin/downloads/${download.id}`);
+    expect(await listed()).toBe(false);
+  });
+
+  it("shows a change on the prerendered home page at once", async () => {
+    const title = `Built ${run}`;
+    const home = async () => (await (await fetch(`${base}/`)).text()).includes(title);
+    expect(await home()).toBe(false);
+    const { service } = await ok("POST", "/api/admin/services", { title, description: "d" });
+    expect(await home()).toBe(true);
+    await ok("DELETE", `/api/admin/services/${service.id}`);
+    expect(await home()).toBe(false);
+  });
+
   it("files, settings and stats", async () => {
     const loose = await upload("cover", "loose.png");
     const list = await ok("GET", "/api/admin/assets?usage=unused&limit=100");

@@ -9,7 +9,7 @@ import {
 import { takeRateLimit } from "@/lib/content/rate-limit";
 import { isDbConfigured } from "@/lib/env";
 import { describeError } from "@/lib/http/describe-error";
-import { clientIp } from "@/lib/http/request";
+import { clientIp, UNKNOWN_ADDRESS } from "@/lib/http/request";
 import { presignDownload, storedObject } from "@/lib/storage/assets";
 import { StorageNotConfiguredError } from "@/lib/storage/errors";
 
@@ -25,6 +25,7 @@ function failure(status: number, code: string, message: string, extra: Record<st
 }
 
 async function recordOncePerHour(file: PublicFile, ip: string): Promise<void> {
+  if (ip === UNKNOWN_ADDRESS) return recordDownload(file);
   const first = await takeRateLimit(`download-count:${file.fileId}`, ip, {
     limit: 1,
     windowSeconds: 60 * 60,
@@ -42,7 +43,11 @@ async function serve(req: NextRequest, rawId: string, count: boolean): Promise<R
     const ip = clientIp(req.headers);
     // The public page asks with HEAD before it navigates, so the two have separate budgets.
     const bucket = count ? "download-file" : "download-check";
-    const rate = await takeRateLimit(bucket, ip, { limit: 60, windowSeconds: 60 });
+    const rate = await takeRateLimit(bucket, ip, {
+      limit: 60,
+      windowSeconds: 60,
+      globalLimit: 600,
+    });
     if (!rate.allowed) {
       return failure(429, "rate_limited", "Too many downloads. Try again shortly.", {
         retryAfterSeconds: rate.retryAfterSeconds,

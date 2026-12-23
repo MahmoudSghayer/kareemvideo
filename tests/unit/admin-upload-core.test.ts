@@ -50,6 +50,9 @@ describe("errors", () => {
   it("maps failures to whether a retry can help", () => {
     const api = (status: number, code: string) => new ApiError({ status, code, message: code });
     expect(toUploadError(api(422, "upload_verification_failed"))).toMatchObject({ code: "verification_failed", retryable: false });
+    const headers = toUploadError(api(422, "upload_headers_mismatch"));
+    // The server's own words reach the owner, so a screenshot can be diagnosed.
+    expect(headers.message).toBe("upload_headers_mismatch");
     expect(toUploadError(api(503, "boom")).retryable).toBe(true);
     expect(toUploadError(api(400, "bad")).retryable).toBe(false);
     expect(toUploadError(new DOMException("x", "AbortError")).code).toBe("aborted");

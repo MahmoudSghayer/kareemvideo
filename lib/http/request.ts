@@ -6,13 +6,16 @@ type HeaderReader = { get(name: string): string | null };
  * Address headers are only true behind a proxy that overwrites them. Anywhere else a visitor
  * can write them, so every request counts as one unknown address.
  */
+/** Stands for every visitor at once, so nothing per-address may be keyed by it. */
+export const UNKNOWN_ADDRESS = "unknown";
+
 export function clientIp(headers: HeaderReader): string {
-  if (!process.env.VERCEL && process.env.TRUST_PROXY_HEADERS !== "1") return "unknown";
+  if (!process.env.VERCEL && process.env.TRUST_PROXY_HEADERS !== "1") return UNKNOWN_ADDRESS;
   const ip =
     headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ||
     headers.get("x-real-ip")?.trim() ||
     headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    "unknown";
+    UNKNOWN_ADDRESS;
   return ip.slice(0, 64);
 }
 

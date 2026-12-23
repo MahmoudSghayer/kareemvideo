@@ -14,7 +14,7 @@ import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as storageCors } from "@/app/api/admin/system/storage-cors/route";
 import { markAttemptSuccess, reserveAttempt } from "@/lib/auth/rate-limit";
-import { rateLimitSubject } from "@/lib/content/rate-limit";
+import { rateLimitSubject, takeRateLimit } from "@/lib/content/rate-limit";
 import {
   createSession,
   findSession,
@@ -45,8 +45,16 @@ import {
 import { getStorage } from "@/lib/storage/client";
 import { POST as changePinRoute } from "@/app/api/admin/auth/change-pin/route";
 import { POST as revokeOthersRoute } from "@/app/api/admin/auth/sessions/revoke-others/route";
+import { GET as sessionsRoute } from "@/app/api/admin/auth/sessions/route";
+import { GET as healthRoute } from "@/app/api/admin/system/health/route";
 import { GET as downloadRoute, HEAD as downloadHead } from "@/app/api/downloads/file/[fileId]/route";
-import { runHousekeeping, tombstoneStalePending } from "@/lib/content/admin/housekeeping";
+import {
+  claimCleanup,
+  forgetCleanupAttempt,
+  runDeferredCleanup,
+  runHousekeeping,
+  tombstoneStalePending,
+} from "@/lib/content/admin/housekeeping";
 import { checkStorage } from "@/lib/storage/health";
 import { abortUpload, completeUpload, createUpload, signParts } from "@/lib/storage/uploads";
 
@@ -159,7 +167,10 @@ describe.skipIf(!enabled)("integration", () => {
     await markAssetsDeleting(getDb(), assets.map((a) => a.id));
     await purgeDeletingAssets(1000);
     await closeDb();
-    await admin!.unsafe(`DROP DATABASE ${database} WITH (FORCE)`);
+    // Forcing fails on an autovacuum worker this role may not signal; a plain drop cancels it itself.
+    await admin!
+      .unsafe(`DROP DATABASE ${database}`)
+      .catch(() => admin!.unsafe(`DROP DATABASE ${database} WITH (FORCE)`));
     await admin!.end();
     vi.unstubAllEnvs();
   });
@@ -407,6 +418,36 @@ describe.skipIf(!enabled)("integration", () => {
       expect(await listActiveSessions()).toHaveLength(1);
     });
 
+    it.each([
+      ["keeps the old expiry without the code", revokeOthersRoute, {}, true],
+      ["starts afresh with the code", changePinRoute,
+        { currentPin: "5829314076", newPin: "7741029385" }, false],
+    ] as const)("%s", async (_name, route, body, keeps) => {
+      const mine = await login("5829314076", origin);
+      const { id } = (await findSession(mine.token))!;
+      await getDb()
+        .update(schema.adminSessions)
+        .set({ expiresAt: sql`now() + interval '1 hour'` })
+        .where(eq(schema.adminSessions.id, id));
+      const before = (await findSession(mine.token))!.expiresAt.getTime();
+      const response = await route(
+        new NextRequest("http://localhost/api/admin/auth", {
+          method: "POST",
+          headers: {
+            host: "localhost",
+            origin: "http://localhost",
+            cookie: `ka_session=${mine.token}`,
+          },
+          body: JSON.stringify(body),
+        }),
+        { params: {} },
+      );
+      const token = response.headers.getSetCookie()[0]!.split(";")[0]!.split("=")[1]!;
+      const after = (await findSession(token))!.expiresAt.getTime();
+      if (keeps) expect(after).toBe(before);
+      else expect(after - before).toBeGreaterThan(5 * 24 * 60 * 60 * 1000);
+    });
+
     it("keeps at most 20 and drops ones unused for 400 days", async () => {
       const oldest = await createDevice();
       await getDb()
@@ -554,6 +595,41 @@ describe.skipIf(!enabled)("integration", () => {
       });
     });
 
+    async function corsRequest(origins?: string[]) {
+      const { token } = await createSession({ ip: "10.0.0.7", userAgent: null });
+      const send = vi.spyOn(getStorage().s3, "send").mockImplementation((async () => ({})) as never);
+      const response = await storageCors(
+        new NextRequest("http://localhost/api/admin/system/storage-cors", {
+          method: "POST",
+          headers: { host: "localhost", origin: "http://localhost", cookie: `ka_session=${token}` },
+          body: JSON.stringify({ origins }),
+        }),
+        { params: {} },
+      );
+      const sent = [...send.mock.calls];
+      send.mockRestore();
+      return { response, sent };
+    }
+
+    it.each([
+      ["the request's own origin by default", undefined, ["http://localhost"]],
+      ["the site's address", ["https://kareem.video/"], ["https://kareem.video"]],
+    ])("sets the storage CORS rule for %s", async (_name, origins, expected) => {
+      const { response, sent } = await corsRequest(origins);
+      expect((await response.json()).data).toEqual({ origins: expected });
+      expect(sent.length).toBeGreaterThan(0);
+    });
+
+    it.each(["https://evil.example", "http://kareem.video", "https://kareem.video.evil.example"])(
+      "refuses to open the buckets to %s",
+      async (origin) => {
+        const { response, sent } = await corsRequest(["http://localhost", origin]);
+        expect(response.status).toBe(400);
+        expect((await response.json()).error).toMatchObject({ code: "origin_not_allowed" });
+        expect(sent).toHaveLength(0);
+      },
+    );
+
     it("completes a multipart upload and serves it only through a presigned URL", async () => {
       const body = randomBytes(65 * MB);
       const { asset, upload } = await createUpload({
@@ -591,7 +667,7 @@ describe.skipIf(!enabled)("integration", () => {
       expect((await fetch(anonymous)).status).toBe(403);
     });
 
-    it("aborts an incomplete multipart upload on a wrong-size part", async () => {
+    it("refuses an incomplete multipart upload and leaves it for the client to abort", async () => {
       const { asset } = await createUpload({
         purpose: "download-file",
         filename: "b.zip",
@@ -603,7 +679,58 @@ describe.skipIf(!enabled)("integration", () => {
       expect(wrong.status).toBe(403);
       expect(await errorOf(signParts(asset.id, [6]))).toMatchObject({ status: 400 });
       expect(await errorOf(completeUpload(asset.id))).toMatchObject({ status: 422 });
+      expect((await assetRow(asset.id))!.status).toBe("pending");
+      await abortUpload(asset.id);
       expect(await assetRow(asset.id)).toBeUndefined();
+    });
+
+    /** A multipart upload with every part stored: the smallest storage accepts. */
+    async function twoParts() {
+      const { asset } = await createUpload({
+        purpose: "download-file",
+        filename: "two.zip",
+        contentType: "",
+        size: 65 * MB,
+      });
+      await getDb()
+        .update(schema.mediaAssets)
+        .set({ sizeBytes: 5 * MB + 1, partSize: 5 * MB, partCount: 2 })
+        .where(eq(schema.mediaAssets.id, asset.id));
+      for (const part of (await signParts(asset.id, [1, 2])).parts) {
+        await fetch(part.url, { method: "PUT", body: new Uint8Array(part.size) });
+      }
+      return { id: asset.id, etags: await storedParts(asset.id) };
+    }
+
+    // What storage answers while another instance is assembling the file, or has not shown it yet.
+    it.each([
+      ["lists no parts", ListPartsCommand, async () => ({ Parts: [] })],
+      [
+        "has no object yet",
+        HeadObjectCommand,
+        async () => Promise.reject(Object.assign(new Error("x"), { name: "NotFound" })),
+      ],
+    ] as const)("keeps the upload when storage %s", async (_name, Command, answer) => {
+      const { id, etags } = await twoParts();
+      const s3 = getStorage().s3;
+      const real = s3.send.bind(s3) as (command: unknown) => Promise<object>;
+      const send = vi.spyOn(s3, "send").mockImplementation((async (command: unknown) =>
+        command instanceof Command ? answer() : real(command)) as never);
+      expect(await errorOf(completeUpload(id, undefined, etags))).toMatchObject({ status: 422 });
+      send.mockRestore();
+      expect((await assetRow(id))!.status).toBe("pending");
+      expect((await completeUpload(id, undefined, etags)).asset.status).toBe("ready");
+    });
+
+    it("lets parallel completes of one upload take turns", async () => {
+      const { id, etags } = await twoParts();
+      const send = vi.spyOn(getStorage().s3, "send");
+      const results = await Promise.all(
+        Array.from({ length: 8 }, () => completeUpload(id, undefined, etags)),
+      );
+      expect(results.map((r) => r.asset.status)).toEqual(Array(8).fill("ready"));
+      expect(send.mock.calls.filter(([c]) => c instanceof ListPartsCommand)).toHaveLength(1);
+      send.mockRestore();
     });
 
     it("purges tombstones but never an object that is still referenced", async () => {
@@ -734,7 +861,7 @@ describe.skipIf(!enabled)("integration", () => {
       );
       expect(await errorOf(completeUpload(asset.id))).toMatchObject({
         status: 422,
-        code: "upload_verification_failed",
+        code: "upload_headers_mismatch",
       });
       expect(await assetRow(asset.id)).toBeUndefined();
       expect(await objectExists(publicBucket, key)).toBe(false);
@@ -755,6 +882,58 @@ describe.skipIf(!enabled)("integration", () => {
       );
       expect(await errorOf(completeUpload(asset.id))).toMatchObject({ status: 422 });
       expect(await objectExists(publicBucket, key)).toBe(false);
+    });
+
+    /** What storage holds after writing the object with these headers, bypassing the link. */
+    async function storedWith(headers: { CacheControl?: string; ContentDisposition?: string }) {
+      const { asset } = await single(64);
+      const key = (await assetRow(asset.id))!.storageKey;
+      await getStorage().s3.send(
+        new PutObjectCommand({ Bucket: publicBucket, Key: key, Body: png(64), ...headers }),
+      );
+      return { asset, key };
+    }
+
+    it("accepts no Cache-Control at all", async () => {
+      const { asset } = await storedWith({});
+      expect((await completeUpload(asset.id)).asset.status).toBe("ready");
+    });
+
+    // Simulated: what a provider might report for the value it was sent.
+    it.each(["Public , Max-Age = 14400", "public,max-age=14400 "])(
+      "accepts a Cache-Control reported as %j",
+      async (reported) => {
+        const { asset } = await storedWith({});
+        const s3 = getStorage().s3;
+        const real = s3.send.bind(s3) as (command: unknown) => Promise<object>;
+        const send = vi.spyOn(s3, "send").mockImplementation((async (command: unknown) => {
+          const output = await real(command);
+          return command instanceof HeadObjectCommand
+            ? { ...output, CacheControl: reported }
+            : output;
+        }) as never);
+        expect((await completeUpload(asset.id)).asset.status).toBe("ready");
+        send.mockRestore();
+      },
+    );
+
+    it.each([
+      ["Cache-Control", { CacheControl: "max-age=31536000" }],
+      ["Content-Disposition", { ContentDisposition: "inline" }],
+    ])("says and logs which header differed (%s)", async (name, headers) => {
+      const { asset, key } = await storedWith(headers);
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      const error = (await errorOf(completeUpload(asset.id))) as Error & { code?: string };
+      const logged = log.mock.calls.flat().join(" ");
+      log.mockRestore();
+      expect(error.code).toBe("upload_headers_mismatch");
+      expect(error.message).toContain("storage service stored different headers than were requested");
+      expect(error.message).toContain(name);
+      expect(logged).toContain(name);
+      expect(logged).toContain(Object.values(headers)[0]);
+      expect(logged).toContain(name === "Cache-Control" ? "public, max-age=14400" : "(none)");
+      expect(await objectExists(publicBucket, key)).toBe(false);
+      expect(await assetRow(asset.id)).toBeUndefined();
     });
 
     async function multipart() {
@@ -805,7 +984,11 @@ describe.skipIf(!enabled)("integration", () => {
       const row = (await assetRow(asset.id))!;
       expect(row.etag).toBeTruthy();
       const fileId = await publish(asset.id);
-      expect((await visit(fileId)).status).toBe(302);
+      const redirect = await visit(fileId);
+      expect(redirect.status).toBe(302);
+      // The stored object says `public`; a private download must not be kept by any cache.
+      const served = await fetch(redirect.headers.get("location")!);
+      expect(served.headers.get("cache-control")).toBe("private, no-store");
 
       await overwrite(privateBucket, row.storageKey, Buffer.alloc(32, "b"));
       const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -867,6 +1050,57 @@ describe.skipIf(!enabled)("integration", () => {
       expect(await count()).toBe(2);
     });
 
+    it("counts every download when no address can be known", async () => {
+      vi.stubEnv("TRUST_PROXY_HEADERS", "");
+      vi.stubEnv("VERCEL", "");
+      const { asset, upload } = await single(16, "download-file");
+      await put(upload.url, upload.headers, Buffer.alloc(16, "a"));
+      await completeUpload(asset.id);
+      const fileId = await publish(asset.id);
+      const request = () =>
+        downloadRoute(
+          new NextRequest(`http://localhost/api/downloads/file/${fileId}`, {
+            headers: { "user-agent": "Mozilla/5.0" },
+          }),
+          { params: { fileId } },
+        );
+      for (let i = 0; i < 70; i++) expect((await request()).status).toBe(302);
+      const [row] = await getDb()
+        .select()
+        .from(schema.downloadFiles)
+        .where(eq(schema.downloadFiles.id, fileId));
+      expect(row!.downloadCount).toBe(70);
+      vi.stubEnv("TRUST_PROXY_HEADERS", "1");
+    });
+
+    it("keeps only the global cap for an unknown address", async () => {
+      const options = { limit: 2, windowSeconds: 60, globalLimit: 4 };
+      const take = async (ip: string) => (await takeRateLimit("probe", ip, options)).allowed;
+      for (let i = 0; i < 4; i++) expect(await take("unknown")).toBe(true);
+      expect(await take("unknown")).toBe(false);
+    });
+
+    it.each([
+      ["1", "seen"],
+      ["", "unknown"],
+    ])("tells the dashboard whether addresses are known (%s)", async (trust, expected) => {
+      vi.stubEnv("TRUST_PROXY_HEADERS", trust);
+      vi.stubEnv("VERCEL", "");
+      const { token } = await createSession({ ip: "10.0.0.7", userAgent: null });
+      const response = await healthRoute(
+        new NextRequest("http://localhost/api/admin/system/health", {
+          headers: {
+            host: "localhost",
+            cookie: `ka_session=${token}`,
+            "x-forwarded-for": "203.0.113.9",
+          },
+        }),
+        { params: {} },
+      );
+      expect((await response.json()).data.clientAddress).toBe(expected);
+      vi.stubEnv("TRUST_PROXY_HEADERS", "1");
+    });
+
     it("removes a changed public file and stops publishing its address, once", async () => {
       const make = async () => {
         const { asset, upload } = await single(64);
@@ -904,6 +1138,83 @@ describe.skipIf(!enabled)("integration", () => {
       await resetHousekeeping();
       await runHousekeeping();
       expect(await objectExists(publicBucket, key)).toBe(false);
+    });
+
+    const idleCleanup = async () => {
+      forgetCleanupAttempt();
+      await getDb().delete(schema.siteSettings).where(eq(schema.siteSettings.key, "_cleanup"));
+    };
+    const adminRequest = async (cookie?: string) =>
+      sessionsRoute(
+        new NextRequest("http://localhost/api/admin/auth/sessions", {
+          headers: { host: "localhost", ...(cookie ? { cookie } : {}) },
+        }),
+        { params: {} },
+      );
+    async function recreatedAfterDelete() {
+      const { asset, upload } = await single(64);
+      const key = (await assetRow(asset.id))!.storageKey;
+      await put(upload.url, upload.headers, png(64));
+      await completeUpload(asset.id);
+      await deleteAsset(asset.id);
+      expect((await put(upload.url, upload.headers, png(64))).status).toBe(200);
+      await getDb().update(schema.storageTombstones).set({ deleteAfter: hour });
+      return key;
+    }
+
+    it("cleans up on any signed-in dashboard request, never on an anonymous one", async () => {
+      const key = await recreatedAfterDelete();
+      await idleCleanup();
+      for (const cookie of [undefined, `ka_session=${"A".repeat(43)}`]) {
+        expect((await adminRequest(cookie)).status).toBe(401);
+      }
+      expect(await objectExists(publicBucket, key)).toBe(true);
+      const { token } = await createSession({ ip: "10.0.0.8", userAgent: null });
+      expect((await adminRequest(`ka_session=${token}`)).status).toBe(200);
+      expect(await objectExists(publicBucket, key)).toBe(false);
+    });
+
+    it("lets one caller in ten minutes do the cleanup", async () => {
+      await idleCleanup();
+      const claims = await Promise.all(Array.from({ length: 8 }, () => claimCleanup()));
+      expect(claims.filter(Boolean)).toHaveLength(1);
+      expect(await claimCleanup()).toBe(false);
+      await getDb()
+        .update(schema.siteSettings)
+        .set({ updatedAt: sql`now() - interval '11 minutes'` })
+        .where(eq(schema.siteSettings.key, "_cleanup"));
+      expect(await claimCleanup()).toBe(true);
+    });
+
+    it("asks the database for the slot once per period, however many requests arrive", async () => {
+      await idleCleanup();
+      const insert = vi.spyOn(getDb(), "insert");
+      const claims = () => insert.mock.calls.filter(([t]) => t === schema.siteSettings).length;
+      for (let i = 0; i < 5; i++) await runDeferredCleanup();
+      await Promise.all([runDeferredCleanup(), runDeferredCleanup()]);
+      expect(claims()).toBe(1);
+      const later = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 11 * 60_000);
+      await runDeferredCleanup();
+      await runDeferredCleanup();
+      expect(claims()).toBe(2);
+      later.mockRestore();
+      insert.mockRestore();
+    });
+
+    it("answers the request even when cleanup fails or hangs", async () => {
+      await recreatedAfterDelete();
+      const { token } = await createSession({ ip: "10.0.0.8", userAgent: null });
+      const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+      for (const outcome of [() => Promise.reject(new Error("down")), () => new Promise(() => {})]) {
+        await idleCleanup();
+        const send = vi.spyOn(getStorage().s3, "send").mockImplementation(outcome as never);
+        const started = Date.now();
+        expect((await adminRequest(`ka_session=${token}`)).status).toBe(200);
+        expect(Date.now() - started).toBeLessThan(3000);
+        send.mockRestore();
+      }
+      quiet.mockRestore();
+      await getDb().delete(schema.storageTombstones);
     });
 
     it("deletes again after expiry what a live link may have recreated", async () => {

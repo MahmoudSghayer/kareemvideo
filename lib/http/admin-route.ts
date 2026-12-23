@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { ZodError, type z } from "zod";
 import { readSessionToken } from "@/lib/auth/cookies";
 import { findSession, type AdminSession } from "@/lib/auth/session";
+import { runDeferredCleanup } from "@/lib/content/admin/housekeeping";
 import { DbNotConfiguredError } from "@/lib/db/client";
 import { isDbConfigured } from "@/lib/env";
 import { StorageNotConfiguredError } from "@/lib/storage/errors";
@@ -119,6 +120,8 @@ export function adminRoute<P = Record<string, string>>(
     const token = readSessionToken(req);
     const session = token ? await findSession(token) : null;
     if (!session) throw new HttpError(401, "unauthenticated", "Sign in to continue.");
+    // Here rather than in a layout, which does not run again on client-side navigation.
+    await runDeferredCleanup();
     return handler(req, { params: context?.params, session });
   });
 }

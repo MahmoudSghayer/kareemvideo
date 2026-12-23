@@ -2,7 +2,9 @@ import type { MetadataRoute } from "next";
 import { getCachedPublishedDownloadSlugs } from "@/lib/content/public";
 import { SITE_URL } from "@/lib/site";
 
-export const revalidate = 300;
+// Built per request: a route handler's stored output is not dropped by `revalidateTag` or
+// `revalidatePath` when self-hosted. The query behind it is cached and tagged, so this is cheap.
+export const dynamic = "force-dynamic";
 
 const url = (path: string) => new URL(path, SITE_URL).toString();
 

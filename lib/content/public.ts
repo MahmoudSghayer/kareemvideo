@@ -4,6 +4,7 @@
 // good page on a timed regeneration; right after an admin save there is none, and the request fails.
 import "server-only";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
 import { unstable_cache } from "next/cache";
 import { getDb } from "@/lib/db/client";
 import {
@@ -423,12 +424,20 @@ async function orDefault<T>(name: string, run: () => Promise<T>, fallback: () =>
   }
 }
 
+// An entry that is stale by age is returned once more while it refreshes, during a build too, and
+// a build cannot tell which entries a change has outdated. So each build caches under keys of its
+// own. It still goes through the cache: that is what tags the built page for `revalidateTag`.
+const BUILD_KEY = randomUUID();
+
 // A throwing query is not cached, so an outage never overwrites a good cache entry.
 const cached = <A extends unknown[], T>(name: string, query: (...args: A) => Promise<T>) =>
-  unstable_cache(query, ["content", name], {
+  unstable_cache(query, ["content", name, ...buildKey()], {
     tags: [CONTENT_TAG],
     revalidate: REVALIDATE_SECONDS,
   });
+
+const buildKey = () =>
+  process.env.NEXT_PHASE === "phase-production-build" ? [BUILD_KEY] : [];
 
 const emptyIndex = (): DownloadsIndex => ({ categories: [], items: [] });
 const defaultSettings = (): SiteSettings => DEFAULT_SETTINGS;

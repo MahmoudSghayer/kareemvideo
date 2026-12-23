@@ -38,6 +38,8 @@ const isActive = () =>
 export async function createSession(
   origin: SessionOrigin,
   db: Db | Tx = getDb(),
+  /** Set when replacing a session without the code, so that cannot lengthen its life. */
+  expiresAt?: Date,
 ): Promise<{ token: string; session: AdminSession }> {
   const token = newToken();
   await db
@@ -54,7 +56,7 @@ export async function createSession(
       tokenHash: hashToken(token),
       ip: origin.ip,
       userAgent: origin.userAgent,
-      expiresAt: sql`now() + make_interval(secs => ${SESSION_MAX_AGE_SECONDS})`,
+      expiresAt: expiresAt ?? sql`now() + make_interval(secs => ${SESSION_MAX_AGE_SECONDS})`,
     })
     .returning(columns);
   return { token, session: session as AdminSession };

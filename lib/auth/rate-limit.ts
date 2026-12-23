@@ -3,7 +3,7 @@ import { and, eq, gt, inArray, lt, ne, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import { loginAttempts } from "@/lib/db/schema";
 import { HttpError } from "@/lib/http/errors";
-import { addressKey } from "@/lib/http/request";
+import { addressKey, UNKNOWN_ADDRESS } from "@/lib/http/request";
 
 export const LOCKOUT_WINDOW_SECONDS = 15 * 60;
 export const MAX_FAILURES_PER_IP = 5;
@@ -45,9 +45,13 @@ function failuresSinceSuccess(rows: PriorAttempt[]): number[] {
  */
 export function decideLockout(attempt: AttemptContext, prior: PriorAttempt[]): LockoutDecision {
   let limits: [ages: number[], limit: number][];
+  // Without an address, a per-address count would be one count for every visitor.
+  const known = attempt.ip !== UNKNOWN_ADDRESS;
   if (attempt.kind === "setup") {
-    const own = prior.filter((r) => r.kind === "setup" && r.ip === attempt.ip);
-    limits = [[failuresSinceSuccess(own), MAX_FAILURES_PER_IP]];
+    const setups = prior.filter((r) => r.kind === "setup");
+    limits = known
+      ? [[failuresSinceSuccess(setups.filter((r) => r.ip === attempt.ip)), MAX_FAILURES_PER_IP]]
+      : [[setups.filter((r) => !r.success).map((r) => r.ageSeconds), MAX_FAILURES_GLOBAL]];
   } else {
     const pinAttempts = prior.filter((r) => PIN_KINDS.includes(r.kind));
     if (attempt.deviceId !== null) {
@@ -55,10 +59,9 @@ export function decideLockout(attempt: AttemptContext, prior: PriorAttempt[]): L
       limits = [[failuresSinceSuccess(own), MAX_FAILURES_PER_DEVICE]];
     } else {
       const own = pinAttempts.filter((r) => r.ip === attempt.ip);
-      limits = [
-        [failuresSinceSuccess(own), MAX_FAILURES_PER_IP],
-        [pinAttempts.filter((r) => !r.success).map((r) => r.ageSeconds), MAX_FAILURES_GLOBAL],
-      ];
+      const all = pinAttempts.filter((r) => !r.success).map((r) => r.ageSeconds);
+      limits = [[all, MAX_FAILURES_GLOBAL]];
+      if (known) limits.push([failuresSinceSuccess(own), MAX_FAILURES_PER_IP]);
     }
   }
 

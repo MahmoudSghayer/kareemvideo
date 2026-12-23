@@ -7,6 +7,7 @@ import { social } from "@/lib/site";
 export const runtime = "nodejs";
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const ONE_ADDRESS_RE = /^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$/;
 // Room for every field at its limit, even fully \u-escaped.
 const MAX_BODY_BYTES = 64 * 1024;
 const MAX_LENGTH = { name: 100, email: 200, type: 100, message: 5000 };
@@ -22,6 +23,23 @@ function escapeHtml(s: string): string {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+// Mail service errors can quote the recipient, which does not belong in a log.
+const withoutAddresses = (s: string) => s.replace(/[^\s"'()<>,;:]+@[^\s"'()<>,;:]+/g, "[address]");
+
+let warned = false;
+/**
+ * Not the address shown on the site: until the sending domain is verified, the fallback sender
+ * reaches only the mail account's own address, which is what these two settings are for.
+ */
+function inbox(): string {
+  const set = process.env.CONTACT_INBOX?.trim();
+  if (!set) return social.inbox;
+  if (ONE_ADDRESS_RE.test(set)) return set;
+  if (!warned) console.warn("CONTACT_INBOX is not a single email address; using the built-in inbox.");
+  warned = true;
+  return social.inbox;
 }
 
 export async function POST(req: Request) {
@@ -52,11 +70,19 @@ export async function POST(req: Request) {
   // Bot filled the honeypot — pretend success, send nothing.
   if (honeypot) return NextResponse.json({ ok: true });
 
-  const tooLong = Object.entries({ name, email, type, message }).some(
-    ([key, value]) => value.length > MAX_LENGTH[key as keyof typeof MAX_LENGTH],
-  );
-  if (tooLong || !name || !message || !EMAIL_RE.test(email)) {
-    return NextResponse.json({ ok: false, error: "Please fill in all fields correctly." }, { status: 400 });
+  // In the order the form shows them; the first one at fault is named.
+  const valid = {
+    name: name !== "" && name.length <= MAX_LENGTH.name,
+    email: EMAIL_RE.test(email) && email.length <= MAX_LENGTH.email,
+    type: type.length <= MAX_LENGTH.type,
+    message: message !== "" && message.length <= MAX_LENGTH.message,
+  };
+  const invalid = Object.entries(valid).find(([, ok]) => !ok)?.[0];
+  if (invalid) {
+    return NextResponse.json(
+      { ok: false, error: "Please fill in all fields correctly.", field: invalid },
+      { status: 400 },
+    );
   }
 
   const rate = await takeRateLimit("contact", clientIp(req.headers), {
@@ -101,7 +127,7 @@ export async function POST(req: Request) {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ from, to: [social.inbox], reply_to: email, subject, html, text }),
+      body: JSON.stringify({ from, to: [inbox()], reply_to: email, subject, html, text }),
     });
 
   try {
@@ -111,19 +137,19 @@ export async function POST(req: Request) {
     // still deliver to the account's own inbox, so briefs never get lost.
     if (!res.ok) {
       const firstDetail = await res.text().catch(() => "");
-      console.warn("Resend primary send failed, falling back", res.status, firstDetail);
+      console.warn("Resend primary send failed, falling back", res.status, withoutAddresses(firstDetail));
       res = await sendFrom("Kareem.video Contact <onboarding@resend.dev>");
     }
 
     if (!res.ok) {
       const detail = await res.text().catch(() => "");
-      console.error("Resend error", res.status, detail);
+      console.error("Resend error", res.status, withoutAddresses(detail));
       return NextResponse.json({ ok: false, error: "Could not send right now. Please email me directly." }, { status: 502 });
     }
 
     return NextResponse.json({ ok: true });
   } catch (e) {
-    console.error("Contact route error", e);
+    console.error("Contact route error", withoutAddresses(String(e)));
     return NextResponse.json({ ok: false, error: "Could not send right now. Please email me directly." }, { status: 500 });
   }
 }

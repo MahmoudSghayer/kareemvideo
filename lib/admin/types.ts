@@ -17,8 +17,9 @@ export interface AttemptDTO {
 }
 
 export interface HealthDTO {
-  db: { ok: boolean; latencyMs: number };
+  db: { ok: boolean; latencyMs: number; error?: string };
   storage: StorageHealth;
   setupTokenPresent: boolean;
+  clientAddress: "seen" | "unknown";
   uploadLimits: { imageBytes: number; videoBytes: number; downloadBytes: number };
 }

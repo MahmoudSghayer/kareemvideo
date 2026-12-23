@@ -205,6 +205,7 @@ export async function presignDownload(
       Key: asset.storageKey,
       ResponseContentDisposition: attachmentDisposition(filename),
       ResponseContentType: "application/octet-stream",
+      ResponseCacheControl: "private, no-store",
     }),
     { expiresIn: expiresInSeconds },
   );
