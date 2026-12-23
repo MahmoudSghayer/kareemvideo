@@ -367,7 +367,7 @@ describe.skipIf(!enabled)("content HTTP contract", () => {
       expect(html).not.toContain(`href="${settings.general.behanceProfileUrl}"`);
       const ld = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)![1]!;
       const person = JSON.parse(ld);
-      expect([person.email, person.sameAs]).toEqual([undefined, []]);
+      expect([person.email, "sameAs" in person]).toEqual([undefined, false]);
       // The form itself stays.
       expect(html).toContain('name="message"');
     } finally {

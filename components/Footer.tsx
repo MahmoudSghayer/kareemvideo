@@ -38,6 +38,7 @@ export function Footer() {
             data-parallax="-0.08"
             data-parallax-max="28"
             data-foot-word
+            data-logotype
           >
             KAREEM
             <br />

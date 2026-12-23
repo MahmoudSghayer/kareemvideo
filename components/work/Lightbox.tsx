@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { inLang } from "@/components/util/inLang";
 import { useLang } from "@/providers/LangProvider";
 import { useSmoothScroll } from "@/providers/LenisProvider";
 import { cutAction, linkLabelKey } from "./ProjectCard";
@@ -334,9 +335,7 @@ export function Lightbox({
                 <bdi>{item.metaLine}</bdi>
               </div>
             ) : null}
-            <h2 id="lb-title" dir="auto">
-              {item.title}
-            </h2>
+            <h2 id="lb-title">{inLang(item.title, lang)}</h2>
             {item.tags.length ? (
               <ul data-lb-tags>
                 {item.tags.map((tag, i) => (
@@ -348,9 +347,7 @@ export function Lightbox({
           {item.description || item.externalUrl ? (
             <div>
               {item.description ? (
-                <p data-lb-desc dir="auto">
-                  {item.description}
-                </p>
+                <p data-lb-desc>{inLang(item.description, lang)}</p>
               ) : null}
               {item.externalUrl ? (
                 <a data-lb-link href={item.externalUrl} target="_blank" rel="noopener">

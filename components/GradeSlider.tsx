@@ -239,7 +239,7 @@ export function GradeSlider() {
           <Image
             src={portrait}
             placeholder="blur"
-            alt="Graded frame"
+            alt={t("grade_alt_graded")}
             fill
             draggable={false}
             sizes="(max-width: 1330px) 90vw, 1200px"
@@ -258,7 +258,7 @@ export function GradeSlider() {
             <Image
               src={portrait}
             placeholder="blur"
-              alt="Ungraded frame"
+              alt={t("grade_alt_raw")}
               fill
               draggable={false}
               sizes="(max-width: 1330px) 90vw, 1200px"

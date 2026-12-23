@@ -39,7 +39,7 @@ export function FeaturedDownloads({ items }: { items: PublicDownloadCard[] }) {
       </div>
       <Reveal style={{ display: "flex", justifyContent: "center", marginTop: 36 }}>
         <TransitionLink href="/downloads" data-dlghost data-btn data-magnetic>
-          {t("dl_browse")} <span data-arrow data-dlarrow>→</span>
+          {t("dl_browse")} <span data-arrow data-dlarrow data-fwd>→</span>
         </TransitionLink>
       </Reveal>
     </section>

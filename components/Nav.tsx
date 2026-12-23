@@ -159,6 +159,7 @@ export function Nav({ hasDownloads }: { hasDownloads: boolean }) {
           style={{ display: "flex", alignItems: "center", gap: 10 }}
         >
           <span
+            data-logotype
             style={{
               fontFamily: "var(--font-anton), sans-serif",
               fontSize: 22,

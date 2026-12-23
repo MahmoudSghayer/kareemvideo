@@ -9,9 +9,8 @@
   text-transform: uppercase; color: #8A8F98;
 }
 [dir="rtl"] [data-dllabel] { font-family: var(--font-archivo), sans-serif; letter-spacing: 0; font-size: 12.5px; }
-[data-own] { unicode-bidi: plaintext; overflow-wrap: anywhere; }
+[data-own] { overflow-wrap: anywhere; }
 [dir="rtl"] [data-own] { text-align: right; }
-[dir="rtl"] [data-dlarrow] { display: inline-block; transform: scaleX(-1); }
 [data-dlarrow] { display: inline-block; }
 
 /* ---------- poster ---------- */

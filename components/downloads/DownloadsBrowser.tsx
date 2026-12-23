@@ -6,6 +6,7 @@ import { SectionTag } from "@/components/util/SectionTag";
 import { SplitHeading } from "@/components/util/SplitHeading";
 import { Aurora } from "@/components/util/Aurora";
 import { Reveal } from "@/components/util/Reveal";
+import { localized } from "@/components/util/inLang";
 import { useLang } from "@/providers/LangProvider";
 import type { PublicCategory, PublicDownloadCard } from "@/lib/content/types";
 import { DownloadCard } from "./DownloadCard";
@@ -80,8 +81,8 @@ export function DownloadsBrowser({
   });
   const featured = shown.filter((c) => c.isFeatured);
   const rest = shown.filter((c) => !c.isFeatured);
-  const chips = [{ slug: "", label: t("dl_all") }].concat(
-    categories.map((c) => ({ slug: c.slug, label: (lang === "ar" && c.nameAr) || c.name })),
+  const chips = [{ slug: "", label: t("dl_all") as React.ReactNode }].concat(
+    categories.map((c) => ({ slug: c.slug, label: localized(lang, c.name, c.nameAr) })),
   );
 
   return (

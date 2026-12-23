@@ -256,7 +256,7 @@ export function Contact({
               data-cursor="send"
             >
               <span data-form-btn-label>{t(sending ? "form_sending" : "form_send")}</span>
-              <svg data-arrow width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <svg data-arrow data-fwd width="16" height="16" viewBox="0 0 16 16" fill="none">
                 <path d="M1 8H15M15 8L8 1M15 8L8 15" stroke="#08090C" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </button>

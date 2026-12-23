@@ -3,6 +3,7 @@
 import "./downloads.css";
 import Image from "next/image";
 import { TransitionLink } from "@/components/transition/TransitionLink";
+import { inLang, localized } from "@/components/util/inLang";
 import { useLang } from "@/providers/LangProvider";
 import type { PublicDownloadCard } from "@/lib/content/types";
 import { DownloadButton, DownloadGlyph } from "./DownloadButton";
@@ -23,7 +24,7 @@ export function DownloadCard({
   const { t, lang } = useLang();
   const wide = variant === "wide";
   const href = `/downloads/${card.slug}`;
-  const category = card.category && ((lang === "ar" && card.category.nameAr) || card.category.name);
+  const category = card.category && localized(lang, card.category.name, card.category.nameAr);
   const version = card.currentVersion;
 
   return (
@@ -61,8 +62,8 @@ export function DownloadCard({
             </span>
           )}
         </div>
-        <Heading data-dltitle data-own>{card.title}</Heading>
-        {card.summary && <p data-dlsummary data-own>{card.summary}</p>}
+        <Heading data-dltitle data-own>{inLang(card.title, lang)}</Heading>
+        {card.summary && <p data-dlsummary data-own>{inLang(card.summary, lang)}</p>}
         <div data-dlfoot>
           {version && (
             <div data-dlmeta>

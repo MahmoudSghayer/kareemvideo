@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { TransitionLink } from "@/components/transition/TransitionLink";
 import { Aurora } from "@/components/util/Aurora";
 import { Reveal } from "@/components/util/Reveal";
+import { inLang, localized } from "@/components/util/inLang";
 import { useLang } from "@/providers/LangProvider";
 import type { I18nKey } from "@/lib/i18n";
 import type { PublicDownloadDetail, PublicDownloadFile } from "@/lib/content/types";
@@ -36,7 +37,7 @@ function useStickyTop(ref: React.RefObject<HTMLElement>) {
 }
 
 function FileRow({ file }: { file: PublicDownloadFile }) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   return (
     <li data-dlfile>
       <span data-dlfileicon aria-hidden="true">
@@ -45,7 +46,7 @@ function FileRow({ file }: { file: PublicDownloadFile }) {
         </svg>
       </span>
       <span data-dlfiletext>
-        <strong data-own>{fileName(file)}</strong>
+        <strong data-own>{inLang(fileName(file), lang)}</strong>
         <span dir="ltr">
           {[file.platform, formatBytes(file.sizeBytes)].filter(Boolean).join(" · ")}
         </span>
@@ -61,8 +62,7 @@ export function DownloadView({ download }: { download: PublicDownloadDetail }) {
   const { t, lang } = useLang();
   const { currentVersion, versions, fileTypeLabel, downloadCount, description } = download;
   const current = versions.find((v) => v.isCurrent) ?? versions[0];
-  const category =
-    download.category && ((lang === "ar" && download.category.nameAr) || download.category.name);
+  const category = download.category && localized(lang, download.category.name, download.category.nameAr);
   const primary = current?.files.find((f) => f.id === currentVersion?.primaryFileId) ?? current?.files[0];
   const docs = webLink(download.docsUrl);
   const github = webLink(download.githubUrl);
@@ -85,13 +85,13 @@ export function DownloadView({ download }: { download: PublicDownloadDetail }) {
   const type = [dottedType(fileTypeLabel), named ? null : ext]
     .filter(Boolean)
     .join(" · ");
-  const facts: [I18nKey, string][] = currentVersion
+  const facts: [I18nKey, React.ReactNode][] = currentVersion
     ? [
         ["dl_version", versionLabel(currentVersion.version)],
         ["dl_size", formatBytes(currentVersion.totalSizeBytes)],
         ["dl_type", type],
         ["dl_updated", formatDate(currentVersion.releasedAt, lang)],
-        ...(category ? [["dl_category", category] as [I18nKey, string]] : []),
+        ...(category ? [["dl_category", category] as [I18nKey, React.ReactNode]] : []),
         ...(downloadCount !== null
           ? [["dl_downloads", countText(downloadCount, lang, t)] as [I18nKey, string]]
           : []),
@@ -118,8 +118,8 @@ export function DownloadView({ download }: { download: PublicDownloadDetail }) {
             {category && <span aria-hidden="true"> · </span>}
             <span dir="ltr">{dottedType(fileTypeLabel)}</span>
           </div>
-          <h1 data-own>{download.title}</h1>
-          {download.summary && <p data-own>{download.summary}</p>}
+          <h1 data-own>{inLang(download.title, lang)}</h1>
+          {download.summary && <p data-own>{inLang(download.summary, lang)}</p>}
         </header>
 
         <aside ref={panelRef} data-dlpanel data-panel data-spot>
@@ -165,12 +165,12 @@ export function DownloadView({ download }: { download: PublicDownloadDetail }) {
             <div data-dllinks>
               {docs && (
                 <a href={docs} target="_blank" rel="noopener" data-dlghost>
-                  {t("dl_docs")} <span data-dlarrow>↗</span>
+                  {t("dl_docs")} <span>↗</span>
                 </a>
               )}
               {github && (
                 <a href={github} target="_blank" rel="noopener" data-dlghost>
-                  {t("dl_github")} <span data-dlarrow>↗</span>
+                  {t("dl_github")} <span>↗</span>
                 </a>
               )}
             </div>
@@ -228,7 +228,7 @@ export function DownloadView({ download }: { download: PublicDownloadDetail }) {
       {primary && currentVersion && (
         <div data-dlbar data-show={mainAway || undefined}>
           <span data-dlbartext>
-            <strong data-own>{download.title}</strong>
+            <strong data-own>{inLang(download.title, lang)}</strong>
             <span dir="ltr">
               {versionLabel(currentVersion.version)} · {formatBytes(primary.sizeBytes)}
             </span>

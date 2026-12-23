@@ -2,6 +2,7 @@ import { SITE_URL } from "./site";
 import type { SiteSettings } from "./content/types";
 
 export function personJsonLd({ general, social }: SiteSettings) {
+  const links = [social.behance, social.instagram, social.tiktok, social.linkedin].filter(Boolean);
   return {
     "@context": "https://schema.org",
     "@type": "Person",
@@ -22,6 +23,6 @@ export function personJsonLd({ general, social }: SiteSettings) {
       "Cinematic Editing",
       "AI Video Production",
     ],
-    sameAs: [social.behance, social.instagram, social.tiktok, social.linkedin].filter(Boolean),
+    sameAs: links.length ? links : undefined,
   };
 }

@@ -1,19 +1,20 @@
+import { inLang } from "@/components/util/inLang";
+import { useOptionalLang } from "@/providers/LangProvider";
 import { parseDescription, type Span } from "./description";
 
 function Spans({ spans }: { spans: Span[] }) {
-  return (
-    <>
-      {spans.map((span, i) =>
-        span.type === "link" ? (
-          <a key={i} href={span.href} target="_blank" rel="nofollow noopener" dir="ltr">
-            {span.href}
-          </a>
-        ) : (
-          span.text
-        ),
-      )}
-    </>
+  const { lang } = useOptionalLang();
+  const words = spans.map((span) => (span.type === "link" ? "" : span.text)).join("");
+  const content = spans.map((span, i) =>
+    span.type === "link" ? (
+      <a key={i} href={span.href} target="_blank" rel="nofollow noopener" dir="ltr">
+        {span.href}
+      </a>
+    ) : (
+      span.text
+    ),
   );
+  return <>{inLang(words, lang, content)}</>;
 }
 
 export function RichText({ text }: { text: string }) {

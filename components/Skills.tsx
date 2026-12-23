@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { localized } from "@/components/util/inLang";
 import { useLang } from "@/providers/LangProvider";
 import { Reveal } from "@/components/util/Reveal";
 import { SectionTag } from "@/components/util/SectionTag";
@@ -159,7 +160,7 @@ export function Skills({
                     background: "#0E1015",
                   }}
                 >
-                  {(lang === "ar" && c.ar) || c.en}
+                  {localized(lang, c.en, c.ar)}
                 </span>
               ))}
             </div>
