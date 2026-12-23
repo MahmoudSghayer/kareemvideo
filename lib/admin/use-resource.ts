@@ -1,0 +1,67 @@
+"use client";
+
+// Client data that may need refetching. Seed it from the server component so nothing flashes:
+//
+//   const list = useResource<Item[]>("/api/admin/items", { initialData: props.items });
+//   list.mutate((items) => items.filter((i) => i.id !== id));  // optimistic
+//   await list.reload();
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, isAbortError, type ApiError } from "./api";
+
+export interface Resource<T> {
+  data: T | undefined;
+  error: ApiError | null;
+  loading: boolean;
+  reload: () => Promise<void>;
+  mutate: (next: T | ((current: T) => T)) => void;
+}
+
+export function useResource<T>(
+  path: string | null,
+  { initialData }: { initialData?: T } = {},
+): Resource<T> {
+  const [data, setData] = useState<T | undefined>(initialData);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [loading, setLoading] = useState(initialData === undefined && path !== null);
+  const controller = useRef<AbortController | null>(null);
+  const seededPath = useRef(initialData === undefined ? null : path);
+
+  const reload = useCallback(async () => {
+    if (path === null) return;
+    controller.current?.abort();
+    const current = new AbortController();
+    controller.current = current;
+    setLoading(true);
+    try {
+      const next = await api.get<T>(path, { signal: current.signal });
+      setData(next);
+      setError(null);
+    } catch (cause) {
+      if (isAbortError(cause)) return;
+      setError(cause as ApiError);
+    }
+    if (controller.current === current) setLoading(false);
+  }, [path]);
+
+  useEffect(() => {
+    if (path === null || seededPath.current === path) return;
+    seededPath.current = null;
+    void reload();
+    return () => controller.current?.abort();
+  }, [path, reload]);
+
+  // router.refresh() hands down new server data; adopt it.
+  useEffect(() => {
+    if (initialData !== undefined) setData(initialData);
+  }, [initialData]);
+
+  const mutate = useCallback((next: T | ((current: T) => T)) => {
+    setData((current) => {
+      if (typeof next !== "function") return next;
+      return current === undefined ? current : (next as (value: T) => T)(current);
+    });
+  }, []);
+
+  return { data, error, loading, reload, mutate };
+}
