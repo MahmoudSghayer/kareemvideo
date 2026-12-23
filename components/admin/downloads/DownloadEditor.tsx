@@ -271,7 +271,7 @@ export function DownloadEditor({ initial, categories: initialCategories }: { ini
                 />
               </Field>
               <div className="border-t border-white/[.07] pt-4">
-                <Switch checked={form.isFeatured} onChange={(v) => set("isFeatured", v)} label="Featured" description="Wide card at the top" />
+                <Switch checked={form.isFeatured} onChange={(v) => set("isFeatured", v)} label="Featured" description="Wide card at the top of Downloads, and first in line for the home page" />
               </div>
               <div className="flex flex-col gap-4 border-t border-white/[.07] pt-4">
                 <span className="font-mono text-[11px] font-medium uppercase tracking-[.2em] text-mono">Links · optional</span>

@@ -1,5 +1,6 @@
 import type { Metadata, ResolvingMetadata } from "next";
 import { LangProvider } from "@/providers/LangProvider";
+import { LANG_SCRIPT } from "@/providers/lang-boot";
 import { LenisProvider } from "@/providers/LenisProvider";
 import { MotionProvider } from "@/providers/MotionProvider";
 import { PageTransitionProvider } from "@/components/transition/PageTransition";
@@ -48,6 +49,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
   ]);
   return (
     <>
+      <script dangerouslySetInnerHTML={{ __html: LANG_SCRIPT }} />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(personJsonLd(settings)).replace(/</g, "\\u003c") }}

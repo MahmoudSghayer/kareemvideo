@@ -72,7 +72,7 @@ export function DownloadsManager({ initial, categories }: { initial: DownloadDTO
   );
   const filtered = shown.length !== items.length || Boolean(needle) || status !== "all" || category !== "all";
   const chosen = selected.filter((id) => shown.some((d) => d.id === id));
-  const published = items.filter((d) => d.status === "published").length;
+  const live = items.filter((d) => d.publicState === "live").length;
   const broken = items.filter((d) => d.publicState === "no_files").length;
 
   const setItems = (change: (list: DownloadDTO[]) => DownloadDTO[]) =>
@@ -242,7 +242,7 @@ export function DownloadsManager({ initial, categories }: { initial: DownloadDTO
     <>
       <PageHeader
         number="03"
-        eyebrow={`${items.length} item${items.length === 1 ? "" : "s"} · ${published} published${broken ? ` · ${broken} without files` : ""}`}
+        eyebrow={`${items.length} item${items.length === 1 ? "" : "s"} · ${live} live${broken ? ` · ${broken} without files` : ""}`}
         title="Downloads"
         description="The tools, scripts and packs on your Downloads page. Drag to reorder."
         actions={
@@ -272,9 +272,9 @@ export function DownloadsManager({ initial, categories }: { initial: DownloadDTO
               label="Status"
               value={status}
               onChange={setStatus}
-              options={(["all", "published", "draft", "hidden"] as const).map((value) => ({
+              options={(["all", "published", "draft", "hidden", ...(broken || status === "no_files" ? (["no_files"] as const) : [])] as const).map((value) => ({
                 value,
-                label: { all: "All", published: "Published", draft: "Drafts", hidden: "Hidden" }[value],
+                label: { all: "All", published: "Live", draft: "Drafts", hidden: "Hidden", no_files: "No files yet" }[value],
                 count: items.filter((d) => matchesStatus(d, value)).length,
               }))}
             />

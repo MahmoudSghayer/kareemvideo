@@ -1,11 +1,23 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLang } from "@/providers/LangProvider";
 import { Reveal } from "@/components/util/Reveal";
 import { SectionTag } from "@/components/util/SectionTag";
 import { SplitHeading } from "@/components/util/SplitHeading";
 import type { SiteSettings } from "@/lib/content/types";
+import type { I18nKey } from "@/lib/i18n";
+
+// The limits app/api/contact enforces.
+const MAX_LENGTH = { name: 100, email: 200, message: 5000 };
+const COUNT_FROM = MAX_LENGTH.message * 0.9;
+const FIELD_LABELS: Record<string, I18nKey> = {
+  name: "form_name",
+  email: "form_email",
+  type: "form_type",
+  message: "form_msg",
+};
+type Failure = { key: I18nKey; fields?: string[] };
 
 const mono = { fontFamily: "var(--font-mono), monospace" } as const;
 const anton = "var(--font-anton), sans-serif";
@@ -64,6 +76,10 @@ export function Contact({
   const links = SOCIALS.filter(([key]) => social[key]);
   const { t } = useLang();
   const formRef = useRef<HTMLFormElement | null>(null);
+  // Held as keys, so what is on screen follows the language toggle.
+  const [sending, setSending] = useState(false);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [length, setLength] = useState(0);
 
   // initForm() — focus/blur border, required + email regex validation, success state.
   useEffect(() => {
@@ -79,15 +95,12 @@ export function Contact({
       i.addEventListener("blur", onBlur);
     });
 
-    const errorEl = form.querySelector<HTMLElement>("[data-form-error]");
     const btn = form.querySelector<HTMLButtonElement>("button[type=submit]");
-    const btnLabel = form.querySelector<HTMLElement>("[data-form-btn-label]");
-    const defaultLabel = btnLabel?.textContent || "";
 
     const onSubmit = async (e: SubmitEvent) => {
       e.preventDefault();
-      if (errorEl) errorEl.style.display = "none";
-      let ok = true;
+      setFailure(null);
+      const invalid: string[] = [];
       const name = form.querySelector<HTMLInputElement>("[name=name]");
       const email = form.querySelector<HTMLInputElement>("[name=email]");
       const type = form.querySelector<HTMLSelectElement>("[name=type]");
@@ -100,17 +113,18 @@ export function Contact({
           ((f as HTMLInputElement).type === "email" &&
             !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.value));
         f.style.borderColor = bad ? "#ff4d4d" : "rgba(255,255,255,.14)";
-        if (bad) ok = false;
+        if (bad) invalid.push(f.name);
       });
-      if (!ok) return;
+      if (invalid.length) return setFailure({ key: "form_err_check", fields: invalid });
 
       // sending state
       if (btn) {
         btn.disabled = true;
         btn.style.opacity = "0.75";
       }
-      if (btnLabel) btnLabel.textContent = "Sending…";
+      setSending(true);
 
+      let answer: Failure = { key: "form_err_send" };
       try {
         const res = await fetch("/api/contact", {
           method: "POST",
@@ -123,7 +137,7 @@ export function Contact({
             company: honeypot?.value ?? "",
           }),
         });
-        const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+        const data = (await res.json().catch(() => ({}))) as { ok?: boolean; field?: string };
         if (res.ok && data.ok) {
           form.querySelectorAll<HTMLElement>("[data-field]").forEach((f) => {
             f.style.transition = "opacity .4s, height .4s";
@@ -131,19 +145,18 @@ export function Contact({
           });
           if (btn) btn.style.display = "none";
           if (success) success.style.display = "flex";
-        } else {
-          throw new Error(data.error || "Could not send. Please try again.");
+          return;
         }
-      } catch (err) {
-        if (errorEl) {
-          errorEl.textContent = err instanceof Error ? err.message : "Could not send. Please try again.";
-          errorEl.style.display = "flex";
-        }
-        if (btn) {
-          btn.disabled = false;
-          btn.style.opacity = "1";
-        }
-        if (btnLabel) btnLabel.textContent = defaultLabel;
+        if (res.status === 429) answer = { key: "form_err_rate" };
+        if (data.field && data.field in FIELD_LABELS) answer = { key: "form_err_check", fields: [data.field] };
+      } catch {
+        // Offline or cut off: the general sentence says what to do.
+      }
+      setFailure(answer);
+      setSending(false);
+      if (btn) {
+        btn.disabled = false;
+        btn.style.opacity = "1";
       }
     };
     form.addEventListener("submit", onSubmit);
@@ -236,11 +249,11 @@ export function Contact({
           <Reveal as="form" ref={formRef} data-form style={{ display: "flex", flexDirection: "column", gap: 16 }}>
             <div data-field style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <label style={labelStyle}>{t("form_name")}</label>
-              <input data-input name="name" type="text" placeholder="e.g. Layla Hassan" style={inputStyle} />
+              <input data-input name="name" type="text" maxLength={MAX_LENGTH.name} placeholder="e.g. Layla Hassan" style={inputStyle} />
             </div>
             <div data-field style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <label style={labelStyle}>{t("form_email")}</label>
-              <input data-input name="email" type="email" placeholder="you@studio.com" style={inputStyle} />
+              <input data-input name="email" type="email" maxLength={MAX_LENGTH.email} placeholder="you@studio.com" style={inputStyle} />
             </div>
             <div data-field style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <label style={labelStyle}>{t("form_type")}</label>
@@ -260,9 +273,17 @@ export function Contact({
                 data-input
                 name="message"
                 rows={4}
+                maxLength={MAX_LENGTH.message}
+                aria-describedby={length >= COUNT_FROM ? "brief-count" : undefined}
+                onChange={(e) => setLength(e.target.value.length)}
                 placeholder="Tell me about the footage, the vibe, the deadline…"
                 style={{ ...inputStyle, resize: "vertical", fontFamily: "var(--font-archivo), sans-serif" }}
               />
+              {length >= COUNT_FROM ? (
+                <span id="brief-count" dir="ltr" style={{ ...mono, fontSize: 11, color: "#8A8F98", alignSelf: "flex-end" }}>
+                  {length} / {MAX_LENGTH.message}
+                </span>
+              ) : null}
             </div>
             {/* honeypot — hidden from users, catches bots */}
             <input
@@ -295,7 +316,7 @@ export function Contact({
                 boxShadow: "0 10px 40px rgba(255,106,44,.28)",
               }}
             >
-              <span data-form-btn-label>{t("form_send")}</span>
+              <span data-form-btn-label>{t(sending ? "form_sending" : "form_send")}</span>
               <svg data-arrow width="16" height="16" viewBox="0 0 16 16" fill="none">
                 <path d="M1 8H15M15 8L8 1M15 8L8 15" stroke="#08090C" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
@@ -319,8 +340,9 @@ export function Contact({
             </div>
             <div
               data-form-error
+              role="alert"
               style={{
-                display: "none",
+                display: failure ? "flex" : "none",
                 alignItems: "center",
                 gap: 10,
                 padding: 16,
@@ -330,7 +352,9 @@ export function Contact({
                 color: "#ff9b9b",
                 fontSize: 14,
               }}
-            />
+            >
+              {failure ? [t(failure.key), failure.fields?.map((f) => t(FIELD_LABELS[f] ?? "form_msg")).join(" · ")].filter(Boolean).join(" ") : null}
+            </div>
           </Reveal>
 
           {/* direct */}
@@ -367,7 +391,13 @@ export function Contact({
             <div data-panel style={{ marginTop: 8, padding: "20px 22px", borderRadius: 16 }}>
               <div style={{ ...mono, fontSize: 11, color: "#8A8F98", letterSpacing: ".1em", marginBottom: 6 }}>BASED IN</div>
               <div style={{ fontSize: 16, fontWeight: 600, color: "#F2EFE8" }}>
-                Cairo, Egypt · <span style={{ color: "#8A8F98" }}>available worldwide, remote</span>
+                Cairo, Egypt
+                {available ? (
+                  <>
+                    {" · "}
+                    <span style={{ color: "#8A8F98" }}>available worldwide, remote</span>
+                  </>
+                ) : null}
               </div>
             </div>
           </Reveal>

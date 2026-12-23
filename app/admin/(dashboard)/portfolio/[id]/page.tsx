@@ -15,5 +15,8 @@ export default async function EditCutPage({ params }: { params: { id: string } }
   const ordered = [...items.filter((i) => i.isFeatured), ...items.filter((i) => !i.isFeatured)];
   const index = ordered.findIndex((i) => i.id === params.id);
   if (index < 0) notFound();
-  return <CutEditor key={params.id} item={ordered[index]!} categories={categories} position={index + 1} total={ordered.length} />;
+  // The site numbers only what visitors can see; this cut is counted as if it were already there.
+  const shown = ordered.filter((i) => i.publicState === "live" || i.id === params.id);
+  const onSite = { position: shown.findIndex((i) => i.id === params.id) + 1, total: shown.length };
+  return <CutEditor key={params.id} item={ordered[index]!} categories={categories} position={index + 1} total={ordered.length} onSite={onSite} />;
 }

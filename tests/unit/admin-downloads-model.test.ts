@@ -58,9 +58,11 @@ describe("download form", () => {
     }
   });
 
-  it("files a published download without files under Published, a hidden one under Hidden", () => {
+  it("keeps Live to what visitors get: no files and hidden each have their own filter", () => {
     const state = (publicState: DownloadDTO["publicState"]) => ({ publicState }) as DownloadDTO;
-    expect(matchesStatus(state("no_files"), "published")).toBe(true);
+    expect(matchesStatus(state("live"), "published")).toBe(true);
+    expect(matchesStatus(state("no_files"), "published")).toBe(false);
+    expect(matchesStatus(state("no_files"), "no_files")).toBe(true);
     expect(matchesStatus(state("hidden_category"), "published")).toBe(false);
     expect(matchesStatus(state("hidden_category"), "hidden")).toBe(true);
   });

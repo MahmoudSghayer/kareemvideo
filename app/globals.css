@@ -316,7 +316,7 @@ html.lenis, html.lenis body { height: auto; }
   background:
     radial-gradient(70% 40% at 15% 92%, rgba(255,106,44,.16), transparent 70%),
     radial-gradient(70% 40% at 88% 8%, rgba(51,207,214,.13), transparent 70%),
-    rgba(8,9,12,.98);
+    #08090c;
   visibility: hidden; opacity: 0; transition: opacity .3s, visibility 0s .3s;
 }
 [data-mobilemenu][data-open] { visibility: visible; opacity: 1; transition: opacity .3s; }
@@ -546,4 +546,9 @@ html[data-hidden] *, html[data-hidden] *::before, html[data-hidden] *::after { a
   [data-btn]::after { display: none; }
   [data-proj]:hover [data-proj-pic] { transform: none; }
   [data-lb], [data-lb-stage] { animation: lbFade .2s ease both !important; animation-duration: .2s !important; }
+}
+
+/* An Arabic visitor does not see the server's English while it is being swapped (lang-boot.ts). */
+html[data-lang-pending] #site > :not([data-loader]) {
+  opacity: 0 !important;
 }

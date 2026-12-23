@@ -57,6 +57,21 @@ describe("errors", () => {
     expect(toUploadError(own)).toBe(own);
   });
 
+  it("only calls a picture or video unreal; other files get the server's sentence", () => {
+    const message = "The uploaded file did not match what was announced. Upload it again.";
+    const failed = new ApiError({ status: 422, code: "upload_verification_failed", message });
+    for (const purpose of ["cover", "client-logo", "portfolio-image", "portfolio-video", "screenshot"] as const) {
+      expect(toUploadError(failed, purpose).message).toMatch(/real image or video/);
+    }
+    expect(toUploadError(failed, "download-file").message).toBe(message);
+    expect(toUploadError(failed).message).toBe(message);
+  });
+
+  it("passes the server's message for mismatched upload headers through", () => {
+    const failed = new ApiError({ status: 422, code: "upload_headers_mismatch", message: "from the server" });
+    expect(toUploadError(failed, "download-file")).toMatchObject({ code: "server", message: "from the server", retryable: false });
+  });
+
   it("unwraps the API envelope", () => {
     expect(unwrapEnvelope(200, { ok: true, data: 1 })).toBe(1);
     try {

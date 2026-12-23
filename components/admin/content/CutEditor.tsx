@@ -51,11 +51,14 @@ export function CutEditor({
   categories: initialCategories,
   position,
   total,
+  onSite,
 }: {
   item: PortfolioItemDTO | null;
   categories: CategoryDTO[];
   position: number | null;
   total: number;
+  /** The number the public card carries. */
+  onSite: { position: number; total: number };
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -250,8 +253,8 @@ export function CutEditor({
             <CutPreview
               draft={draft}
               pending={pendingCover ?? (busy.media && draft.mediaType === "image" && !draft.cover ? chosen.current : null)}
-              position={position}
-              total={total}
+              position={onSite.position}
+              total={onSite.total}
             />
 
             <Panel className="!gap-5 !p-6">

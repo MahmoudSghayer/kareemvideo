@@ -72,7 +72,7 @@ export function PortfolioManager({
 
   const statusOptions = [
     { value: "all" as const, label: "All", count: items.length },
-    { value: "published" as const, label: "Published", count: count("published") },
+    { value: "published" as const, label: "Live", count: count("published") },
     { value: "draft" as const, label: "Drafts", count: count("draft") },
     { value: "hidden" as const, label: "Hidden", count: count("hidden") },
   ];
@@ -171,7 +171,7 @@ export function PortfolioManager({
         eyebrow={
           <>
             <span className="max-lg:hidden">Content · </span>
-            {plural(items.length, "cut")} · {count("published")} published
+            {plural(items.length, "cut")} · {count("published")} live
           </>
         }
         title="Featured Cuts"

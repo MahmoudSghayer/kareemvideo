@@ -186,6 +186,7 @@ export type StatsOverview = {
     id: string;
     title: string;
     status: ContentStatus;
+    publicState: PublicState;
     updatedAt: string;
     adminPath: string;
   }[];

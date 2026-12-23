@@ -197,7 +197,7 @@ export function MediaLibrary({
           onChange={(status) => set({ status })}
           options={[
             { value: "all", label: "All", count: mine.length },
-            { value: "published", label: "Published", count: count("published") },
+            { value: "published", label: "Live", count: count("published") },
             { value: "draft", label: "Drafts", count: count("draft") },
             { value: "hidden", label: "Hidden", count: count("hidden") },
           ]}

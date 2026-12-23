@@ -91,7 +91,7 @@ export function CutPreview({
   draft: CutDraft;
   /** A preview picture that is still on its way to storage. */
   pending: File | null;
-  position: number | null;
+  position: number;
   total: number;
 }) {
   const [open, setOpen] = useState(false);
@@ -121,7 +121,7 @@ export function CutPreview({
       ? { variant: "feature", colSpan: 12, aspect: "21 / 9" }
       : { variant: "medium", colSpan: 6, aspect: "16 / 11" }),
     revealDelay: 0,
-    indexLabel: `${pad(position ?? total + 1)} / ${pad(Math.max(total, position ?? total + 1))}`,
+    indexLabel: `${pad(position)} / ${pad(total)}`,
     showCta: true,
   };
 

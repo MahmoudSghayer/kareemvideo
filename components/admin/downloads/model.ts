@@ -2,13 +2,15 @@
 import type { Tone } from "@/components/admin/ui/Badge";
 import type { CategoryDTO, DownloadDetailDTO, DownloadDTO } from "@/lib/content/types";
 
-export type StatusFilter = "all" | "published" | "draft" | "hidden";
+export type StatusFilter = "all" | "published" | "draft" | "hidden" | "no_files";
 
 export function matchesStatus(item: DownloadDTO, filter: StatusFilter): boolean {
   if (filter === "all") return true;
   if (filter === "draft") return item.publicState === "draft";
   if (filter === "hidden") return item.publicState === "hidden_category";
-  return item.publicState === "live" || item.publicState === "no_files";
+  // "published" is the chip labelled Live: what a visitor can actually get.
+  if (filter === "no_files") return item.publicState === "no_files";
+  return item.publicState === "live";
 }
 
 export function statusView(item: DownloadDTO, category: CategoryDTO | undefined): { label: string; tone: Tone; dot: boolean } {

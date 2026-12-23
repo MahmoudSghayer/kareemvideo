@@ -12,7 +12,7 @@ import {
   portfolioItems,
   services,
 } from "@/lib/db/schema";
-import type { StatsOverview } from "../types";
+import type { PublicState, StatsOverview } from "../types";
 import { downloadPublicState, publicState } from "../visibility";
 import { withUsage } from "./assets";
 import { categoriesById, referenced } from "./common";
@@ -30,11 +30,11 @@ function lastDays(now: Date): string[] {
   );
 }
 
-/** How many items the public site shows, by the same rule the lists report. */
-async function liveCounts() {
+/** What visitors get of every cut and download, by the same rule the lists report. */
+async function publicStates() {
   const db = getDb();
   const items = await db
-    .select({ status: portfolioItems.status, categoryId: portfolioItems.categoryId })
+    .select({ id: portfolioItems.id, status: portfolioItems.status, categoryId: portfolioItems.categoryId })
     .from(portfolioItems);
   const dls = await db
     .select({ id: downloads.id, status: downloads.status, categoryId: downloads.categoryId })
@@ -51,12 +51,13 @@ async function liveCounts() {
     [...items, ...dls].map((r) => r.categoryId),
   );
   const category = (id: string | null) => (id ? (cats.get(id) ?? null) : null);
-  return {
-    portfolio: items.filter((i) => publicState(i.status, category(i.categoryId)) === "live").length,
-    downloads: dls.filter(
-      (d) => downloadPublicState(d.status, category(d.categoryId), ready.has(d.id)) === "live",
-    ).length,
-  };
+  const states = new Map<string, PublicState>([
+    ...items.map((i) => [i.id, publicState(i.status, category(i.categoryId))] as const),
+    ...dls.map(
+      (d) => [d.id, downloadPublicState(d.status, category(d.categoryId), ready.has(d.id))] as const,
+    ),
+  ]);
+  return { states, portfolioIds: items.map((i) => i.id), downloadIds: dls.map((d) => d.id) };
 }
 
 export async function getStatsOverview(now = new Date()): Promise<StatsOverview> {
@@ -86,7 +87,8 @@ export async function getStatsOverview(now = new Date()): Promise<StatsOverview>
       downloadCount: sql<number>`coalesce(sum(${downloads.downloadCount}), 0)::float8`,
     })
     .from(downloads);
-  const live = await liveCounts();
+  const { states, portfolioIds, downloadIds } = await publicStates();
+  const live = (ids: string[]) => ids.filter((id) => states.get(id) === "live").length;
   const scopes = await db
     .select({ scope: categories.scope, count })
     .from(categories)
@@ -160,6 +162,7 @@ export async function getStatsOverview(now = new Date()): Promise<StatsOverview>
     return rows.map((row) => ({
       type,
       ...row,
+      publicState: states.get(row.id) ?? "draft",
       updatedAt: row.updatedAt.toISOString(),
       adminPath: `${base}/${row.id}`,
     }));
@@ -173,14 +176,14 @@ export async function getStatsOverview(now = new Date()): Promise<StatsOverview>
       portfolioTotal: items?.total ?? 0,
       portfolioPublished: items?.published ?? 0,
       portfolioDrafts: (items?.total ?? 0) - (items?.published ?? 0),
-      portfolioLive: live.portfolio,
+      portfolioLive: live(portfolioIds),
       portfolioWithoutPreview: items?.withoutPreview ?? 0,
       videos: items?.videos ?? 0,
       images: items?.images ?? 0,
       links: items?.links ?? 0,
       downloadsTotal: dl?.total ?? 0,
       downloadsPublished: dl?.published ?? 0,
-      downloadsLive: live.downloads,
+      downloadsLive: live(downloadIds),
       portfolioCategories: scopeCount("portfolio"),
       downloadCategories: scopeCount("download"),
       services: await db.$count(services),

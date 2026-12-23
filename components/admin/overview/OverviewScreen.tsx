@@ -191,6 +191,9 @@ function DownloadThumb({ id, updatedAt }: { id: string; updatedAt: string }) {
   );
 }
 
+/** The words the state badges use. */
+const STATE_WORDS = { live: "Live", draft: "Draft", hidden_category: "Hidden", no_files: "No files yet" } as const;
+
 function RecentEdits({ items }: { items: StatsOverview["recentContent"] }) {
   return (
     <Panel eyebrow="Activity" title="Recent edits">
@@ -213,7 +216,7 @@ function RecentEdits({ items }: { items: StatsOverview["recentContent"] }) {
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-[14px] font-semibold">{item.title}</span>
                   <span className="text-[12px] text-muted">
-                    {item.type === "portfolio" ? "Cut" : "Download"} · {item.status === "published" ? "Published" : "Draft"}
+                    {item.type === "portfolio" ? "Cut" : "Download"} · {STATE_WORDS[item.publicState]}
                   </span>
                 </span>
                 <span className="flex-none font-mono text-[11px] uppercase tracking-[.1em] text-mono">

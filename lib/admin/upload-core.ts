@@ -177,14 +177,18 @@ export function createProgressTracker(total: number, now: () => number = () => D
   };
 }
 
-export function toUploadError(error: unknown): UploadError {
+/** `purpose` is what was being uploaded: it decides what a failed check can honestly say. */
+export function toUploadError(error: unknown, purpose?: UploadPurpose): UploadError {
   if (error instanceof UploadError) return error;
   if ((error as { name?: string } | null)?.name === "AbortError") return aborted();
   if (isApiError(error)) {
     if (error.code === "upload_verification_failed") {
       return new UploadError(
         "verification_failed",
-        "That file isn't a real image or video. Export it again and retry.",
+        // Only pictures and videos have their contents read; other files are checked by size.
+        purpose && purpose !== "download-file"
+          ? "That file isn't a real image or video. Export it again and retry."
+          : error.message,
         false,
       );
     }

@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Anton, Archivo, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
-import { SITE_URL, social } from "@/lib/site";
+import { SITE_URL } from "@/lib/site";
 
 const anton = Anton({
   weight: "400",
@@ -58,9 +58,6 @@ export const metadata: Metadata = {
     title: "Kareem Anis — Video Editor & Colorist",
     description,
   },
-  other: {
-    "contact:email": social.email,
-  },
 };
 
 export const viewport: Viewport = {
@@ -72,7 +69,8 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" dir="ltr">
+    // The site layout's boot script may set lang and dir before React arrives.
+    <html lang="en" dir="ltr" suppressHydrationWarning>
       <body className={`${anton.variable} ${archivo.variable} ${mono.variable}`}>{children}</body>
     </html>
   );

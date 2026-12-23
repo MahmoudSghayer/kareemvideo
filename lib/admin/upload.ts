@@ -332,6 +332,6 @@ export async function uploadFile(file: File, options: UploadOptions): Promise<As
     return done.asset;
   } catch (error) {
     if (assetId) await discardUpload(assetId);
-    throw signal.aborted ? aborted() : toUploadError(error);
+    throw signal.aborted ? aborted() : toUploadError(error, purpose);
   }
 }
