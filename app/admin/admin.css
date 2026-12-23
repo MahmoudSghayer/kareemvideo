@@ -1,4 +1,7 @@
 /* Dashboard only. Everything is scoped to [data-admin] (the root, and portalled overlays). */
+@config "../../tailwind.admin.config.ts";
+/* First, so that the classes below still win over utilities. */
+@tailwind utilities;
 
 [data-admin-root] {
   min-height: 100vh;

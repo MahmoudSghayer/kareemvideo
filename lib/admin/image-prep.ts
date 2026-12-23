@@ -2,6 +2,7 @@
 //
 //   const small = await downscaleImage(file, { maxEdge: 2560 });
 import type { UploadPurpose } from "@/lib/storage/file-rules";
+import { hasAlpha, isAnimatedImage } from "./image-alpha";
 
 const KEEP_UNDER_BYTES = 1.5 * 1024 * 1024;
 const DEFAULT_QUALITY = 0.86;
@@ -25,13 +26,14 @@ export function needsReencode(width: number, height: number, bytes: number, maxE
   return Math.max(width, height) > maxEdge || bytes >= KEEP_UNDER_BYTES;
 }
 
+/** See-through PNGs and WebPs keep their format; everything else becomes JPEG. */
 export function outputType(sourceType: string, hasTransparency: boolean) {
-  return sourceType === "image/png" && hasTransparency
-    ? ({ mime: "image/png", ext: "png" } as const)
-    : ({ mime: "image/jpeg", ext: "jpg" } as const);
+  if (hasTransparency && sourceType === "image/png") return { mime: "image/png", ext: "png" } as const;
+  if (hasTransparency && sourceType === "image/webp") return { mime: "image/webp", ext: "webp" } as const;
+  return { mime: "image/jpeg", ext: "jpg" } as const;
 }
 
-export function renameFor(name: string, ext: "png" | "jpg"): string {
+export function renameFor(name: string, ext: "png" | "jpg" | "webp"): string {
   const stem = name.replace(/\.[^.]*$/, "") || "image";
   const current = name.slice(stem.length + 1).toLowerCase();
   const matches = ext === "jpg" ? current === "jpg" || current === "jpeg" : current === ext;
@@ -51,12 +53,6 @@ export function sourceImageType(file: { name: string; type: string }): string | 
   return type && RESIZABLE.includes(type) ? type : null;
 }
 
-function hasTransparency(context: CanvasRenderingContext2D, width: number, height: number) {
-  const { data } = context.getImageData(0, 0, width, height);
-  for (let i = 3; i < data.length; i += 4) if (data[i]! < 255) return true;
-  return false;
-}
-
 export async function downscaleImage(
   file: File,
   { maxEdge, quality = DEFAULT_QUALITY }: DownscaleOptions,
@@ -65,6 +61,8 @@ export async function downscaleImage(
   if (!type) return file;
   let bitmap: ImageBitmap | null = null;
   try {
+    // A canvas holds one frame, so re-encoding would quietly stop the animation.
+    if (type !== "image/jpeg" && isAnimatedImage(new Uint8Array(await file.arrayBuffer()), type)) return file;
     bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
     if (!needsReencode(bitmap.width, bitmap.height, file.size, maxEdge)) return file;
     const { width, height } = targetSize(bitmap.width, bitmap.height, maxEdge);
@@ -75,7 +73,7 @@ export async function downscaleImage(
     if (!context) return file;
     context.imageSmoothingQuality = "high";
     context.drawImage(bitmap, 0, 0, width, height);
-    const out = outputType(type, type === "image/png" && hasTransparency(context, width, height));
+    const out = outputType(type, type !== "image/jpeg" && hasAlpha(context.getImageData(0, 0, width, height).data));
     if (out.mime === "image/jpeg") {
       // Flatten onto white, or any see-through pixel of a WebP would turn black.
       context.globalCompositeOperation = "destination-over";
@@ -86,8 +84,10 @@ export async function downscaleImage(
       canvas.toBlob(resolve, out.mime, quality),
     );
     if (!blob) return file;
-    return new File([blob], renameFor(file.name, out.ext), {
-      type: out.mime,
+    // A browser that cannot write WebP hands back PNG, which keeps the transparency too.
+    const ext = blob.type === "image/png" ? "png" : out.ext;
+    return new File([blob], renameFor(file.name, ext), {
+      type: blob.type,
       lastModified: file.lastModified,
     });
   } catch {

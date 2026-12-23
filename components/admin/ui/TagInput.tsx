@@ -54,7 +54,7 @@ export function TagInput({
             disabled={disabled}
             aria-label={`Remove ${tag}`}
             onClick={() => onChange(value.filter((t) => t !== tag))}
-            className="flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-white/10 hover:text-ink"
+            className="relative flex h-7 w-7 before:absolute before:-inset-2 before:content-[''] items-center justify-center rounded-full text-muted hover:bg-white/10 hover:text-ink"
           >
             <Icon name="close" size={12} />
           </button>
@@ -65,7 +65,9 @@ export function TagInput({
         aria-describedby={field["aria-describedby"]}
         aria-label={placeholder}
         value={draft}
-        disabled={disabled || full}
+        disabled={disabled}
+        // Not disabled at the limit: focus stays and Backspace can still remove a tag.
+        readOnly={full}
         maxLength={maxLength}
         placeholder={full ? `Limit of ${maxTags} reached` : placeholder}
         onChange={(e) => (e.target.value.includes(",") ? commit(e.target.value) : setDraft(e.target.value))}

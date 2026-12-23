@@ -118,6 +118,10 @@ export const UploadField = forwardRef<UploadFieldHandle, UploadFieldProps>(funct
   const busyListener = useRef(onBusyChange);
   busyListener.current = onBusyChange;
   useEffect(() => busyListener.current?.(busy), [busy]);
+  // A field removed mid-upload must not leave the form waiting for it.
+  const busyNow = useRef(busy);
+  busyNow.current = busy;
+  useEffect(() => () => void (busyNow.current && busyListener.current?.(false)), []);
 
   const choose = (files: File[]) => {
     const file = files[0];

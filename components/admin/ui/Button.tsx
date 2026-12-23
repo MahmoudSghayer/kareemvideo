@@ -5,7 +5,15 @@
 // <Button asChild variant="ghost"><label htmlFor="file">Browse</label></Button>
 
 import Link from "next/link";
-import { cloneElement, forwardRef, isValidElement, type ButtonHTMLAttributes, type ReactNode } from "react";
+import {
+  cloneElement,
+  forwardRef,
+  isValidElement,
+  type AnchorHTMLAttributes,
+  type ButtonHTMLAttributes,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { cx } from "@/lib/admin/cx";
 import { Icon, type IconName } from "../icons";
 import { Spinner } from "./Spinner";
@@ -16,7 +24,7 @@ export type ButtonSize = "sm" | "md" | "lg";
 const BASE =
   "inline-flex select-none items-center justify-center gap-2.5 whitespace-nowrap rounded-full font-archivo " +
   "transition-[transform,background-color,border-color,color,box-shadow,filter] duration-200 ease-cine " +
-  "active:scale-[.98] disabled:pointer-events-none aria-disabled:pointer-events-none";
+  "active:scale-[.98] disabled:pointer-events-none aria-disabled:pointer-events-none aria-disabled:opacity-45";
 
 const VARIANTS: Record<ButtonVariant, string> = {
   primary:
@@ -58,8 +66,23 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   ref,
 ) {
   const classes = buttonClass(variant, size, className);
-  if (asChild && isValidElement<{ className?: string }>(children)) {
-    return cloneElement(children, { className: cx(classes, children.props.className) });
+  const inactive = Boolean(disabled || loading);
+  // What a link or a borrowed element takes over from the button's props.
+  const shared = rest as AnchorHTMLAttributes<HTMLElement>;
+  if (asChild && isValidElement<AnchorHTMLAttributes<HTMLElement> & { disabled?: boolean }>(children)) {
+    const own = children.props.onClick;
+    return cloneElement(children, {
+      ...shared,
+      className: cx(classes, children.props.className),
+      onClick: (event: MouseEvent<HTMLElement>) => {
+        if (inactive) return event.preventDefault();
+        own?.(event);
+        shared.onClick?.(event);
+      },
+      ...(inactive && { "aria-disabled": true, tabIndex: -1 }),
+      ...(inactive && children.type === "button" && { disabled: true }),
+      ...(loading && { "aria-busy": true }),
+    });
   }
   const content: ReactNode = (
     <>
@@ -69,9 +92,17 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     </>
   );
   if (href !== undefined) {
+    // Without an href there is nothing to follow, by mouse, keyboard or "open in new tab".
+    if (inactive) {
+      return (
+        <a {...shared} onClick={undefined} role="link" aria-disabled="true" aria-busy={loading || undefined} className={classes}>
+          {content}
+        </a>
+      );
+    }
     const external = target === "_blank";
     return (
-      <Link href={href} target={target} rel={external ? "noopener noreferrer" : undefined} className={classes} aria-label={rest["aria-label"]}>
+      <Link {...shared} href={href} target={target} rel={external ? "noopener noreferrer" : undefined} className={classes}>
         {content}
       </Link>
     );

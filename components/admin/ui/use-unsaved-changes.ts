@@ -9,7 +9,27 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { useConfirm } from "./ConfirmDialog";
 
-export function useUnsavedChangesGuard(dirty: boolean, { onDiscard }: { onDiscard?: () => void } = {}) {
+// Every dirty form on screen, so that leaving by other means (Lock) can ask first.
+const guards = new Set<() => unknown>();
+let leaving = false;
+
+/**
+ * For actions that leave the page without a link. `ask` runs only if a form is dirty. Resolves
+ * false to stay; otherwise the forms' files are discarded and the browser's own prompt is off
+ * until `stayed()`.
+ */
+export async function leaveGuardedForms(ask: () => Promise<boolean>): Promise<boolean> {
+  if (guards.size === 0) return true;
+  if (!(await ask())) return false;
+  leaving = true;
+  // Awaited: the deletes need the session that is about to end.
+  await Promise.all(Array.from(guards, (discard) => discard()));
+  return true;
+}
+
+export const stayed = () => void (leaving = false);
+
+export function useUnsavedChangesGuard(dirty: boolean, { onDiscard }: { onDiscard?: () => unknown } = {}) {
   const confirm = useConfirm();
   const router = useRouter();
   const discard = useRef(onDiscard);
@@ -17,7 +37,10 @@ export function useUnsavedChangesGuard(dirty: boolean, { onDiscard }: { onDiscar
 
   useEffect(() => {
     if (!dirty) return;
+    const guard = () => discard.current?.();
+    guards.add(guard);
     const beforeUnload = (event: BeforeUnloadEvent) => {
+      if (leaving) return;
       event.preventDefault();
       event.returnValue = "";
     };
@@ -44,6 +67,7 @@ export function useUnsavedChangesGuard(dirty: boolean, { onDiscard }: { onDiscar
     window.addEventListener("beforeunload", beforeUnload);
     document.addEventListener("click", click, true);
     return () => {
+      guards.delete(guard);
       window.removeEventListener("beforeunload", beforeUnload);
       document.removeEventListener("click", click, true);
     };

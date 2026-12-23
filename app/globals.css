@@ -1,3 +1,6 @@
+/* Named explicitly: app/admin/admin.css has its own @config, and Tailwind's plugin would otherwise
+   carry that one over to whichever file it compiles next. */
+@config "../tailwind.config.ts";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;

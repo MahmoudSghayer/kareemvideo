@@ -77,6 +77,10 @@ export function MultiUploadField({
   const busyListener = useRef(onBusyChange);
   busyListener.current = onBusyChange;
   useEffect(() => busyListener.current?.(busy), [busy]);
+  // A field removed mid-upload must not leave the form waiting for it.
+  const busyNow = useRef(busy);
+  busyNow.current = busy;
+  useEffect(() => () => void (busyNow.current && busyListener.current?.(false)), []);
 
   const room = max === undefined ? Infinity : max - value.length - jobs.length;
   const full = room <= 0;
@@ -133,9 +137,10 @@ export function MultiUploadField({
                 )}
                 <button
                   type="button"
+                  disabled={disabled}
                   onClick={() => remove(asset)}
                   aria-label={`Remove ${asset.originalName}`}
-                  className="absolute right-1 top-1 flex h-11 w-11 items-center justify-center rounded-full bg-base/80 text-ink hover:bg-danger hover:text-[#1a0505] lg:right-2 lg:top-2 lg:h-8 lg:w-8"
+                  className="absolute right-1 top-1 flex h-11 w-11 items-center justify-center rounded-full bg-base/80 text-ink hover:bg-danger hover:text-[#1a0505] lg:right-2 lg:top-2 lg:h-8 lg:w-8 disabled:pointer-events-none disabled:opacity-40"
                 >
                   <Icon name="close" size={14} />
                 </button>
@@ -165,7 +170,7 @@ export function MultiUploadField({
                   <span className="truncate text-[14px] font-semibold text-ink">{asset.originalName}</span>
                   <span className="font-mono text-[11px] uppercase tracking-[.14em] text-muted">{assetFacts(asset)}</span>
                 </span>
-                <IconButton icon="trash" tone="danger" variant="solid" label={`Remove ${asset.originalName}`} onClick={() => remove(asset)} />
+                <IconButton icon="trash" tone="danger" variant="solid" label={`Remove ${asset.originalName}`} disabled={disabled} onClick={() => remove(asset)} />
               </div>
             )}
           />

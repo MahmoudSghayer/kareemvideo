@@ -71,8 +71,10 @@ export function AccessCodePanel() {
           <PasswordInput revealLabel="confirm new code" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} disabled={lock.locked} />
         </Field>
         <CodeChecklist code={next} confirm={confirm} current={current} />
-        <p aria-live="assertive" className={lock.locked || errors.form ? "m-0 text-[13.5px] text-danger" : "sr-only"}>
-          {lock.locked ? `Too many wrong tries. Try again in ${clockLabel(lock.remaining)}.` : errors.form}
+        {/* Only the fixed sentence is announced; the clock beside it ticks silently. */}
+        <p className={lock.locked || errors.form ? "m-0 text-[13.5px] text-danger" : "sr-only"}>
+          <span aria-live="assertive">{lock.locked ? "Too many wrong tries. This form is paused." : errors.form}</span>
+          {lock.locked && <span> Try again in {clockLabel(lock.remaining)}.</span>}
         </p>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-white/[.07] pt-5">
           <Button type="submit" loading={busy} disabled={lock.locked}>

@@ -9,6 +9,7 @@ import { cx } from "@/lib/admin/cx";
 import { Icon, type IconName } from "../icons";
 import { IconButton } from "./IconButton";
 import { Portal } from "./Portal";
+import { useEscapeLayer } from "./use-modal";
 
 export interface MenuItem {
   label: string;
@@ -24,6 +25,7 @@ export function DropdownMenu({ label, items, trigger }: { label: string; items: 
   const menu = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
   const id = useId();
+  useEscapeLayer(open);
 
   const close = (refocus: boolean) => {
     setOpen(false);
@@ -67,8 +69,11 @@ export function DropdownMenu({ label, items, trigger }: { label: string; items: 
   }, [open]);
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Escape") return close(true);
-    if (event.key === "Tab") return close(false);
+    if (event.key === "Escape" || event.key === "Tab") {
+      // Back to the trigger: the menu sits at the end of the page, so Tab from here would jump.
+      event.preventDefault();
+      return close(true);
+    }
     const entries = Array.from(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? []);
     const at = entries.indexOf(document.activeElement as HTMLElement);
     const next = event.key === "ArrowDown" ? at + 1 : event.key === "ArrowUp" ? at - 1 : null;
@@ -125,12 +130,18 @@ export function DropdownMenu({ label, items, trigger }: { label: string; items: 
 export function Tooltip({ content, children, className }: { content: ReactNode; children: ReactElement; className?: string }) {
   const id = useId();
   const [dismissed, setDismissed] = useState(false);
+  const [focused, setFocused] = useState(false);
+  useEscapeLayer(focused && !dismissed);
   return (
     <span
       className={cx("group/tip relative inline-flex", className)}
       onKeyDown={(e) => e.key === "Escape" && setDismissed(true)}
       onMouseLeave={() => setDismissed(false)}
-      onBlur={() => setDismissed(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => {
+        setFocused(false);
+        setDismissed(false);
+      }}
     >
       {cloneElement(children, { "aria-describedby": id })}
       <span

@@ -6,7 +6,7 @@
 //     <Input value={title} onChange={(e) => setTitle(e.target.value)} />
 //   </Field>
 
-import { createContext, useContext, useId, type ReactNode } from "react";
+import { createContext, useContext, useId, type InputHTMLAttributes, type ReactNode } from "react";
 import { cx } from "@/lib/admin/cx";
 
 interface FieldContextValue {
@@ -19,12 +19,17 @@ interface FieldContextValue {
 const FieldContext = createContext<FieldContextValue | null>(null);
 
 /** Attributes a control should spread; explicit props still win. */
-export function useFieldProps(props: { id?: string; "aria-describedby"?: string; required?: boolean }) {
+export function useFieldProps(props: {
+  id?: string;
+  "aria-describedby"?: string;
+  "aria-invalid"?: InputHTMLAttributes<HTMLInputElement>["aria-invalid"];
+  required?: boolean;
+}) {
   const field = useContext(FieldContext);
   return {
     id: props.id ?? field?.id,
     "aria-describedby": props["aria-describedby"] ?? field?.describedBy,
-    "aria-invalid": field?.invalid || undefined,
+    "aria-invalid": props["aria-invalid"] ?? (field?.invalid || undefined),
     required: props.required ?? (field?.required || undefined),
   };
 }

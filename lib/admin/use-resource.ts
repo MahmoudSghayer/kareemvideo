@@ -51,10 +51,15 @@ export function useResource<T>(
     return () => controller.current?.abort();
   }, [path, reload]);
 
-  // router.refresh() hands down new server data; adopt it.
+  // router.refresh() hands down new server data; adopt it. Compared by content, not reference,
+  // so an inline `props.items ?? []` neither loops nor undoes an optimistic update. New initial
+  // data with the same content as the last one is therefore ignored.
+  const seed = useRef(initialData);
+  seed.current = initialData;
+  const seedContent = JSON.stringify(initialData);
   useEffect(() => {
-    if (initialData !== undefined) setData(initialData);
-  }, [initialData]);
+    if (seed.current !== undefined) setData(seed.current);
+  }, [seedContent]);
 
   const mutate = useCallback((next: T | ((current: T) => T)) => {
     setData((current) => {

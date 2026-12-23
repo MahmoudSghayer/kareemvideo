@@ -1,10 +1,14 @@
 "use client";
 
 // Drag to reorder with mouse, touch or keyboard (focus the grip, Space, arrows, Space).
-// The new order shows at once and rolls back if onReorder rejects.
+// The new order shows at once and rolls back if onReorder rejects. One save runs at a time.
+// Put the saved order into `items` when onReorder succeeds:
 //
 //   <SortableList items={cuts} getLabel={(c) => c.title}
-//     onReorder={(ids) => api.put("/api/admin/portfolio/order", { ids })}
+//     onReorder={async (ids) => {
+//       await api.put("/api/admin/portfolio/order", { ids });
+//       setCuts((all) => ids.map((id) => all.find((c) => c.id === id)!));
+//     }}
 //     renderItem={(cut, { handle, index }) => <div className="flex gap-4">{handle}{cut.title}</div>} />
 //
 // <SortableGrid> is the same for thumbnails; `handle` sits wherever renderItem puts it.
@@ -32,11 +36,13 @@ import {
   type SortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { cx } from "@/lib/admin/cx";
 import { Icon } from "../icons";
 import { Portal } from "./Portal";
 import { useToast } from "./Toast";
+import { useEscapeLayer } from "./use-modal";
+import { applyOrder } from "@/lib/admin/reorder";
 
 export interface SortableRenderContext {
   handle: ReactNode;
@@ -61,22 +67,25 @@ export interface SortableListProps<T extends { id: string }> {
 }
 
 const GRIP =
-  "flex h-11 w-9 flex-none touch-none cursor-grab items-center justify-center rounded-lg text-mono hover:text-ink active:cursor-grabbing disabled:cursor-default disabled:opacity-30";
+  "relative flex h-11 w-9 flex-none before:absolute before:inset-y-0 before:-inset-x-1 before:content-[''] touch-none cursor-grab items-center justify-center rounded-lg text-mono hover:text-ink active:cursor-grabbing disabled:cursor-default disabled:opacity-30";
 
 function Item({
   id,
   label,
   disabled,
+  locked,
   className,
   children,
 }: {
   id: string;
   label: string;
   disabled?: boolean;
+  /** A save is pending: no new drag, but the grip keeps focus. */
+  locked: boolean;
   className?: string;
   children: (handle: ReactNode) => ReactNode;
 }) {
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id, disabled });
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id, disabled: disabled || locked });
   const style: CSSProperties = { transform: CSS.Translate.toString(transform), transition };
   const handle = (
     <button ref={setActivatorNodeRef} type="button" className={GRIP} disabled={disabled} aria-label={`Reorder ${label}`} {...attributes} {...listeners}>
@@ -106,13 +115,16 @@ function Sortable<T extends { id: string }>({
   const id = useId();
   const toast = useToast();
   const signature = items.map((i) => i.id).join("|");
-  const [optimistic, setOptimistic] = useState<{ base: string; ids: string[] } | null>(null);
+  const [optimistic, setOptimistic] = useState<{ base: string[]; ids: string[] } | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const attempt = useRef(0);
+  const [saving, setSaving] = useState(false);
+  useEscapeLayer(activeId !== null);
 
-  // An optimistic order only applies to the list it was made from.
-  const override = optimistic?.base === signature ? optimistic.ids : null;
   const byId = new Map(items.map((i) => [i.id, i]));
+  const itemIds = items.map((i) => i.id);
+  const override = optimistic && applyOrder(itemIds, optimistic.base, optimistic.ids);
+  // The parent has taken over the order, so forget ours for good.
+  if (optimistic && !override) setOptimistic(null);
   const ordered = override ? override.map((key) => byId.get(key)!) : items;
   const ids = ordered.map((i) => i.id);
 
@@ -138,15 +150,18 @@ function Sortable<T extends { id: string }>({
     setActiveId(null);
     if (!over || active.id === over.id) return;
     const next = arrayMove(ids, ids.indexOf(String(active.id)), ids.indexOf(String(over.id)));
+    // What was on screen until now is the last order the server confirmed.
     const previous = optimistic;
-    const current = ++attempt.current;
-    setOptimistic({ base: signature, ids: next });
+    setOptimistic({ base: itemIds, ids: next });
+    setSaving(true);
     try {
       await onReorder(next);
     } catch (error) {
-      if (attempt.current === current) setOptimistic(previous);
+      setOptimistic(previous);
       if (onError) onError(error);
       else toast.error("Could not save the new order", "It has been put back.");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -165,7 +180,7 @@ function Sortable<T extends { id: string }>({
       <SortableContext items={ids} strategy={strategy}>
         <ul className={cx("m-0 list-none p-0", className)}>
           {ordered.map((item, index) => (
-            <Item key={item.id} id={item.id} label={labelOf(item.id)} disabled={disabled} className={itemClassName}>
+            <Item key={item.id} id={item.id} label={labelOf(item.id)} disabled={disabled} locked={saving} className={itemClassName}>
               {(handle) => renderItem(item, { handle, index, overlay: false })}
             </Item>
           ))}

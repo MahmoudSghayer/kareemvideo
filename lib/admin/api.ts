@@ -82,6 +82,42 @@ function redirectToLogin(): void {
   window.location.assign(`/admin/login?next=${encodeURIComponent(pathname + search)}`);
 }
 
+/** A successful request of this kind has probably changed something visitors see. */
+export function changesPublicContent(method: string, path: string): boolean {
+  return method !== "GET" && path.startsWith("/api/admin/") && !/^\/api\/admin\/(auth|uploads)([/?]|$)/.test(path);
+}
+
+/** Collapses calls made close together into one run over all their paths. */
+export function createWarmer(request: (path: string) => unknown, delayMs = 1500) {
+  const pending = new Set<string>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return (paths: string[] = []): void => {
+    for (const path of ["/", "/downloads", ...paths]) pending.add(path);
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const batch = Array.from(pending);
+      pending.clear();
+      for (const path of batch) {
+        try {
+          void Promise.resolve(request(path)).catch(() => {});
+        } catch {
+          // Warming is a courtesy; a failure changes nothing for the owner.
+        }
+      }
+    }, delayMs);
+  };
+}
+
+const warmer = createWarmer((path) => fetch(path, { cache: "no-store", credentials: "omit" }));
+
+/**
+ * Has the public pages rebuilt now, so no visitor is the one to trigger it after a change.
+ * apiFetch calls this itself; call it with extra paths, e.g. a download's own page.
+ */
+export function warmPublicPages(paths?: string[]): void {
+  if (typeof window !== "undefined") warmer(paths);
+}
+
 export async function apiFetch<T = unknown>(path: string, options: ApiOptions = {}): Promise<T> {
   const { method = "GET", body, signal, keepalive } = options;
   const hasBody = method !== "GET";
@@ -105,8 +141,12 @@ export async function apiFetch<T = unknown>(path: string, options: ApiOptions = 
     });
   }
   const payload: unknown = await response.json().catch(() => null);
+  // An abort while the body was arriving is an abort, not a broken answer.
+  if (signal?.aborted) throw new DOMException("The request was aborted.", "AbortError");
   try {
-    return unwrapEnvelope<T>(response.status, payload);
+    const data = unwrapEnvelope<T>(response.status, payload);
+    if (changesPublicContent(method, path)) warmPublicPages();
+    return data;
   } catch (error) {
     // Keyed on the code: a wrong current code or setup token is also a 401.
     if (isApiError(error) && error.code === "unauthenticated") redirectToLogin();

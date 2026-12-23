@@ -22,7 +22,8 @@ describe("image preparation maths", () => {
     expect(outputType("image/png", true)).toEqual({ mime: "image/png", ext: "png" });
     expect(outputType("image/png", false).mime).toBe("image/jpeg");
     expect(outputType("image/jpeg", false).mime).toBe("image/jpeg");
-    expect(outputType("image/webp", true).mime).toBe("image/jpeg");
+    expect(outputType("image/webp", true)).toEqual({ mime: "image/webp", ext: "webp" });
+    expect(outputType("image/webp", false).mime).toBe("image/jpeg");
   });
 
   it("keeps the base name and matches the extension to the output", () => {

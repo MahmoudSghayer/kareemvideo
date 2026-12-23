@@ -15,7 +15,7 @@ export interface SessionUploads {
   release(id: string): void;
   /** Deletes the file if it was uploaded in this session; ignores everything else. */
   discard(id: string): void;
-  discardAll(): void;
+  discardAll(): void | Promise<unknown>;
 }
 
 export function createSessionUploads(
@@ -23,15 +23,15 @@ export function createSessionUploads(
     api.delete(`/api/admin/assets/${id}`, { keepalive: true }),
 ): SessionUploads {
   const mine = new Set<string>();
-  const discard = (id: string) => {
+  const discard = (id: string): Promise<unknown> | undefined => {
     // Refusals (the file is attached to something) are fine to ignore.
-    if (mine.delete(id)) void remove(id).catch(() => {});
+    return mine.delete(id) ? remove(id).catch(() => {}) : undefined;
   };
   return {
     track: (asset) => void mine.add(asset.id),
     release: (id) => void mine.delete(id),
-    discard,
-    discardAll: () => Array.from(mine).forEach(discard),
+    discard: (id) => void discard(id),
+    discardAll: () => Promise.all(Array.from(mine).map(discard)),
   };
 }
 
