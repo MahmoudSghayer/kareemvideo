@@ -45,7 +45,7 @@ export async function findPublicFile(fileId: string): Promise<PublicFile | null>
     .innerJoin(mediaAssets, eq(mediaAssets.id, downloadFiles.assetId))
     .leftJoin(categories, eq(categories.id, downloads.categoryId))
     .where(eq(downloadFiles.id, fileId));
-  if (!row || row.asset.status !== "ready") return null;
+  if (!row || row.asset.status !== "ready" || row.asset.brokenAt) return null;
   const category = row.categoryVisible === null ? null : { isVisible: row.categoryVisible };
   if (!isPubliclyVisible(row.status, category)) return null;
   return { fileId, downloadId: row.downloadId, asset: row.asset };

@@ -3,6 +3,7 @@ import { and, eq, gt, inArray, lt, ne, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import { loginAttempts } from "@/lib/db/schema";
 import { HttpError } from "@/lib/http/errors";
+import { addressKey } from "@/lib/http/request";
 
 export const LOCKOUT_WINDOW_SECONDS = 15 * 60;
 export const MAX_FAILURES_PER_IP = 5;
@@ -103,7 +104,11 @@ export async function reserveAttempt(
   deviceId: string | null = null,
 ): Promise<Reservation> {
   const db = getDb();
-  const context: AttemptContext = { ip, kind, deviceId: kind === "setup" ? null : deviceId };
+  const context: AttemptContext = {
+    ip: addressKey(ip),
+    kind,
+    deviceId: kind === "setup" ? null : deviceId,
+  };
   const [row] = await db
     .insert(loginAttempts)
     .values({ ...context, success: false })

@@ -222,6 +222,7 @@ export async function claimAssets(tx: Tx, claims: AssetClaim[]): Promise<void> {
       });
     if (!asset) throw invalid("that file does not exist.");
     if (asset.status !== "ready") throw invalid("that file has not finished uploading.");
+    if (asset.brokenAt) throw invalid("that file is broken. Upload it again.");
     if (asset.purpose !== claim.purpose) throw invalid("that file was not uploaded for this slot.");
     if (!claim.held && usage.has(claim.id)) {
       throw new HttpError(409, "asset_in_use", `${asset.originalName} is already used.`, {

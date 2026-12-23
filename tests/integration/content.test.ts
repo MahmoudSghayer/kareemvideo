@@ -210,6 +210,7 @@ describe.skipIf(!enabled)("content services", () => {
     database = await newDatabase();
     vi.stubEnv("DATABASE_URL", databaseUrl(database));
     vi.stubEnv("R2_KEY_PREFIX", database);
+    vi.stubEnv("TRUST_PROXY_HEADERS", "1");
     await runMigrations(databaseUrl(database));
     for (const Bucket of [storageEnv!.publicBucket, storageEnv!.privateBucket]) {
       try {
@@ -1007,7 +1008,7 @@ describe.skipIf(!enabled)("content services", () => {
         contact(
           new Request("http://localhost/api/contact", {
             method: "POST",
-            headers: { "x-forwarded-for": ip },
+            headers: { "x-forwarded-for": ip, host: "localhost", origin: "http://localhost" },
             body: JSON.stringify({ name: "A", email: "a@example.com", message: "hi" }),
           }),
         );

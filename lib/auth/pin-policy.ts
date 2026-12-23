@@ -1,9 +1,17 @@
 // Pure, so the dashboard can apply the same rules before submitting.
 
-export const PIN_MIN_LENGTH = 6;
+export const PIN_MIN_LENGTH = 8;
+/** Digits alone give far fewer guesses per character. */
+export const PIN_MIN_DIGITS_LENGTH = 10;
 export const PIN_MAX_LENGTH = 128;
 
-export type PinPolicyCode = "too_short" | "too_long" | "repeated" | "sequence" | "common";
+export type PinPolicyCode =
+  | "too_short"
+  | "digits_too_short"
+  | "too_long"
+  | "repeated"
+  | "sequence"
+  | "common";
 
 export type PinPolicyResult = { ok: true } | { ok: false; code: PinPolicyCode; message: string };
 
@@ -33,6 +41,12 @@ export function validatePinPolicy(pin: string): PinPolicyResult {
   });
   if (chars.length < PIN_MIN_LENGTH) {
     return fail("too_short", `Use at least ${PIN_MIN_LENGTH} characters.`);
+  }
+  if (chars.length < PIN_MIN_DIGITS_LENGTH && chars.every((c) => /\p{Nd}/u.test(c))) {
+    return fail(
+      "digits_too_short",
+      `A code of only numbers needs at least ${PIN_MIN_DIGITS_LENGTH} digits.`,
+    );
   }
   if (chars.length > PIN_MAX_LENGTH) {
     return fail("too_long", `Use at most ${PIN_MAX_LENGTH} characters.`);

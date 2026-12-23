@@ -1,13 +1,20 @@
 // Runs against a throwaway database created next to DATABASE_URL, so existing data is untouched.
 // It writes to (and re-applies CORS on) the configured buckets, hence local services only.
-import { randomBytes } from "node:crypto";
-import { CreateBucketCommand, HeadObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import { createHash, randomBytes } from "node:crypto";
+import {
+  CreateBucketCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  ListPartsCommand,
+  PutObjectCommand,
+} from "@aws-sdk/client-s3";
 import { eq, sql } from "drizzle-orm";
 import { NextRequest } from "next/server";
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as storageCors } from "@/app/api/admin/system/storage-cors/route";
 import { markAttemptSuccess, reserveAttempt } from "@/lib/auth/rate-limit";
+import { rateLimitSubject } from "@/lib/content/rate-limit";
 import {
   createSession,
   findSession,
@@ -22,6 +29,7 @@ import {
   MAX_DEVICES,
   pruneDevices,
 } from "@/lib/auth/devices";
+import { deleteAsset, getAsset } from "@/lib/content/admin/assets";
 import { changePin, login, resetPin, setupPin, signOutOthers } from "@/lib/auth/flows";
 import { closeDb, getDb } from "@/lib/db/client";
 import { runMigrations } from "@/lib/db/migrate";
@@ -30,12 +38,15 @@ import { seed } from "@/lib/db/seed";
 import { getStorageEnv } from "@/lib/env";
 import {
   applyBucketCors,
-  cleanupStalePendingAssets,
   markAssetsDeleting,
   presignDownload,
   purgeDeletingAssets,
 } from "@/lib/storage/assets";
 import { getStorage } from "@/lib/storage/client";
+import { POST as changePinRoute } from "@/app/api/admin/auth/change-pin/route";
+import { POST as revokeOthersRoute } from "@/app/api/admin/auth/sessions/revoke-others/route";
+import { GET as downloadRoute, HEAD as downloadHead } from "@/app/api/downloads/file/[fileId]/route";
+import { runHousekeeping, tombstoneStalePending } from "@/lib/content/admin/housekeeping";
 import { checkStorage } from "@/lib/storage/health";
 import { abortUpload, completeUpload, createUpload, signParts } from "@/lib/storage/uploads";
 
@@ -65,6 +76,17 @@ async function rowCounts() {
     clients: await db.$count(schema.clients),
     settings: await db.$count(schema.siteSettings),
   };
+}
+
+/** The part list the browser would send, read back from storage. */
+async function storedParts(assetId: string) {
+  const row = (await assetRow(assetId))!;
+  const { s3 } = getStorage();
+  const bucket = row.bucket === "public" ? storageEnv!.publicBucket : storageEnv!.privateBucket;
+  const page = await s3.send(
+    new ListPartsCommand({ Bucket: bucket, Key: row.storageKey, UploadId: row.uploadId! }),
+  );
+  return (page.Parts ?? []).map((p) => ({ partNumber: p.PartNumber!, etag: p.ETag! }));
 }
 
 const assetRow = async (id: string) =>
@@ -108,13 +130,19 @@ describe.skipIf(!enabled)("integration", () => {
   const database = `ka_it_${randomBytes(4).toString("hex")}`;
   const admin = enabled ? postgres(baseUrl as string, { max: 1, onnotice: () => {} }) : null;
 
-  beforeAll(async () => {
-    await admin!.unsafe(`CREATE DATABASE ${database}`);
+  function stubTestEnv() {
     const url = new URL(baseUrl as string);
     url.pathname = `/${database}`;
     vi.stubEnv("DATABASE_URL", url.toString());
     vi.stubEnv("R2_KEY_PREFIX", database);
+    vi.stubEnv("TRUST_PROXY_HEADERS", "1");
     vi.stubEnv("ADMIN_SETUP_TOKEN", "integration-setup-token-0123456789");
+    return url;
+  }
+
+  beforeAll(async () => {
+    await admin!.unsafe(`CREATE DATABASE ${database}`);
+    const url = stubTestEnv();
     await runMigrations(url.toString());
     for (const Bucket of [storageEnv!.publicBucket, storageEnv!.privateBucket]) {
       try {
@@ -257,6 +285,15 @@ describe.skipIf(!enabled)("integration", () => {
       });
     });
 
+    it("counts one IPv6 /64 as one address", async () => {
+      for (let i = 1; i <= 5; i++) await reserveAttempt(`2001:db8:7:7::${i}`, "login", null);
+      expect(await errorOf(reserveAttempt("2001:db8:7:7:ffff::9", "login", null))).toMatchObject({
+        status: 429,
+      });
+      await expect(reserveAttempt("2001:db8:7:8::1", "login", null)).resolves.toBeDefined();
+      expect(rateLimitSubject("2001:db8:7:7::1")).toBe(rateLimitSubject("2001:db8:7:7::2"));
+    });
+
     it("never lets parallel guesses with a device cookie exceed 5, from any IP", async () => {
       const device = (await findDeviceId(await createDevice()))!;
       const results = await Promise.allSettled(
@@ -276,20 +313,20 @@ describe.skipIf(!enabled)("integration", () => {
       const origin = { ip: "10.5.5.5", userAgent: null };
       const token = "integration-setup-token-0123456789";
       expect(await errorOf(login("whatever-1", origin))).toMatchObject({ status: 409 });
-      expect(await errorOf(setupPin(`${token}x`, "582931", origin))).toMatchObject({
+      expect(await errorOf(setupPin(`${token}x`, "5829314076", origin))).toMatchObject({
         code: "invalid_setup_token",
       });
-      expect(await errorOf(setupPin(token, "123456", origin))).toMatchObject({
+      expect(await errorOf(setupPin(token, "abcdefgh", origin))).toMatchObject({
         code: "pin_sequence",
       });
-      const first = await setupPin(token, "582931", origin);
-      const second = await login("582931", origin);
+      const first = await setupPin(token, "5829314076", origin);
+      const second = await login("5829314076", origin);
       expect(await findSession(second.token)).not.toBeNull();
-      const recovered = await setupPin(token, "774102", origin);
+      const recovered = await setupPin(token, "7741029385", origin);
       expect(await findSession(first.token)).toBeNull();
       expect(await findSession(second.token)).toBeNull();
       expect(await findSession(recovered.token)).not.toBeNull();
-      expect(await errorOf(login("582931", origin))).toMatchObject({ code: "invalid_pin" });
+      expect(await errorOf(login("5829314076", origin))).toMatchObject({ code: "invalid_pin" });
     });
   });
 
@@ -299,45 +336,75 @@ describe.skipIf(!enabled)("integration", () => {
     beforeEach(async () => {
       await getDb().delete(schema.loginAttempts);
       await getDb().delete(schema.adminDevices);
-      await resetPin("582931");
+      await resetPin("5829314076");
     });
 
     it("creates one on first login, reuses it, and stores only its hash", async () => {
-      const first = await login("582931", origin);
-      const again = await login("582931", origin, first.deviceToken);
+      const first = await login("5829314076", origin);
+      const again = await login("5829314076", origin, first.deviceToken);
       expect(again.deviceToken).toBe(first.deviceToken);
       expect(await count()).toBe(1);
       const [row] = await getDb().select().from(schema.adminDevices);
       expect(row?.tokenHash).toHaveLength(64);
       expect(JSON.stringify(row)).not.toContain(first.deviceToken);
-      const unknown = await login("582931", origin, "A".repeat(43));
+      const unknown = await login("5829314076", origin, "A".repeat(43));
       expect(unknown.deviceToken).not.toBe("A".repeat(43));
       expect(await count()).toBe(2);
     });
 
     it("never works as a session", async () => {
-      const { deviceToken } = await login("582931", origin);
+      const { deviceToken } = await login("5829314076", origin);
       expect(await findSession(deviceToken)).toBeNull();
     });
 
     it("forgets devices on setup, and all others on change-pin and sign-out-others", async () => {
-      const a = await login("582931", origin);
-      const b = await login("582931", origin);
+      const a = await login("5829314076", origin);
+      const b = await login("5829314076", origin);
       const session = (await findSession(a.token))!;
 
       await signOutOthers(session, a.deviceToken);
       expect(await findDeviceId(a.deviceToken)).not.toBeNull();
       expect(await findDeviceId(b.deviceToken)).toBeNull();
 
-      const c = await login("582931", origin);
-      await changePin(session, "582931", "774102", origin.ip, a.deviceToken);
+      const c = await login("5829314076", origin);
+      await changePin(session, "5829314076", "7741029385", origin.ip, a.deviceToken);
       expect(await findDeviceId(a.deviceToken)).not.toBeNull();
       expect(await findDeviceId(c.deviceToken)).toBeNull();
 
-      const d = await setupPin("integration-setup-token-0123456789", "582931", origin);
+      const d = await setupPin("integration-setup-token-0123456789", "5829314076", origin);
       expect(await findDeviceId(a.deviceToken)).toBeNull();
       expect(await findDeviceId(d.deviceToken)).not.toBeNull();
       expect(await count()).toBe(1);
+    });
+
+    it.each([
+      ["change-pin", changePinRoute, { currentPin: "5829314076", newPin: "7741029385" }],
+      ["revoke-others", revokeOthersRoute, {}],
+    ] as const)("replaces the current session on %s", async (_name, route, body) => {
+      const mine = await login("5829314076", origin);
+      const response = await route(
+        new NextRequest("http://localhost/api/admin/auth", {
+          method: "POST",
+          headers: {
+            host: "localhost",
+            origin: "http://localhost",
+            cookie: `ka_session=${mine.token}`,
+          },
+          body: JSON.stringify(body),
+        }),
+        { params: {} },
+      );
+      expect(response.status).toBe(200);
+      const next = response.headers
+        .getSetCookie()
+        .find((line) => line.startsWith("ka_session="))
+        ?.split(";")[0]
+        ?.split("=")[1];
+      expect(next).toBeDefined();
+      expect(next).not.toBe(mine.token);
+      expect(await findSession(mine.token)).toBeNull();
+      expect(await findSession(next!)).not.toBeNull();
+      expect(await listActiveSessions()).toHaveLength(1);
     });
 
     it("keeps at most 20 and drops ones unused for 400 days", async () => {
@@ -359,12 +426,12 @@ describe.skipIf(!enabled)("integration", () => {
     });
 
     it("is cleared by a CLI reset together with every lockout", async () => {
-      await login("582931", origin);
+      await login("5829314076", origin);
       for (let i = 0; i < 5; i++) await reserveAttempt(origin.ip, "login");
-      expect(await errorOf(login("582931", origin))).toMatchObject({ status: 429 });
-      await resetPin("639402");
+      expect(await errorOf(login("5829314076", origin))).toMatchObject({ status: 429 });
+      await resetPin("6394027185");
       expect(await count()).toBe(0);
-      await expect(login("639402", origin)).resolves.toBeDefined();
+      await expect(login("6394027185", origin)).resolves.toBeDefined();
     });
   });
 
@@ -504,9 +571,10 @@ describe.skipIf(!enabled)("integration", () => {
         const chunk = new Uint8Array(body.subarray(start, start + part.size));
         expect((await fetch(part.url, { method: "PUT", body: chunk })).status).toBe(200);
       }
+      const etags = await storedParts(asset.id);
       const [done, again] = await Promise.all([
-        completeUpload(asset.id),
-        completeUpload(asset.id),
+        completeUpload(asset.id, undefined, etags),
+        completeUpload(asset.id, undefined, etags),
       ]);
       expect(done.asset).toMatchObject({ status: "ready", url: null, sizeBytes: body.length });
       expect(again.asset.status).toBe("ready");
@@ -583,9 +651,274 @@ describe.skipIf(!enabled)("integration", () => {
         .update(schema.mediaAssets)
         .set({ createdAt: sql`now() - interval '25 hours'` })
         .where(eq(schema.mediaAssets.id, stale.id));
-      expect(await cleanupStalePendingAssets()).toEqual({ purged: 1, failed: 0 });
+      const tombstoned = await tombstoneStalePending(10);
+      expect(tombstoned).toEqual([stale.id]);
+      expect(await purgeDeletingAssets(1, tombstoned)).toEqual({ purged: 1, failed: 0 });
       expect(await assetRow(stale.id)).toBeUndefined();
       expect(await assetRow(fresh.id)).toBeDefined();
+    });
+  });
+
+  describe("upload links cannot change what was verified", () => {
+    const { publicBucket, privateBucket } = storageEnv ?? { publicBucket: "", privateBucket: "" };
+    const hour = sql`now() - interval '2 hours'`;
+    const put = (url: string, headers: Record<string, string>, body: Uint8Array | string) =>
+      fetch(url, { method: "PUT", headers, body: body as BodyInit });
+    const single = async (size: number, purpose: "cover" | "download-file" = "cover") => {
+      const created = await createUpload({
+        purpose,
+        filename: purpose === "cover" ? "a.png" : "tool.zip",
+        contentType: "",
+        size,
+      });
+      if (created.upload.mode !== "single") throw new Error("expected single");
+      return { asset: created.asset, upload: created.upload };
+    };
+    const read = async (Bucket: string, Key: string) =>
+      Buffer.from(
+        await (await getStorage().s3.send(new GetObjectCommand({ Bucket, Key }))).Body!
+          .transformToByteArray(),
+      );
+    const overwrite = (Bucket: string, Key: string, Body: Buffer) =>
+      getStorage().s3.send(new PutObjectCommand({ Bucket, Key, Body }));
+    const resetHousekeeping = () =>
+      getDb().delete(schema.siteSettings).where(eq(schema.siteSettings.key, "_housekeeping"));
+    const expireLink = (id: string) =>
+      getDb()
+        .update(schema.mediaAssets)
+        .set({ linkExpiresAt: hour })
+        .where(eq(schema.mediaAssets.id, id));
+    async function publish(assetId: string) {
+      const db = getDb();
+      const slug = `h-${randomBytes(4).toString("hex")}`;
+      const [download] = await db
+        .insert(schema.downloads)
+        .values({ slug, title: slug, status: "published" })
+        .returning();
+      const [version] = await db
+        .insert(schema.downloadVersions)
+        .values({ downloadId: download!.id, version: "1" })
+        .returning();
+      const [file] = await db
+        .insert(schema.downloadFiles)
+        .values({ versionId: version!.id, assetId })
+        .returning();
+      return file!.id;
+    }
+    const visit = (fileId: string) =>
+      downloadRoute(new NextRequest(`http://localhost/api/downloads/file/${fileId}`), {
+        params: { fileId },
+      });
+
+    it("signs create-once into single upload links", async () => {
+      const body = png(64);
+      const { asset, upload } = await single(64);
+      expect(upload.headers["If-None-Match"]).toBe("*");
+      const without = { "Content-Type": "image/png" };
+      expect((await put(upload.url, without, body)).status).toBe(403);
+      expect((await put(upload.url, upload.headers, body)).status).toBe(200);
+      await completeUpload(asset.id);
+      expect((await put(upload.url, upload.headers, png(64))).status).toBe(412);
+      const key = (await assetRow(asset.id))!.storageKey;
+      expect((await read(publicBucket, key)).equals(body)).toBe(true);
+    });
+
+    it.each([
+      ["Content-Encoding", "gzip"],
+      ["Content-Disposition", "inline"],
+    ])("rejects an object stored with an unsigned %s header", async (header, value) => {
+      const { asset, upload } = await single(64);
+      const key = (await assetRow(asset.id))!.storageKey;
+      expect((await put(upload.url, { ...upload.headers, [header]: value }, png(64))).status).toBe(
+        200,
+      );
+      expect(await errorOf(completeUpload(asset.id))).toMatchObject({
+        status: 422,
+        code: "upload_verification_failed",
+      });
+      expect(await assetRow(asset.id)).toBeUndefined();
+      expect(await objectExists(publicBucket, key)).toBe(false);
+    });
+
+    it("accepts no Cache-Control but the one the server signed", async () => {
+      const { asset, upload } = await single(64);
+      const changed = { ...upload.headers, "Cache-Control": "max-age=31536000" };
+      expect((await put(upload.url, changed, png(64))).status).toBe(403);
+      const key = (await assetRow(asset.id))!.storageKey;
+      await getStorage().s3.send(
+        new PutObjectCommand({
+          Bucket: publicBucket,
+          Key: key,
+          Body: png(64),
+          CacheControl: "max-age=31536000",
+        }),
+      );
+      expect(await errorOf(completeUpload(asset.id))).toMatchObject({ status: 422 });
+      expect(await objectExists(publicBucket, key)).toBe(false);
+    });
+
+    async function multipart() {
+      const { asset, upload } = await createUpload({
+        purpose: "download-file",
+        filename: "big.zip",
+        contentType: "",
+        size: 65 * MB,
+      });
+      if (upload.mode !== "multipart") throw new Error("expected multipart");
+      const { parts } = await signParts(asset.id, [1, 2, 3, 4, 5]);
+      const etags = [];
+      for (const part of parts) {
+        const response = await fetch(part.url, {
+          method: "PUT",
+          body: new Uint8Array(part.size).fill(65),
+        });
+        etags.push({ partNumber: part.partNumber, etag: response.headers.get("etag")! });
+      }
+      return { asset, parts, etags };
+    }
+
+    it("fails an upload whose part was replaced after the browser sent it", async () => {
+      const { asset, parts, etags } = await multipart();
+      const replay = new Uint8Array(parts[0]!.size).fill(90);
+      expect((await fetch(parts[0]!.url, { method: "PUT", body: replay })).status).toBe(200);
+      expect(await errorOf(completeUpload(asset.id, undefined, etags))).toMatchObject({
+        status: 422,
+        code: "upload_verification_failed",
+      });
+      expect(await assetRow(asset.id)).toBeUndefined();
+    });
+
+    it("requires the part ETags of a multipart upload, and keeps it open without them", async () => {
+      const { asset, etags } = await multipart();
+      expect(await errorOf(completeUpload(asset.id))).toMatchObject({
+        status: 400,
+        code: "validation_error",
+      });
+      expect((await assetRow(asset.id))?.status).toBe("pending");
+      expect((await completeUpload(asset.id, undefined, etags)).asset.status).toBe("ready");
+    });
+
+    it("refuses to serve a download whose stored object changed", async () => {
+      const { asset, upload } = await single(32, "download-file");
+      await put(upload.url, upload.headers, Buffer.alloc(32, "a"));
+      await completeUpload(asset.id);
+      const row = (await assetRow(asset.id))!;
+      expect(row.etag).toBeTruthy();
+      const fileId = await publish(asset.id);
+      expect((await visit(fileId)).status).toBe(302);
+
+      await overwrite(privateBucket, row.storageKey, Buffer.alloc(32, "b"));
+      const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+      const refused = await visit(fileId);
+      expect(quiet).toHaveBeenCalled();
+      expect(refused.status).toBe(503);
+      expect(refused.headers.get("location")).toBeNull();
+
+      await expireLink(asset.id);
+      await resetHousekeeping();
+      await runHousekeeping();
+      quiet.mockRestore();
+      expect(await objectExists(privateBucket, row.storageKey)).toBe(false);
+      expect((await assetRow(asset.id))?.brokenAt).toBeInstanceOf(Date);
+      expect((await getAsset(asset.id)).broken).toBe(true);
+      expect((await visit(fileId)).status).toBe(404);
+    });
+
+    it("keys stored address hashes with a server secret", () => {
+      const day = new Date("2026-01-01T00:00:00Z");
+      const plain = createHash("sha256").update("203.0.113.7|2026-01-01").digest("hex");
+      const subject = rateLimitSubject("203.0.113.7", day);
+      expect(subject).not.toBe(plain.slice(0, 32));
+      vi.stubEnv("DATABASE_URL", "postgres://other:secret@db.example.com/x");
+      expect(rateLimitSubject("203.0.113.7", day)).not.toBe(subject);
+      vi.unstubAllEnvs();
+      stubTestEnv();
+    });
+
+    it("gives HEAD its own budget and counts one download per address and file an hour", async () => {
+      vi.stubEnv("TRUST_PROXY_HEADERS", "1");
+      const { asset, upload } = await single(16, "download-file");
+      await put(upload.url, upload.headers, Buffer.alloc(16, "a"));
+      await completeUpload(asset.id);
+      const fileId = await publish(asset.id);
+      const request = (method: "GET" | "HEAD", ip: string) =>
+        (method === "GET" ? downloadRoute : downloadHead)(
+          new NextRequest(`http://localhost/api/downloads/file/${fileId}`, {
+            method,
+            headers: { "x-forwarded-for": ip, "user-agent": "Mozilla/5.0" },
+          }),
+          { params: { fileId } },
+        );
+      const count = async () =>
+        (
+          await getDb()
+            .select()
+            .from(schema.downloadFiles)
+            .where(eq(schema.downloadFiles.id, fileId))
+        )[0]!.downloadCount;
+
+      for (let i = 0; i < 60; i++) expect((await request("HEAD", "198.51.100.77")).status).toBe(302);
+      expect((await request("HEAD", "198.51.100.77")).status).toBe(429);
+      expect(await count()).toBe(0);
+      expect((await request("GET", "198.51.100.77")).status).toBe(302);
+      expect((await request("GET", "198.51.100.77")).status).toBe(302);
+      expect(await count()).toBe(1);
+      await request("GET", "198.51.100.78");
+      expect(await count()).toBe(2);
+    });
+
+    it("removes a changed public file and stops publishing its address, once", async () => {
+      const make = async () => {
+        const { asset, upload } = await single(64);
+        await put(upload.url, upload.headers, png(64));
+        await completeUpload(asset.id);
+        await expireLink(asset.id);
+        return (await assetRow(asset.id))!;
+      };
+      const changed = await make();
+      const intact = await make();
+      await overwrite(publicBucket, changed.storageKey, png(64));
+      await resetHousekeeping();
+      const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+      await runHousekeeping();
+      quiet.mockRestore();
+      expect(await objectExists(publicBucket, changed.storageKey)).toBe(false);
+      expect((await getAsset(changed.id)).url).toBeNull();
+      expect(await objectExists(publicBucket, intact.storageKey)).toBe(true);
+      expect((await getAsset(intact.id)).broken).toBe(false);
+      expect((await assetRow(intact.id))?.linkExpiresAt).toBeNull();
+    });
+
+    it("leaves nothing behind when someone else used the link first", async () => {
+      const { asset, upload } = await single(64);
+      const key = (await assetRow(asset.id))!.storageKey;
+      expect((await put(upload.url, upload.headers, png(64))).status).toBe(200);
+      expect((await put(upload.url, upload.headers, png(64))).status).toBe(412);
+      await abortUpload(asset.id);
+      expect(await assetRow(asset.id)).toBeUndefined();
+      expect(await objectExists(publicBucket, key)).toBe(false);
+      expect(await errorOf(completeUpload(asset.id))).toMatchObject({ status: 404 });
+
+      expect((await put(upload.url, upload.headers, png(64))).status).toBe(200);
+      await getDb().update(schema.storageTombstones).set({ deleteAfter: hour });
+      await resetHousekeeping();
+      await runHousekeeping();
+      expect(await objectExists(publicBucket, key)).toBe(false);
+    });
+
+    it("deletes again after expiry what a live link may have recreated", async () => {
+      const { asset, upload } = await single(64);
+      const key = (await assetRow(asset.id))!.storageKey;
+      await put(upload.url, upload.headers, png(64));
+      await completeUpload(asset.id);
+      await deleteAsset(asset.id);
+      expect(await assetRow(asset.id)).toBeUndefined();
+      expect((await put(upload.url, upload.headers, png(64))).status).toBe(200);
+      await getDb().update(schema.storageTombstones).set({ deleteAfter: hour });
+      await resetHousekeeping();
+      await runHousekeeping();
+      expect(await objectExists(publicBucket, key)).toBe(false);
+      expect(await getDb().$count(schema.storageTombstones)).toBe(0);
     });
   });
 });

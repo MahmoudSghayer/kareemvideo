@@ -28,6 +28,11 @@ export function getDatabaseUrl(): string | null {
   return read("DATABASE_URL");
 }
 
+/** PEM text or base64 of it, for providers with their own certificate authority. */
+export function getDatabaseCaCertificate(): string | null {
+  return read("DATABASE_CA_CERT");
+}
+
 /** For migrate and seed only: some poolers cannot run DDL. */
 export function getScriptDatabaseUrl(): string | null {
   return read("DIRECT_DATABASE_URL") ?? getDatabaseUrl();

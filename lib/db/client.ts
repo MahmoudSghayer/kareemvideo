@@ -1,8 +1,9 @@
 import "server-only";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { getDatabaseUrl } from "@/lib/env";
+import { getDatabaseCaCertificate, getDatabaseUrl } from "@/lib/env";
 import * as schema from "./schema";
+import { databaseSsl } from "./tls";
 
 export type Db = PostgresJsDatabase<typeof schema>;
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -14,8 +15,6 @@ export class DbNotConfiguredError extends Error {
   }
 }
 
-const LOCAL_HOSTS = new Set(["", "localhost", "127.0.0.1", "[::1]"]);
-
 export function connectionOptions(url: string): postgres.Options<Record<string, never>> {
   const options: postgres.Options<Record<string, never>> = {
     prepare: false,
@@ -24,10 +23,9 @@ export function connectionOptions(url: string): postgres.Options<Record<string, 
     connect_timeout: 10,
     onnotice: () => {},
   };
-  const parsed = new URL(url);
-  const urlDecides = parsed.searchParams.has("sslmode") || parsed.searchParams.has("ssl");
-  // An explicit `ssl` option would override the URL, so only set it when the URL is silent.
-  if (!urlDecides && !LOCAL_HOSTS.has(parsed.hostname)) options.ssl = "require";
+  // An explicit option overrides what postgres-js would take from the URL, which never verifies.
+  const ssl = databaseSsl(url, getDatabaseCaCertificate());
+  if (ssl !== undefined) options.ssl = ssl;
   return options;
 }
 

@@ -15,23 +15,31 @@ const r2Endpoint = parseUrl(
 
 const sources = (...list) => list.filter(Boolean).join(" ");
 
+const scriptSrc = sources(
+  // Next.js and the JSON-LD block are inline, and static pages cannot carry a nonce.
+  "script-src 'self' 'unsafe-inline'",
+  process.env.NODE_ENV === "development" && "'unsafe-eval'",
+);
+
 // Read at build time: changing the R2 variables needs a rebuild.
-const adminCsp = [
-  "default-src 'self'",
-  sources(
-    "script-src 'self' 'unsafe-inline'",
-    process.env.NODE_ENV === "development" && "'unsafe-eval'",
-  ),
-  "style-src 'self' 'unsafe-inline'",
-  sources("img-src 'self' data: blob:", publicBase?.origin),
-  sources("media-src 'self' blob:", publicBase?.origin),
-  sources("connect-src 'self'", r2Endpoint?.origin),
-  "font-src 'self' data:",
-  "frame-ancestors 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "object-src 'none'",
-].join("; ");
+const policy = (connect) =>
+  [
+    "default-src 'self'",
+    scriptSrc,
+    "style-src 'self' 'unsafe-inline'",
+    sources("img-src 'self' data: blob:", publicBase?.origin),
+    sources("media-src 'self' blob:", publicBase?.origin),
+    sources("connect-src 'self'", connect),
+    "font-src 'self' data:",
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "object-src 'none'",
+  ].join("; ");
+
+const publicCsp = policy();
+// The dashboard also uploads straight to storage.
+const adminCsp = policy(r2Endpoint?.origin);
 
 const header = (key, value) => ({ key, value });
 
@@ -68,6 +76,8 @@ const nextConfig = {
           header("X-Frame-Options", "DENY"),
           header("Permissions-Policy", "camera=(), microphone=(), geolocation=()"),
           header("Strict-Transport-Security", "max-age=63072000; includeSubDomains"),
+          // Overridden below for the dashboard.
+          header("Content-Security-Policy", publicCsp),
         ],
       },
       { source: "/admin/:path*", headers: adminHeaders },

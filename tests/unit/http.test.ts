@@ -1,8 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { deviceCookieFor, sessionCookieFor } from "@/lib/auth/cookie-names";
 import { getScriptDatabaseUrl } from "@/lib/env";
 import { describeError } from "@/lib/http/describe-error";
-import { clientIp, isSameOrigin } from "@/lib/http/request";
+import { addressKey, clientIp, isSameOrigin } from "@/lib/http/request";
 import { normaliseOrigin } from "@/lib/storage/origins";
 
 const headers = (init: Record<string, string>) => new Headers(init);
@@ -48,7 +48,12 @@ describe("script database URL", () => {
 });
 
 describe("client IP", () => {
-  it("prefers the platform headers in order", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each(["VERCEL", "TRUST_PROXY_HEADERS"])("prefers the platform headers when %s is set", (name) => {
+    vi.stubEnv("VERCEL", "");
+    vi.stubEnv("TRUST_PROXY_HEADERS", "");
+    vi.stubEnv(name, "1");
     const all = {
       "x-vercel-forwarded-for": "1.1.1.1",
       "x-real-ip": "2.2.2.2",
@@ -58,6 +63,26 @@ describe("client IP", () => {
     expect(clientIp(headers({ "x-real-ip": "2.2.2.2" }))).toBe("2.2.2.2");
     expect(clientIp(headers({ "x-forwarded-for": "3.3.3.3, 4.4.4.4" }))).toBe("3.3.3.3");
     expect(clientIp(headers({}))).toBe("unknown");
+  });
+
+  it("ignores address headers that no proxy vouches for", () => {
+    vi.stubEnv("VERCEL", "");
+    vi.stubEnv("TRUST_PROXY_HEADERS", "");
+    const spoofed = { "x-real-ip": "2.2.2.2", "x-forwarded-for": "3.3.3.3" };
+    expect(clientIp(headers(spoofed))).toBe("unknown");
+  });
+
+  it.each([
+    ["2001:db8:1:2:aaaa:bbbb:cccc:dddd", "2001:db8:1:2::/64"],
+    ["2001:0DB8:0001:0002::1", "2001:db8:1:2::/64"],
+    ["2001:db8::1", "2001:db8:0:0::/64"],
+    ["::1", "0:0:0:0::/64"],
+    ["::ffff:203.0.113.7", "203.0.113.7"],
+    ["203.0.113.7", "203.0.113.7"],
+    ["unknown", "unknown"],
+    ["not:an:address", "not:an:address"],
+  ])("counts %s as %s", (ip, key) => {
+    expect(addressKey(ip)).toBe(key);
   });
 });
 

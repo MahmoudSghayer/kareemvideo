@@ -1,11 +1,16 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { findPublicFile, isUncounted, recordDownload } from "@/lib/content/file-download";
+import {
+  findPublicFile,
+  isUncounted,
+  recordDownload,
+  type PublicFile,
+} from "@/lib/content/file-download";
 import { takeRateLimit } from "@/lib/content/rate-limit";
 import { isDbConfigured } from "@/lib/env";
 import { describeError } from "@/lib/http/describe-error";
 import { clientIp } from "@/lib/http/request";
-import { presignDownload } from "@/lib/storage/assets";
+import { presignDownload, storedObject } from "@/lib/storage/assets";
 import { StorageNotConfiguredError } from "@/lib/storage/errors";
 
 export const runtime = "nodejs";
@@ -19,6 +24,14 @@ function failure(status: number, code: string, message: string, extra: Record<st
   return NextResponse.json({ ok: false, error: { code, message, ...extra } }, { status, headers });
 }
 
+async function recordOncePerHour(file: PublicFile, ip: string): Promise<void> {
+  const first = await takeRateLimit(`download-count:${file.fileId}`, ip, {
+    limit: 1,
+    windowSeconds: 60 * 60,
+  });
+  if (first.allowed) await recordDownload(file);
+}
+
 async function serve(req: NextRequest, rawId: string, count: boolean): Promise<Response> {
   const unavailable = () => failure(503, "unavailable", "Downloads are not available right now.");
   const id = z.uuid().safeParse(rawId);
@@ -26,10 +39,10 @@ async function serve(req: NextRequest, rawId: string, count: boolean): Promise<R
   if (!id.success) return missing();
   if (!isDbConfigured()) return unavailable();
   try {
-    const rate = await takeRateLimit("download-file", clientIp(req.headers), {
-      limit: 60,
-      windowSeconds: 60,
-    });
+    const ip = clientIp(req.headers);
+    // The public page asks with HEAD before it navigates, so the two have separate budgets.
+    const bucket = count ? "download-file" : "download-check";
+    const rate = await takeRateLimit(bucket, ip, { limit: 60, windowSeconds: 60 });
     if (!rate.allowed) {
       return failure(429, "rate_limited", "Too many downloads. Try again shortly.", {
         retryAfterSeconds: rate.retryAfterSeconds,
@@ -37,8 +50,13 @@ async function serve(req: NextRequest, rawId: string, count: boolean): Promise<R
     }
     const file = await findPublicFile(id.data);
     if (!file) return missing();
+    const { storageKey, etag } = file.asset;
+    if (etag && (await storedObject(file.asset.bucket, storageKey))?.ETag !== etag) {
+      console.error(`[downloads] refused: asset ${file.asset.id} changed after it was verified`);
+      return unavailable();
+    }
     const url = await presignDownload(file.asset, { filename: file.asset.originalName });
-    if (count && !isUncounted(req.headers)) await recordDownload(file);
+    if (count && !isUncounted(req.headers)) await recordOncePerHour(file, ip);
     return NextResponse.redirect(url, { status: 302, headers: PRIVATE_HEADERS });
   } catch (error) {
     if (!(error instanceof StorageNotConfiguredError)) {

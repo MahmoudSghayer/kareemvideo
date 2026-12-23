@@ -7,7 +7,7 @@ import {
   PutObjectCommand,
 } from "@aws-sdk/client-s3";
 import { getStorage, type Storage } from "./client";
-import { presignSinglePut } from "./presign";
+import { presignSinglePut, UPLOAD_CACHE_CONTROL } from "./presign";
 
 export interface Check {
   ok: boolean;
@@ -80,7 +80,11 @@ async function checkPresignedUpload({ s3, env }: Storage): Promise<Check> {
     try {
       const response = await fetch(url, {
         method: "PUT",
-        headers: { "Content-Type": "text/plain" },
+        headers: {
+          "Content-Type": "text/plain",
+          "Cache-Control": UPLOAD_CACHE_CONTROL,
+          "If-None-Match": "*",
+        },
         body: new Uint8Array(body),
         cache: "no-store",
         signal: AbortSignal.timeout(8000),

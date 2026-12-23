@@ -1,10 +1,22 @@
-import { PIN_MIN_LENGTH, validatePinPolicy, type PinPolicyCode } from "@/lib/auth/pin-policy";
+import {
+  PIN_MIN_DIGITS_LENGTH,
+  PIN_MIN_LENGTH,
+  validatePinPolicy,
+  type PinPolicyCode,
+} from "@/lib/auth/pin-policy";
 
 export type CheckState = "met" | "unmet" | "pending";
 
-const ORDER: PinPolicyCode[] = ["too_short", "repeated", "sequence", "common"];
+const ORDER: PinPolicyCode[] = [
+  "too_short",
+  "digits_too_short",
+  "repeated",
+  "sequence",
+  "common",
+];
 const LABELS = [
   `At least ${PIN_MIN_LENGTH} characters`,
+  `At least ${PIN_MIN_DIGITS_LENGTH} if it is only numbers`,
   "Not one repeated character",
   "Not a straight run like 123456",
   "Not a common code",

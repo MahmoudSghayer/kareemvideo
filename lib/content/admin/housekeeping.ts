@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, inArray, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import {
   adminSessions,
@@ -8,8 +8,16 @@ import {
   mediaAssets,
   rateLimitEvents,
   siteSettings,
+  storageTombstones,
 } from "@/lib/db/schema";
-import { markAssetsDeleting, purgeDeletingAssets } from "@/lib/storage/assets";
+import { describeError } from "@/lib/http/describe-error";
+import {
+  deleteObject,
+  markAssetsDeleting,
+  purgeDeletingAssets,
+  storedObject,
+} from "@/lib/storage/assets";
+import { LINK_GRACE_SECONDS } from "@/lib/storage/presign";
 import { findUsage, referenced } from "./common";
 
 export const HOUSEKEEPING_KEY = "_housekeeping";
@@ -69,6 +77,61 @@ export async function tombstoneUnusedReady(olderThan: SQL, limit: number): Promi
   });
 }
 
+/** Looks once more at every upload after its link has died; a changed file is removed. */
+export async function recheckUploaded(limit: number): Promise<void> {
+  const db = getDb();
+  const rows = await db
+    .select()
+    .from(mediaAssets)
+    .where(
+      and(
+        eq(mediaAssets.status, "ready"),
+        isNull(mediaAssets.brokenAt),
+        lt(mediaAssets.linkExpiresAt, hoursAgo(LINK_GRACE_SECONDS / 3600)),
+      ),
+    )
+    .orderBy(asc(mediaAssets.linkExpiresAt))
+    .limit(limit);
+  for (const asset of rows) {
+    try {
+      const head = await storedObject(asset.bucket, asset.storageKey);
+      const changed = asset.etag !== null && head?.ETag !== asset.etag;
+      if (changed) {
+        console.error(`[storage] asset ${asset.id} changed after it was verified; removing it`);
+        await deleteObject(asset.bucket, asset.storageKey);
+      }
+      await db
+        .update(mediaAssets)
+        .set({
+          linkExpiresAt: null,
+          brokenAt: changed ? new Date() : null,
+          updatedAt: sql`updated_at`,
+        })
+        .where(eq(mediaAssets.id, asset.id));
+    } catch (error) {
+      console.error(`[storage] re-check of asset ${asset.id} failed:`, describeError(error));
+    }
+  }
+}
+
+/** The second delete of objects whose upload link was still alive when they were deleted. */
+export async function deleteRecreated(limit: number): Promise<void> {
+  const db = getDb();
+  const due = await db
+    .select()
+    .from(storageTombstones)
+    .where(lt(storageTombstones.deleteAfter, sql`now()`))
+    .limit(limit);
+  for (const row of due) {
+    try {
+      await deleteObject(row.bucket, row.storageKey);
+      await db.delete(storageTombstones).where(eq(storageTombstones.id, row.id));
+    } catch (error) {
+      console.error(`[storage] second delete failed:`, describeError(error));
+    }
+  }
+}
+
 /** Takes the once-an-hour slot; false when another request holds it. */
 async function claimSlot(): Promise<boolean> {
   const value = { ranAt: new Date().toISOString() };
@@ -114,6 +177,8 @@ export async function runHousekeeping(): Promise<{ ran: boolean; purged: number;
     BUDGET,
   );
   await purge(unused.length, unused);
+  await deleteRecreated(BUDGET);
+  await recheckUploaded(BUDGET);
   await pruneRows();
   return result;
 }

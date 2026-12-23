@@ -116,7 +116,7 @@ async function toDTOs(
   return rows.map((row) => {
     const category = row.categoryId ? (cats.get(row.categoryId) ?? null) : null;
     const hasReadyFile = versions.some(
-      (v) => v.downloadId === row.id && v.files.some((f) => f.asset.status === "ready"),
+      (v) => v.downloadId === row.id && v.files.some((f) => f.asset.status === "ready" && !f.asset.broken),
     );
     const cover = row.coverAssetId ? covers.get(row.coverAssetId) : undefined;
     const current = versions.find((v) => v.downloadId === row.id && v.isCurrent);

@@ -7,6 +7,14 @@ import { describeError } from "@/lib/http/describe-error";
 
 async function main(): Promise<void> {
   const args = new Set(process.argv.slice(2));
+  // Preview builds usually hold the production DATABASE_URL, and their code is not merged yet.
+  const target = process.env.VERCEL_ENV;
+  if (target && target !== "production" && process.env.MIGRATE_ON_PREVIEW !== "1") {
+    console.log(
+      `VERCEL_ENV is "${target}": skipping migrations and seed. Set MIGRATE_ON_PREVIEW=1 to run them.`,
+    );
+    return;
+  }
   const url = getScriptDatabaseUrl();
   if (!url) {
     if (args.has("--if-configured")) {

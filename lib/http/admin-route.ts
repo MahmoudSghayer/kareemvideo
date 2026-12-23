@@ -6,6 +6,7 @@ import { findSession, type AdminSession } from "@/lib/auth/session";
 import { DbNotConfiguredError } from "@/lib/db/client";
 import { isDbConfigured } from "@/lib/env";
 import { StorageNotConfiguredError } from "@/lib/storage/errors";
+import { readLimitedText } from "./body";
 import { describeError } from "./describe-error";
 import { HttpError } from "./errors";
 import { isSameOrigin } from "./request";
@@ -127,9 +128,8 @@ export async function parseJson<S extends z.ZodType>(
   schema: S,
 ): Promise<z.output<S>> {
   const tooLarge = () => new HttpError(413, "body_too_large", "The request is too large.");
-  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) throw tooLarge();
-  const text = await req.text();
-  if (Buffer.byteLength(text) > MAX_BODY_BYTES) throw tooLarge();
+  const text = await readLimitedText(req, MAX_BODY_BYTES);
+  if (text === null) throw tooLarge();
   let body: unknown;
   try {
     body = JSON.parse(text);

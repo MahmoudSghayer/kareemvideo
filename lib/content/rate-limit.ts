@@ -1,10 +1,11 @@
 import "server-only";
-import { createHash } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { and, desc, eq, gt, lt, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import { rateLimitEvents } from "@/lib/db/schema";
 import { isDbConfigured } from "@/lib/env";
 import { describeError } from "@/lib/http/describe-error";
+import { addressKey } from "@/lib/http/request";
 
 export interface RateLimitOptions {
   limit: number;
@@ -22,10 +23,17 @@ export interface RateLimitResult {
 
 const RETENTION_HOURS = 24;
 
-/** Pseudonymous and unlinkable across days: the raw address is never stored. */
+/**
+ * An HMAC, because a plain hash of an IPv4 address can be reversed by trying all of them. The key
+ * comes from DATABASE_URL, which every deployment has and which is never stored with the data.
+ * Including the day keeps a visitor unlinkable across days.
+ */
 export function rateLimitSubject(ip: string, now = new Date()): string {
   const day = now.toISOString().slice(0, 10);
-  return createHash("sha256").update(`${ip}|${day}`).digest("hex").slice(0, 32);
+  const key = createHmac("sha256", process.env.DATABASE_URL ?? "")
+    .update("rate-limit-subject")
+    .digest();
+  return createHmac("sha256", key).update(`${addressKey(ip)}|${day}`).digest("hex").slice(0, 32);
 }
 
 const since = (seconds: number) => sql`now() - make_interval(secs => ${seconds})`;

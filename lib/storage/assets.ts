@@ -3,16 +3,18 @@ import {
   AbortMultipartUploadCommand,
   DeleteObjectCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   NoSuchUpload,
   PutBucketCorsCommand,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { getDb, type Db, type Tx } from "@/lib/db/client";
 import {
   downloadFiles,
   downloadScreenshots,
   mediaAssets,
+  storageTombstones,
   type MediaAssetRow,
 } from "@/lib/db/schema";
 import { getStorageEnv } from "@/lib/env";
@@ -20,6 +22,7 @@ import { describeError } from "@/lib/http/describe-error";
 import { bucketName, getStorage } from "./client";
 import { CorsNotPermittedError, type CorsRule } from "./errors";
 import { sanitizeFilename } from "./keys";
+import { LINK_GRACE_SECONDS } from "./presign";
 
 export interface AssetDTO {
   id: string;
@@ -36,14 +39,16 @@ export interface AssetDTO {
   blurDataUrl: string | null;
   url: string | null;
   status: "pending" | "ready" | "deleting";
+  /** The stored file changed after it was verified and was removed; it must be uploaded again. */
+  broken: boolean;
   createdAt: string;
 }
 
 export function publicUrlFor(
-  asset: Pick<MediaAssetRow, "bucket" | "status" | "storageKey">,
+  asset: Pick<MediaAssetRow, "bucket" | "status" | "storageKey" | "brokenAt">,
 ): string | null {
   const env = getStorageEnv();
-  if (!env || asset.bucket !== "public" || asset.status !== "ready") return null;
+  if (!env || asset.bucket !== "public" || asset.status !== "ready" || asset.brokenAt) return null;
   return `${env.publicBaseUrl}/${asset.storageKey.split("/").map(encodeURIComponent).join("/")}`;
 }
 
@@ -63,6 +68,7 @@ export function toAssetDTO(row: MediaAssetRow): AssetDTO {
     blurDataUrl: row.blurDataUrl,
     url: publicUrlFor(row),
     status: row.status,
+    broken: row.brokenAt !== null,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -92,6 +98,23 @@ async function isStillReferenced(assetId: string): Promise<boolean> {
   return shot !== undefined;
 }
 
+/** The object as storage holds it now, or null when there is none. */
+export async function storedObject(bucket: "public" | "private", key: string) {
+  const { s3, env } = getStorage();
+  try {
+    return await s3.send(new HeadObjectCommand({ Bucket: bucketName(env, bucket), Key: key }));
+  } catch (error) {
+    const { name } = error as { name?: string };
+    if (name === "NotFound" || name === "NoSuchKey") return null;
+    throw error;
+  }
+}
+
+export async function deleteObject(bucket: "public" | "private", key: string): Promise<void> {
+  const { s3, env } = getStorage();
+  await s3.send(new DeleteObjectCommand({ Bucket: bucketName(env, bucket), Key: key }));
+}
+
 async function removeAsset(asset: MediaAssetRow): Promise<void> {
   // The database would refuse the row delete afterwards, so never drop an object still in use.
   if (await isStillReferenced(asset.id)) throw new Error("Asset is still referenced");
@@ -106,7 +129,18 @@ async function removeAsset(asset: MediaAssetRow): Promise<void> {
       }
     }
   }
-  await s3.send(new DeleteObjectCommand(target));
+  await deleteObject(asset.bucket, asset.storageKey);
+  const linkDeadAt = (asset.linkExpiresAt?.getTime() ?? 0) + LINK_GRACE_SECONDS * 1000;
+  if (linkDeadAt > Date.now()) {
+    await getDb()
+      .insert(storageTombstones)
+      .values({
+        bucket: asset.bucket,
+        storageKey: asset.storageKey,
+        deleteAfter: new Date(linkDeadAt),
+      })
+      .onConflictDoNothing();
+  }
   await getDb()
     .delete(mediaAssets)
     .where(and(eq(mediaAssets.id, asset.id), eq(mediaAssets.status, "deleting")));
@@ -145,26 +179,6 @@ export async function purgeDeletingAssets(
   return { purged, failed };
 }
 
-export async function cleanupStalePendingAssets(
-  olderThanHours = 24,
-): Promise<{ purged: number; failed: number }> {
-  const stale = await getDb()
-    .update(mediaAssets)
-    .set({ status: "deleting" })
-    .where(
-      and(
-        eq(mediaAssets.status, "pending"),
-        lt(mediaAssets.createdAt, sql`now() - make_interval(secs => ${olderThanHours * 3600})`),
-      ),
-    )
-    .returning({ id: mediaAssets.id });
-  if (stale.length === 0) return { purged: 0, failed: 0 };
-  return purgeDeletingAssets(
-    stale.length,
-    stale.map((row) => row.id),
-  );
-}
-
 export function attachmentDisposition(filename: string): string {
   const name = sanitizeFilename(filename) || "download";
   const ascii = name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
@@ -177,10 +191,10 @@ export function attachmentDisposition(filename: string): string {
 }
 
 export async function presignDownload(
-  asset: Pick<MediaAssetRow, "bucket" | "status" | "storageKey" | "originalName">,
+  asset: Pick<MediaAssetRow, "bucket" | "status" | "storageKey" | "originalName" | "brokenAt">,
   { filename = asset.originalName, expiresInSeconds = 300 } = {},
 ): Promise<string> {
-  if (asset.bucket !== "private" || asset.status !== "ready") {
+  if (asset.bucket !== "private" || asset.status !== "ready" || asset.brokenAt) {
     throw new Error("Only ready private assets can be presigned for download");
   }
   const { s3, env } = getStorage();

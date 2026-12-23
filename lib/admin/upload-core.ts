@@ -96,6 +96,27 @@ export function partSizeOf(partNumber: number, fileSize: number, partSize: numbe
   return Math.max(0, Math.min(partSize, fileSize - (partNumber - 1) * partSize));
 }
 
+/** Why storage did not take a PUT, or null when it did. */
+export function putFailure(status: number): UploadError | null {
+  if (status >= 200 && status < 300) return null;
+  // Single links are create-once and each is sent once, so somebody else's bytes are there.
+  const message =
+    status === 412
+      ? "This upload link had already been used, so the file was not accepted. Upload it again."
+      : `Storage refused the file (HTTP ${status}).`;
+  return new UploadError("storage", message, true);
+}
+
+/** What `complete` needs for each part, so a part replaced in storage is noticed. */
+export function partReceipt(partNumber: number, etag: string | null) {
+  if (etag) return { partNumber, etag };
+  throw new UploadError(
+    "storage",
+    "Storage did not confirm a part. Allow uploads from this site on the Security page.",
+    false,
+  );
+}
+
 /** The next part numbers to sign, starting at `from`. */
 export function signingBatch(from: number, partCount: number, batch: number): number[] {
   const length = Math.max(0, Math.min(batch, partCount - from + 1));

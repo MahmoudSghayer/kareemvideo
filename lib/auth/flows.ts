@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { getDb } from "@/lib/db/client";
+import { getDb, type Tx } from "@/lib/db/client";
 import { loginAttempts } from "@/lib/db/schema";
 import { getSetupToken } from "@/lib/env";
 import { HttpError } from "@/lib/http/errors";
@@ -36,6 +36,13 @@ function assertPolicy(pin: string, field: "pin" | "newPin"): void {
       fields: { [field]: [result.message] },
     });
   }
+}
+
+/** The caller's own session is replaced too, so a copy of its cookie dies with the others. */
+async function replaceAllSessions(origin: SessionOrigin, tx: Tx): Promise<string> {
+  const { token, session } = await createSession(origin, tx);
+  await revokeOtherSessions(session.id, tx);
+  return token;
 }
 
 export interface SignIn {
@@ -112,7 +119,7 @@ export async function changePin(
   newPin: string,
   ip: string,
   presentedDevice: string | null = null,
-): Promise<void> {
+): Promise<{ token: string }> {
   const stored = await getPinHash();
   if (!stored) throw new HttpError(409, "not_configured", "No PIN has been set up yet.");
   const deviceId = await findDeviceId(presentedDevice);
@@ -125,23 +132,25 @@ export async function changePin(
     throw new HttpError(400, "pin_unchanged", message, { fields: { newPin: [message] } });
   }
   const pinHash = await hashPin(newPin);
-  await getDb().transaction(async (tx) => {
+  return getDb().transaction(async (tx) => {
     if (!(await replacePinHash(stored, pinHash, tx))) {
       throw new HttpError(409, "pin_changed", "The PIN was changed elsewhere. Sign in again.");
     }
-    await revokeOtherSessions(session.id, tx);
+    const token = await replaceAllSessions({ ip, userAgent: session.userAgent }, tx);
     await deleteOtherDevices(deviceId, tx);
+    return { token };
   });
 }
 
 export async function signOutOthers(
   session: AdminSession,
   presentedDevice: string | null,
-): Promise<void> {
+): Promise<{ token: string }> {
   const deviceId = await findDeviceId(presentedDevice);
-  await getDb().transaction(async (tx) => {
-    await revokeOtherSessions(session.id, tx);
+  return getDb().transaction(async (tx) => {
+    const token = await replaceAllSessions(session, tx);
     await deleteOtherDevices(deviceId, tx);
+    return { token };
   });
 }
 

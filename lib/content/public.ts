@@ -199,7 +199,7 @@ async function queryDownloads(showCounts: boolean, slug?: string): Promise<Loade
         releasedAt: v.releasedAt.toISOString(),
         isCurrent: v.isCurrent,
         files: fileRows
-          .filter((f) => f.file.versionId === v.id && f.asset.status === "ready")
+          .filter((f) => f.file.versionId === v.id && f.asset.status === "ready" && !f.asset.brokenAt)
           .map(
             ({ file, asset }): PublicDownloadFile => ({
               id: file.id,

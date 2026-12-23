@@ -59,21 +59,24 @@ describe("PIN hashing", () => {
 describe("PIN policy", () => {
   it.each([
     ["12345", "too_short"],
+    ["a!9 zQ4", "too_short"],
+    ["582931740", "digits_too_short"],
+    ["١٩٨٧٢٤٠٥٣", "digits_too_short"],
     ["x".repeat(129), "too_long"],
-    ["000000", "repeated"],
+    ["0000000000", "repeated"],
     ["aaaaaaaa", "repeated"],
-    ["123456", "sequence"],
-    ["654321", "sequence"],
-    ["abcdef", "sequence"],
-    ["FEDCBA", "sequence"],
-    ["123123", "common"],
+    ["0123456789", "sequence"],
+    ["9876543210", "sequence"],
+    ["abcdefgh", "sequence"],
+    ["HGFEDCBA", "sequence"],
+    ["1234567890", "common"],
     ["Password1", "common"],
-    ["qwerty", "common"],
+    ["qwerty123", "common"],
   ])("rejects %s as %s", (pin, code) => {
     expect(validatePinPolicy(pin)).toMatchObject({ ok: false, code });
   });
 
-  it.each(["482915", "correct horse battery", "١٩٨٧٢٤", "a!9 zQ", "x".repeat(127) + "y"])(
+  it.each(["5829317406", "correct horse battery", "١٩٨٧٢٤٠٥٣١", "a!9 zQ4k", "x".repeat(127) + "y"])(
     "accepts %s",
     (pin) => {
       expect(validatePinPolicy(pin)).toEqual({ ok: true });

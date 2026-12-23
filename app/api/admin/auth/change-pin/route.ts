@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { readDeviceToken } from "@/lib/auth/cookies";
+import { readDeviceToken, setSessionCookie } from "@/lib/auth/cookies";
 import { changePin } from "@/lib/auth/flows";
-import { adminRoute, parseJson } from "@/lib/http/admin-route";
+import { adminRoute, ok, parseJson } from "@/lib/http/admin-route";
 import { clientIp } from "@/lib/http/request";
 
 export const runtime = "nodejs";
@@ -12,6 +12,8 @@ const body = z.object({ currentPin: z.string().min(1).max(1024), newPin: z.strin
 export const POST = adminRoute(async (req, { session }) => {
   const { currentPin, newPin } = await parseJson(req, body);
   const device = readDeviceToken(req);
-  await changePin(session, currentPin, newPin, clientIp(req.headers), device);
-  return {};
+  const { token } = await changePin(session, currentPin, newPin, clientIp(req.headers), device);
+  const response = ok({});
+  setSessionCookie(req, response, token);
+  return response;
 });

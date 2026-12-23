@@ -131,6 +131,10 @@ export const mediaAssets = pgTable(
     uploadId: text("upload_id"),
     partSize: bigint("part_size", { mode: "number" }),
     partCount: integer("part_count"),
+    etag: text("etag"),
+    /** While set, a signed single-PUT link may still be alive or has not been re-checked since. */
+    linkExpiresAt: timestamptz("link_expires_at"),
+    brokenAt: timestamptz("broken_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -344,3 +348,11 @@ export type DownloadRow = typeof downloads.$inferSelect;
 export type DownloadVersionRow = typeof downloadVersions.$inferSelect;
 export type DownloadFileRow = typeof downloadFiles.$inferSelect;
 export type DownloadScreenshotRow = typeof downloadScreenshots.$inferSelect;
+
+/** Objects of deleted assets that a still-valid upload link could bring back. */
+export const storageTombstones = pgTable("storage_tombstones", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  bucket: text("bucket", { enum: ["public", "private"] }).notNull(),
+  storageKey: text("storage_key").notNull().unique(),
+  deleteAfter: timestamptz("delete_after").notNull(),
+});

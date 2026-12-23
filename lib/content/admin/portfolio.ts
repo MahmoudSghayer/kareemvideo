@@ -36,10 +36,12 @@ const MEDIA_PURPOSE: Record<MediaType, UploadPurpose | null> = {
 
 export function hasPreview(
   mediaType: MediaType,
-  media: Pick<MediaAssetRow, "status"> | undefined,
-  cover: Pick<MediaAssetRow, "status"> | undefined,
+  media: Pick<MediaAssetRow, "status" | "brokenAt"> | undefined,
+  cover: Pick<MediaAssetRow, "status" | "brokenAt"> | undefined,
 ): boolean {
-  return cover?.status === "ready" || (mediaType === "image" && media?.status === "ready");
+  const usable = (asset: Pick<MediaAssetRow, "status" | "brokenAt"> | undefined) =>
+    asset?.status === "ready" && !asset.brokenAt;
+  return usable(cover) || (mediaType === "image" && usable(media));
 }
 
 async function toDTOs(db: Db | Tx, rows: PortfolioItemRow[]): Promise<PortfolioItemDTO[]> {

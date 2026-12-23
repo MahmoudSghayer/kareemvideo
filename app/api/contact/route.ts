@@ -1,11 +1,20 @@
 import { NextResponse } from "next/server";
 import { takeRateLimit } from "@/lib/content/rate-limit";
-import { clientIp } from "@/lib/http/request";
+import { readLimitedText } from "@/lib/http/body";
+import { clientIp, isSameOrigin } from "@/lib/http/request";
 import { social } from "@/lib/site";
 
 export const runtime = "nodejs";
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+// Room for every field at its limit, even fully \u-escaped.
+const MAX_BODY_BYTES = 64 * 1024;
+const MAX_LENGTH = { name: 100, email: 200, type: 100, message: 5000 };
+
+const refuse = (status: number, error: string) =>
+  NextResponse.json({ ok: false, error }, { status });
+
+const oneLine = (s: string) => s.replace(/[\r\n\u2028\u2029]+/g, " ");
 
 function escapeHtml(s: string): string {
   return s
@@ -16,23 +25,37 @@ function escapeHtml(s: string): string {
 }
 
 export async function POST(req: Request) {
+  if (!isSameOrigin(req.headers, req.headers.get("host"))) {
+    return refuse(403, "Please send the form from kareem.video.");
+  }
+  const raw = await readLimitedText(req, MAX_BODY_BYTES);
+  if (raw === null) return refuse(413, "That message is too long.");
   let body: Record<string, unknown>;
   try {
-    body = await req.json();
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error();
+    body = parsed as Record<string, unknown>;
   } catch {
-    return NextResponse.json({ ok: false, error: "Bad request" }, { status: 400 });
+    return refuse(400, "Bad request");
   }
 
-  const name = String(body.name || "").trim();
-  const email = String(body.email || "").trim();
-  const type = String(body.type || "").trim();
-  const message = String(body.message || "").trim();
-  const honeypot = String(body.company || "").trim(); // hidden anti-spam field
+  const field = (key: string) => {
+    const value = body[key];
+    return typeof value === "string" ? value.trim() : "";
+  };
+  const name = oneLine(field("name"));
+  const email = field("email");
+  const type = oneLine(field("type"));
+  const message = field("message");
+  const honeypot = field("company"); // hidden anti-spam field
 
   // Bot filled the honeypot — pretend success, send nothing.
   if (honeypot) return NextResponse.json({ ok: true });
 
-  if (!name || !message || !EMAIL_RE.test(email)) {
+  const tooLong = Object.entries({ name, email, type, message }).some(
+    ([key, value]) => value.length > MAX_LENGTH[key as keyof typeof MAX_LENGTH],
+  );
+  if (tooLong || !name || !message || !EMAIL_RE.test(email)) {
     return NextResponse.json({ ok: false, error: "Please fill in all fields correctly." }, { status: 400 });
   }
 

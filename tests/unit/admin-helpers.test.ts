@@ -34,8 +34,15 @@ describe("access code guidance", () => {
     expect(policyChecklist("").every((rule) => rule.state === "pending")).toBe(true);
     expect(policyChecklist("123456").some((rule) => rule.state === "unmet")).toBe(true);
     expect(policyChecklist("Reel-Grade-7294").every((rule) => rule.state === "met")).toBe(true);
+    const states = (code: string) => policyChecklist(code).map((rule) => rule.state);
+    expect(policyChecklist("").map((rule) => rule.label).slice(0, 2)).toEqual([
+      "At least 8 characters",
+      "At least 10 if it is only numbers",
+    ]);
+    expect(states("58293174").slice(0, 3)).toEqual(["met", "unmet", "pending"]);
+    expect(states("abc").slice(0, 2)).toEqual(["unmet", "pending"]);
     expect(codeStrength("").label).toBe("");
-    expect(codeStrength("aaaaaa").label).toBe("Too weak");
+    expect(codeStrength("aaaaaaaa").label).toBe("Too weak");
     expect(codeStrength("Reel-Grade-7294").label).toBe("Strong");
   });
 });

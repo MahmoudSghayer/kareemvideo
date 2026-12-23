@@ -152,7 +152,7 @@ describe("public URLs and dispositions", () => {
     vi.unstubAllEnvs();
   });
 
-  const asset = { bucket: "public" as const, status: "ready" as const, storageKey: "covers/1/x" };
+  const asset = { bucket: "public" as const, status: "ready" as const, storageKey: "covers/1/x", brokenAt: null };
 
   it("encodes each path segment", () => {
     expect(publicUrlFor({ ...asset, storageKey: "covers/1/a b#c%?&é.png" })).toBe(

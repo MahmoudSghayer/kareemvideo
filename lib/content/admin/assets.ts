@@ -88,7 +88,7 @@ export async function getAsset(id: string): Promise<AssetAdminDTO> {
 
 export async function assetDownloadUrl(id: string): Promise<string> {
   const asset = await findAsset(id);
-  if (asset.status !== "ready") throw notFound("file");
+  if (asset.status !== "ready" || asset.brokenAt) throw notFound("file");
   getStorage();
   return publicUrlFor(asset) ?? presignDownload(asset);
 }

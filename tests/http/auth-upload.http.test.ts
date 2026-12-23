@@ -96,7 +96,7 @@ describe.skipIf(!enabled)("auth and upload HTTP contract", () => {
     expect(bad.json.error).toMatchObject({ code: "invalid_setup_token", attemptsRemaining: 4 });
 
     const weak = await call("POST", "/api/admin/auth/setup", {
-      body: { setupToken, pin: "123456" },
+      body: { setupToken, pin: "582931740" },
     });
     expect(weak.status).toBe(400);
     expect(weak.json.error.fields.pin).toHaveLength(1);
@@ -340,6 +340,9 @@ describe.skipIf(!enabled)("auth and upload HTTP contract", () => {
       body: { currentPin: PIN, newPin: "774102-http" },
     });
     expect(changed.status).toBe(200);
+    const stale = cookie;
+    cookie = cookiePair(changed);
+    expect((await call("GET", "/api/admin/auth/sessions", { cookie: stale })).status).toBe(401);
     expect((await call("GET", "/api/admin/auth/sessions", { cookie: other })).status).toBe(401);
     expect((await loginAs(PIN)).status).toBe(401);
 
@@ -349,8 +352,10 @@ describe.skipIf(!enabled)("auth and upload HTTP contract", () => {
     const revoked = await call("DELETE", `/api/admin/auth/sessions/${target.id}`, { cookie });
     expect(revoked.status).toBe(200);
     const third = cookiePair(await loginAs("774102-http"));
-    await call("POST", "/api/admin/auth/sessions/revoke-others", { cookie });
-    for (const gone of [second, third]) {
+    const others = await call("POST", "/api/admin/auth/sessions/revoke-others", { cookie });
+    const replaced = cookie;
+    cookie = cookiePair(others);
+    for (const gone of [second, third, replaced]) {
       const res = await call("GET", "/api/admin/auth/session", { cookie: gone });
       expect(res.json.data.authenticated).toBe(false);
     }

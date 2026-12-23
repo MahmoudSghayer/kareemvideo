@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError, unwrapEnvelope } from "@/lib/admin/api";
 import { createSessionUploads } from "@/lib/admin/session-uploads";
-import { createProgressTracker, partSizeOf, preflight, signingBatch, toUploadError, UploadError } from "@/lib/admin/upload-core";
+import { createProgressTracker, partReceipt, partSizeOf, preflight, putFailure, signingBatch, toUploadError, UploadError } from "@/lib/admin/upload-core";
 import { addTags } from "@/lib/admin/tags";
 
 const MB = 1024 * 1024;
@@ -24,6 +24,19 @@ describe("multipart planning", () => {
     expect(tracker.reset(1).loaded).toBe(0);
     now = 2000;
     expect(tracker.confirm(1, 100).fraction).toBe(1);
+  });
+});
+
+describe("storage answers", () => {
+  it("fails a PUT storage did not take, 412 included", () => {
+    expect(putFailure(200)).toBeNull();
+    expect(putFailure(412)?.message).toContain("had already been used");
+    expect(putFailure(403)?.message).toContain("HTTP 403");
+  });
+
+  it("keeps each part's ETag and fails when storage hides it", () => {
+    expect(partReceipt(2, '"abc"')).toEqual({ partNumber: 2, etag: '"abc"' });
+    expect(() => partReceipt(2, null)).toThrow(UploadError);
   });
 });
 

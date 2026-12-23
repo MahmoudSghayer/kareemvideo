@@ -5,7 +5,6 @@ import {
   CompleteMultipartUploadCommand,
   CreateMultipartUploadCommand,
   GetObjectCommand,
-  HeadObjectCommand,
   ListPartsCommand,
   UploadPartCommand,
   type Part,
@@ -16,7 +15,13 @@ import { getDb } from "@/lib/db/client";
 import { mediaAssets, type MediaAssetRow } from "@/lib/db/schema";
 import { getUploadLimits } from "@/lib/env";
 import { HttpError } from "@/lib/http/errors";
-import { markAssetsDeleting, purgeDeletingAssets, toAssetDTO, type AssetDTO } from "./assets";
+import {
+  markAssetsDeleting,
+  purgeDeletingAssets,
+  storedObject,
+  toAssetDTO,
+  type AssetDTO,
+} from "./assets";
 import { bucketName, getStorage } from "./client";
 import { validateUpload, type FileRuleError, type UploadPurpose } from "./file-rules";
 import { buildStorageKey, sanitizeFilename } from "./keys";
@@ -24,6 +29,7 @@ import { partLength, planMultipart, SINGLE_UPLOAD_MAX_BYTES } from "./multipart"
 import {
   PART_URL_LIFETIME_SECONDS,
   presignSinglePut,
+  UPLOAD_CACHE_CONTROL,
   SINGLE_URL_LIFETIME_SECONDS,
 } from "./presign";
 import { assetIdSchema } from "./schemas";
@@ -90,6 +96,7 @@ export async function createUpload(input: {
       sizeBytes: input.size,
       partSize: layout?.partSize,
       partCount: layout?.partCount,
+      linkExpiresAt: layout ? null : new Date(Date.now() + SINGLE_URL_LIFETIME_SECONDS * 1000),
     })
     .returning();
   const asset = toAssetDTO(row as MediaAssetRow);
@@ -106,7 +113,11 @@ export async function createUpload(input: {
       upload: {
         mode: "single",
         url,
-        headers: { "Content-Type": file.mimeType },
+        headers: {
+          "Content-Type": file.mimeType,
+          "Cache-Control": UPLOAD_CACHE_CONTROL,
+          "If-None-Match": "*",
+        },
         expiresAt: expiresIn(SINGLE_URL_LIFETIME_SECONDS),
       },
     };
@@ -115,7 +126,11 @@ export async function createUpload(input: {
   let uploadId: string | undefined;
   try {
     const created = await s3.send(
-      new CreateMultipartUploadCommand({ ...target, ContentType: file.mimeType }),
+      new CreateMultipartUploadCommand({
+        ...target,
+        ContentType: file.mimeType,
+        CacheControl: UPLOAD_CACHE_CONTROL,
+      }),
     );
     uploadId = created.UploadId;
     if (!uploadId) throw new Error("Storage returned no upload id");
@@ -221,16 +236,6 @@ async function listParts(
   return parts.sort((a, b) => (a.PartNumber ?? 0) - (b.PartNumber ?? 0));
 }
 
-async function storedSize(bucket: string, key: string): Promise<number | null> {
-  try {
-    const head = await getStorage().s3.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
-    return head.ContentLength ?? null;
-  } catch (error) {
-    if (errorName(error) === "NotFound" || errorName(error) === "NoSuchKey") return null;
-    throw error;
-  }
-}
-
 async function firstBytes(bucket: string, key: string): Promise<Uint8Array> {
   const object = await getStorage().s3.send(
     new GetObjectCommand({ Bucket: bucket, Key: key, Range: `bytes=0-${SNIFF_BYTES - 1}` }),
@@ -238,9 +243,25 @@ async function firstBytes(bucket: string, key: string): Promise<Uint8Array> {
   return (await object.Body?.transformToByteArray()) ?? new Uint8Array();
 }
 
+export interface UploadedPart {
+  partNumber: number;
+  etag: string;
+}
+
+const bareETag = (etag: string | undefined) => etag?.replace(/^W\//, "").replaceAll('"', "");
+
+function partsMatch(stored: Part[], sent: UploadedPart[]): boolean {
+  const etags = new Map(sent.map((part) => [part.partNumber, bareETag(part.etag)]));
+  return (
+    etags.size === stored.length &&
+    stored.every((part) => etags.get(part.PartNumber ?? 0) === bareETag(part.ETag))
+  );
+}
+
 export async function completeUpload(
   assetId: string,
   meta?: UploadMeta,
+  sentParts?: UploadedPart[],
 ): Promise<{ asset: AssetDTO }> {
   const asset = await findAsset(assetId);
   if (!asset || asset.status === "deleting") throw notFound();
@@ -261,6 +282,15 @@ export async function completeUpload(
         await discard(assetId);
         throw verificationFailed();
       }
+      if (!sentParts) {
+        throw new HttpError(400, "validation_error", "Check the highlighted fields.", {
+          fields: { parts: ["Send the ETag of every uploaded part."] },
+        });
+      }
+      if (!partsMatch(parts, sentParts)) {
+        await discard(assetId);
+        throw verificationFailed();
+      }
       try {
         await s3.send(
           new CompleteMultipartUploadCommand({
@@ -273,14 +303,25 @@ export async function completeUpload(
           }),
         );
       } catch (error) {
+        // A part replaced between the listing and here.
+        if (errorName(error) === "InvalidPart") {
+          await discard(assetId);
+          throw verificationFailed();
+        }
         // A parallel `complete` got there first; the HEAD check below decides.
         if (errorName(error) !== "NoSuchUpload") throw error;
       }
     }
   }
 
+  // The ETag is taken before the bytes are read, so a later change cannot slip in as verified.
+  const head = await storedObject(asset.bucket, asset.storageKey);
   const verified =
-    (await storedSize(bucket, asset.storageKey)) === asset.sizeBytes &&
+    head?.ContentLength === asset.sizeBytes &&
+    // Anything else here was added by whoever used the link.
+    !head.ContentEncoding &&
+    !head.ContentDisposition &&
+    head.CacheControl === UPLOAD_CACHE_CONTROL &&
     // Public files are served as their declared type, so their bytes have to look like it.
     (asset.bucket !== "public" ||
       matchesSignature(asset.ext, await firstBytes(bucket, asset.storageKey)));
@@ -291,7 +332,7 @@ export async function completeUpload(
 
   const [ready] = await getDb()
     .update(mediaAssets)
-    .set({ ...meta, status: "ready", uploadId: null })
+    .set({ ...meta, status: "ready", uploadId: null, etag: head.ETag ?? null })
     .where(and(eq(mediaAssets.id, assetId), eq(mediaAssets.status, "pending")))
     .returning();
   if (ready) return { asset: toAssetDTO(ready) };

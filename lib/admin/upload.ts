@@ -9,8 +9,10 @@ import { api, isApiError } from "./api";
 import {
   aborted,
   createProgressTracker,
+  partReceipt,
   partSizeOf,
   preflight,
+  putFailure,
   signingBatch,
   toUploadError,
   UploadError,
@@ -138,14 +140,14 @@ export async function captureVideoFrame(source: Blob | string, atSeconds?: numbe
   }
 }
 
-/** XHR because fetch cannot report upload progress. */
+/** XHR because fetch cannot report upload progress. Resolves with the ETag, if readable. */
 function put(
   url: string,
   body: Blob,
   headers: Record<string, string>,
   signal: AbortSignal,
   onBytes: (sent: number) => void,
-): Promise<void> {
+): Promise<string | null> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) return reject(aborted());
     const xhr = new XMLHttpRequest();
@@ -158,11 +160,11 @@ function put(
     for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value);
     xhr.upload.onprogress = (event) => onBytes(event.loaded);
     xhr.onload = () =>
-      settle(() =>
-        xhr.status >= 200 && xhr.status < 300
-          ? resolve()
-          : reject(new UploadError("storage", `Storage refused the file (HTTP ${xhr.status}).`, true)),
-      );
+      settle(() => {
+        const failure = putFailure(xhr.status);
+        if (failure) reject(failure);
+        else resolve(xhr.getResponseHeader("ETag"));
+      });
     xhr.onerror = () =>
       settle(() =>
         reject(
@@ -199,8 +201,9 @@ async function putParts(
   layout: { partSize: number; partCount: number },
   outer: AbortSignal,
   onProgress: (progress: UploadProgress) => void,
-): Promise<void> {
+): Promise<ReturnType<typeof partReceipt>[]> {
   const { partSize, partCount } = layout;
+  const receipts: ReturnType<typeof partReceipt>[] = [];
   const tracker = createProgressTracker(file.size);
   // One part failing for good stops its siblings.
   const stop = new AbortController();
@@ -230,9 +233,10 @@ async function putParts(
       try {
         if (!urls.has(n)) sign(n);
         const url = await urls.get(n)!;
-        await put(url, file.slice(start, start + size), {}, stop.signal, (sent) =>
+        const etag = await put(url, file.slice(start, start + size), {}, stop.signal, (sent) =>
           onProgress(tracker.update(n, sent)),
         );
+        receipts.push(partReceipt(n, etag));
         onProgress(tracker.confirm(n, size));
         return;
       } catch (error) {
@@ -252,6 +256,7 @@ async function putParts(
   try {
     await Promise.all(Array.from({ length: Math.min(CONCURRENCY, partCount) }, worker));
     if (outer.aborted) throw aborted();
+    return receipts;
   } catch (error) {
     stop.abort();
     throw outer.aborted ? aborted() : error;
@@ -308,18 +313,20 @@ export async function uploadFile(file: File, options: UploadOptions): Promise<As
     if (signal.aborted) throw aborted();
 
     const { upload } = created;
+    let parts: ReturnType<typeof partReceipt>[] | undefined;
     if (upload.mode === "single") {
       const tracker = createProgressTracker(file.size);
       await put(upload.url, file, upload.headers, signal, (sent) =>
         onProgress(tracker.update(1, sent)),
       );
     } else {
-      await putParts(file, assetId, upload, signal, onProgress);
+      parts = await putParts(file, assetId, upload, signal, onProgress);
     }
     if (signal.aborted) throw aborted();
 
     const done = await api.post<{ asset: AssetDTO }>(`/api/admin/uploads/${assetId}/complete`, {
       meta,
+      parts,
     });
     if (signal.aborted) throw aborted();
     return done.asset;
