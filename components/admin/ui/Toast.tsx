@@ -3,9 +3,10 @@
 // const toast = useToast();
 // toast.success("Saved");  toast.error("Could not save", error.message);  toast.info("Copied");
 
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cx } from "@/lib/admin/cx";
 import { Icon } from "../icons";
+import { BAR_MOVED } from "./bottom-bar";
 import { Portal } from "./Portal";
 
 type Kind = "success" | "error" | "info";
@@ -33,6 +34,24 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
   const nextId = useRef(0);
   const dismiss = useCallback((id: number) => setItems((list) => list.filter((t) => t.id !== id)), []);
+
+  // When the messages no longer fit between the top of the screen and a bottom bar, the oldest goes.
+  const stack = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const fit = () => {
+      const box = stack.current;
+      const oldest = items[0];
+      if (!box || items.length < 2 || !oldest) return;
+      if (box.offsetHeight > window.innerHeight - parseFloat(getComputedStyle(box).bottom) - 12) dismiss(oldest.id);
+    };
+    fit();
+    window.addEventListener(BAR_MOVED, fit);
+    window.addEventListener("resize", fit);
+    return () => {
+      window.removeEventListener(BAR_MOVED, fit);
+      window.removeEventListener("resize", fit);
+    };
+  }, [items, dismiss]);
 
   const api = useMemo<ToastApi>(() => {
     const push = (kind: Kind) => (title: string, body?: string) => {
@@ -72,7 +91,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={api}>
       {children}
       <Portal>
-        <div className="pointer-events-none fixed inset-x-3 bottom-[calc(0.75rem+var(--ka-bar,0px))] z-[60] flex flex-col gap-2.5 sm:left-auto sm:right-5 sm:w-[380px]">
+        <div ref={stack} className="pointer-events-none fixed inset-x-3 bottom-[calc(0.75rem+var(--ka-bar,0px))] z-[60] flex flex-col gap-2.5 sm:left-auto sm:right-5 sm:w-[380px]">
           {/* Separate regions so failures interrupt and the rest waits its turn. */}
           <div aria-live="polite" className="flex flex-col gap-2.5">
             {render(["success", "info"])}

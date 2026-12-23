@@ -9,6 +9,7 @@
 
 import type { ReactNode } from "react";
 import { PALETTE_KEYS, PALETTES, type PaletteKey } from "@/lib/content/palettes";
+import { useBottomBar } from "./bottom-bar";
 import { cx } from "@/lib/admin/cx";
 import { Icon, type IconName } from "../icons";
 import { StickySide } from "./StickySide";
@@ -22,9 +23,10 @@ export interface BulkAction {
 
 /** Floating selection bar; renders nothing when nothing is selected. */
 export function BulkBar({ count, actions, onClear }: { count: number; actions: BulkAction[]; onClear: () => void }) {
+  const bar = useBottomBar();
   if (count === 0) return null;
   return (
-    <div className="pointer-events-none sticky bottom-4 z-30 flex justify-center">
+    <div ref={bar} className="pointer-events-none sticky bottom-4 z-30 flex justify-center">
       <div
         role="toolbar"
         aria-label="Actions for the selection"

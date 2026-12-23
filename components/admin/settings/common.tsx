@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { Icon } from "@/components/admin/icons";
 import { Button, ErrorNote, Field, IconButton, Input, Notice, Textarea, useToast } from "@/components/admin/ui";
+import { useBottomBar } from "@/components/admin/ui/bottom-bar";
 import { api, isApiError, type ApiError } from "@/lib/admin/api";
 import { cx } from "@/lib/admin/cx";
 import type { SettingsVersions, VersionedSettings } from "@/lib/content/settings";
@@ -91,9 +92,10 @@ export function SaveBar({
   children?: ReactNode;
 }) {
   const conflict = state.failure?.code === "conflict";
+  const bar = useBottomBar();
   return (
     // A conflict stays in view with the bar: the save that hit it was pressed far above the page's end.
-    <div className={cx("flex flex-col gap-3", conflict && "sticky bottom-3 z-20")}>
+    <div ref={conflict ? bar : undefined} className={cx("flex flex-col gap-3", conflict && "sticky bottom-3 z-20")}>
       {state.failure && conflict ? (
         <div role="alert" className="ka-panel overflow-hidden !rounded-[26px]">
           <Notice
@@ -114,6 +116,7 @@ export function SaveBar({
       )}
       {children}
       <div
+        ref={!conflict && state.dirty ? bar : undefined}
         className={cx(
           "flex flex-wrap items-center justify-end gap-3 rounded-full py-2 pl-5 pr-2",
           state.dirty && cx("ka-panel", !conflict && "sticky bottom-3 z-20"),
