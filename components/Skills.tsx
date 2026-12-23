@@ -6,6 +6,7 @@ import { Reveal } from "@/components/util/Reveal";
 import { SectionTag } from "@/components/util/SectionTag";
 import { SplitHeading } from "@/components/util/SplitHeading";
 import { Aurora } from "@/components/util/Aurora";
+import { usePrefersReducedMotion } from "@/lib/motion/useReducedMotion";
 import type { Meter, craftKeys as craftList, aiTools as toolList } from "@/lib/skills";
 
 const mono = { fontFamily: "var(--font-mono), monospace" } as const;
@@ -23,6 +24,7 @@ export function Skills({
   const { t } = useLang();
   const sectionRef = useRef<HTMLElement | null>(null);
   const eqRef = useRef<HTMLDivElement | null>(null);
+  const reducedMotion = usePrefersReducedMotion();
 
   // initMeters() — animate width on view.
   useEffect(() => {
@@ -65,7 +67,8 @@ export function Skills({
           "barPulse " + (0.6 + Math.random() * 1.1) + "s ease-in-out " + Math.random() * 1 + "s infinite";
       wrap.appendChild(b);
     }
-  }, []);
+    return () => wrap.replaceChildren();
+  }, [reducedMotion]);
 
   return (
     <section

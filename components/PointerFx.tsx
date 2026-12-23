@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { hasFinePointer, prefersReducedMotion } from "@/lib/motion/env";
+import { usePrefersReducedMotion } from "@/lib/motion/useReducedMotion";
 
 const MAGNET_STRENGTH = 0.32;
 
@@ -11,6 +12,8 @@ const MAGNET_STRENGTH = 0.32;
 //   [data-spot]      --mx/--my for spotlight and lit hairline
 //   [data-tilt]      3D tilt of its [data-tilt-inner] (or itself), plus --mx/--my
 export function PointerFx() {
+  const reduced = usePrefersReducedMotion();
+
   useEffect(() => {
     if (!hasFinePointer()) return;
     const motion = !prefersReducedMotion();
@@ -18,6 +21,7 @@ export function PointerFx() {
     let tilt: HTMLElement | null = null;
     let last: PointerEvent | null = null;
     let raf = 0;
+    const pulled = new Set<HTMLElement>();
 
     const inner = (el: HTMLElement) =>
       el.querySelector<HTMLElement>(":scope > [data-tilt-inner]") ?? el;
@@ -56,6 +60,7 @@ export function PointerFx() {
       if (nextMagnet !== magnet) releaseMagnet();
       if (nextMagnet) {
         magnet = nextMagnet;
+        pulled.add(magnet);
         const r = magnet.getBoundingClientRect();
         magnet.style.transition = "translate .1s linear";
         magnet.style.translate = `${(x - r.left - r.width / 2) * MAGNET_STRENGTH}px ${
@@ -95,8 +100,12 @@ export function PointerFx() {
       document.removeEventListener("pointermove", onMove);
       document.documentElement.removeEventListener("pointerleave", onLeave);
       onLeave();
+      pulled.forEach((el) => {
+        el.style.translate = "";
+        el.style.transition = "";
+      });
     };
-  }, []);
+  }, [reduced]);
 
   return null;
 }

@@ -7,6 +7,7 @@ import { useLang } from "@/providers/LangProvider";
 import { Reveal } from "@/components/util/Reveal";
 import { SplitHeading } from "@/components/util/SplitHeading";
 import { Aurora } from "@/components/util/Aurora";
+import { usePrefersReducedMotion } from "@/lib/motion/useReducedMotion";
 import portrait from "@/public/assets/kareem.webp";
 
 const EASE = [0.16, 1, 0.3, 1] as const;
@@ -17,6 +18,8 @@ export function GradeSlider() {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const topRef = useRef<HTMLDivElement | null>(null);
   const divRef = useRef<HTMLDivElement | null>(null);
+  const picked = useRef<number | null>(null); // where the visitor dragged to
+  const reduced = usePrefersReducedMotion();
 
   // initGrade() — pointer drag (clamp 2–98) + auto-nudge ±22% once on view.
   useEffect(() => {
@@ -25,15 +28,17 @@ export function GradeSlider() {
     const dv = divRef.current;
     if (!wrap) return;
     let drag = false;
+    let raf = 0;
     const set = (p: number) => {
       p = Math.max(2, Math.min(98, p));
       if (top) top.style.clipPath = "inset(0 " + (100 - p) + "% 0 0)";
       if (dv) dv.style.transform = `translateX(${p}%)`;
     };
-    set(50);
+    set(picked.current ?? 50);
     const fromX = (x: number) => {
       const r = wrap.getBoundingClientRect();
-      set(((x - r.left) / r.width) * 100);
+      picked.current = ((x - r.left) / r.width) * 100;
+      set(picked.current);
     };
     const onDown = (e: PointerEvent) => {
       drag = true;
@@ -54,7 +59,7 @@ export function GradeSlider() {
     wrap.addEventListener("pointercancel", onUp);
 
     let io: IntersectionObserver | null = null;
-    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches && picked.current === null) {
       let t0: number | null = null;
       const dur = 1500;
       const anim = (now: number) => {
@@ -62,7 +67,7 @@ export function GradeSlider() {
         if (!t0) t0 = now;
         const p = Math.min(1, (now - t0) / dur);
         set(50 + Math.sin(p * Math.PI * 2) * 22);
-        if (p < 1) requestAnimationFrame(anim);
+        if (p < 1) raf = requestAnimationFrame(anim);
         else set(50);
       };
       io = new IntersectionObserver(
@@ -70,7 +75,7 @@ export function GradeSlider() {
           ents.forEach((ent) => {
             if (ent.isIntersecting) {
               io?.unobserve(ent.target);
-              requestAnimationFrame(anim);
+              raf = requestAnimationFrame(anim);
             }
           });
         },
@@ -85,8 +90,9 @@ export function GradeSlider() {
       window.removeEventListener("pointerup", onUp);
       wrap.removeEventListener("pointercancel", onUp);
       io?.disconnect();
+      cancelAnimationFrame(raf);
     };
-  }, []);
+  }, [reduced]);
 
   return (
     <section

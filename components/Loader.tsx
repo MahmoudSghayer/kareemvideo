@@ -1,8 +1,18 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { tc } from "@/lib/timecode";
 import { loaderSignal } from "@/lib/loaderSignal";
+
+const noSubscribe = () => () => {};
+
+function alreadyPlayed() {
+  try {
+    return sessionStorage.getItem("ka_loaded") === "1";
+  } catch {
+    return false;
+  }
+}
 
 // Loading screen — ported from initLoader(). Once per session (sessionStorage),
 // skipped for prefers-reduced-motion.
@@ -11,6 +21,10 @@ export function Loader() {
   const barRef = useRef<HTMLDivElement | null>(null);
   const tcRef = useRef<HTMLSpanElement | null>(null);
   const pctRef = useRef<HTMLSpanElement | null>(null);
+  // False while hydrating (must match the server markup), true when mounted by a
+  // client-side navigation, where an already played loader can be left out entirely.
+  const clientMount = useSyncExternalStore(noSubscribe, () => true, () => false);
+  const [skip] = useState(() => loaderSignal.get() || (clientMount && alreadyPlayed()));
 
   useEffect(() => {
     const loader = loaderRef.current;
@@ -33,15 +47,7 @@ export function Loader() {
       loaderSignal.fire();
     };
 
-    const already = (() => {
-      try {
-        return sessionStorage.getItem("ka_loaded") === "1";
-      } catch {
-        return false;
-      }
-    })();
-
-    if (reduced || already) {
+    if (reduced || alreadyPlayed() || loaderSignal.get()) {
       if (bar) bar.style.transform = "scaleX(1)";
       done();
       return;
@@ -69,6 +75,8 @@ export function Loader() {
   }, []);
 
   const mono = { fontFamily: "var(--font-mono), monospace" } as const;
+
+  if (skip) return null;
 
   return (
     <div

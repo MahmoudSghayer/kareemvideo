@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef } from "react";
 import Lenis from "lenis";
 import { prefersReducedMotion } from "@/lib/motion/env";
+import { usePrefersReducedMotion } from "@/lib/motion/useReducedMotion";
 
 interface LenisCtx {
   /** Smooth-scroll to a position or element (elements honour their CSS scroll-margin). */
@@ -15,6 +16,7 @@ const Ctx = createContext<LenisCtx | null>(null);
 
 export function LenisProvider({ children }: { children: React.ReactNode }) {
   const lenisRef = useRef<Lenis | null>(null);
+  const reduced = usePrefersReducedMotion();
 
   useEffect(() => {
     if (prefersReducedMotion()) return;
@@ -29,7 +31,7 @@ export function LenisProvider({ children }: { children: React.ReactNode }) {
       lenis.destroy();
       lenisRef.current = null;
     };
-  }, []);
+  }, [reduced]);
 
   const scrollTo = useCallback<LenisCtx["scrollTo"]>((target) => {
     const lenis = lenisRef.current;

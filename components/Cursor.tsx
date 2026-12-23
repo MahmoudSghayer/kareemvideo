@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { hasFinePointer, prefersReducedMotion } from "@/lib/motion/env";
+import { usePrefersReducedMotion } from "@/lib/motion/useReducedMotion";
 
 // Custom cursor, pointer-fine only. Hover targets are resolved by delegation, and
 // the follow loop only runs while the ring is still catching up with the pointer.
@@ -14,6 +15,13 @@ export function Cursor() {
   const labelRef = useRef<HTMLSpanElement | null>(null);
   const resetRef = useRef<() => void>(() => {});
   const pathname = usePathname();
+  const reduced = usePrefersReducedMotion();
+  // A ref, so a preference change does not restart the follow loop and lose its position.
+  const easeRef = useRef(0.18);
+
+  useEffect(() => {
+    easeRef.current = prefersReducedMotion() ? 1 : 0.18;
+  }, [reduced]);
 
   useEffect(() => {
     if (!hasFinePointer()) return;
@@ -25,7 +33,6 @@ export function Cursor() {
     if (!root || !ring || !shape || !dot || !label) return;
     root.style.display = "block";
 
-    const ease = prefersReducedMotion() ? 1 : 0.18;
     let mx = innerWidth / 2,
       my = innerHeight / 2,
       rx = mx,
@@ -34,8 +41,8 @@ export function Cursor() {
     let hover: Element | null = null;
 
     const loop = () => {
-      rx += (mx - rx) * ease;
-      ry += (my - ry) * ease;
+      rx += (mx - rx) * easeRef.current;
+      ry += (my - ry) * easeRef.current;
       const settled = Math.abs(mx - rx) < 0.1 && Math.abs(my - ry) < 0.1;
       if (settled) {
         rx = mx;

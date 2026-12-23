@@ -29,6 +29,9 @@ export function Nav() {
   const scrubRef = useRef<HTMLDivElement | null>(null);
   const linksRef = useRef<HTMLDivElement | null>(null);
   const indicatorRef = useRef<HTMLSpanElement | null>(null);
+  const burgerRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const linkChosen = useRef(false);
   const [section, setSection] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -93,13 +96,39 @@ export function Nav() {
   useEffect(() => setMenuOpen(false), [pathname]);
 
   useEffect(() => {
-    if (!menuOpen) return;
+    const nav = navRef.current;
+    const menu = menuRef.current;
+    const burger = burgerRef.current;
+    if (!menuOpen || !nav || !menu || !burger) return;
+    linkChosen.current = false;
+    const links = Array.from(menu.querySelectorAll<HTMLElement>("a"));
+    // The nav strip stays on screen above the menu, so only the page behind is inert.
+    const behind = document.querySelectorAll<HTMLElement>("#site > main, #site > footer");
+    behind.forEach((el) => el.setAttribute("inert", ""));
     document.body.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false);
+    // Lenis scrolls programmatically, so overflow alone does not stop the wheel. Set on
+    // body, not the menu, because the nav strip sits above the menu.
+    document.body.setAttribute("data-lenis-prevent", "");
+    links[0]?.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+      if (e.key !== "Tab" || e.ctrlKey || e.metaKey || e.altKey) return;
+      e.preventDefault();
+      // Read at key time: which nav controls are displayed depends on the width.
+      const items = [...Array.from(nav.querySelectorAll<HTMLElement>("a[href], button")), ...links].filter(
+        (el) => el.getClientRects().length > 0
+      );
+      const at = items.indexOf(document.activeElement as HTMLElement);
+      const step = e.shiftKey ? -1 : 1;
+      (at < 0 ? links[0] : items[(at + step + items.length) % items.length]).focus();
+    };
     window.addEventListener("keydown", onKey);
     return () => {
+      behind.forEach((el) => el.removeAttribute("inert"));
       document.body.style.overflow = "";
+      document.body.removeAttribute("data-lenis-prevent");
       window.removeEventListener("keydown", onKey);
+      if (!linkChosen.current) burger.focus({ preventScroll: true });
     };
   }, [menuOpen]);
 
@@ -124,6 +153,11 @@ export function Nav() {
           href="/"
           data-magnetic
           aria-label="Kareem Anis — home"
+          // On the home page the path does not change, so nothing else would close the menu.
+          onClick={() => {
+            linkChosen.current = true;
+            setMenuOpen(false);
+          }}
           style={{ display: "flex", alignItems: "center", gap: 10 }}
         >
           <span
@@ -211,6 +245,7 @@ export function Nav() {
           </TransitionLink>
 
           <button
+            ref={burgerRef}
             data-burger
             onClick={() => setMenuOpen((v) => !v)}
             aria-label="Menu"
@@ -223,13 +258,16 @@ export function Nav() {
         </div>
       </nav>
 
-      <div id="mobile-menu" data-mobilemenu data-open={menuOpen || undefined}>
+      <div ref={menuRef} id="mobile-menu" data-mobilemenu data-open={menuOpen || undefined}>
         {[...LINKS, { id: "contact", href: "/#contact", key: "nav_contact" as const }].map((l, i) => (
           <TransitionLink
             key={l.id}
             href={l.href}
             prefetch={prefetchFor(l.id)}
-            onClick={() => setMenuOpen(false)}
+            onClick={() => {
+              linkChosen.current = true;
+              setMenuOpen(false);
+            }}
             data-active={active === l.id || undefined}
             style={{
               transitionDelay: menuOpen ? `${60 + i * 45}ms` : "0ms",

@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { onScrollFrame } from "@/lib/motion/scroll";
 import { prefersReducedMotion } from "@/lib/motion/env";
+import { usePrefersReducedMotion } from "@/lib/motion/useReducedMotion";
 
 // Drives every [data-parallax="speed"] element through the CSS `translate`
 // property, so it composes with transforms owned by CSS or Framer.
@@ -11,6 +12,7 @@ import { prefersReducedMotion } from "@/lib/motion/env";
 // of from the viewport centre.
 export function Parallax() {
   const pathname = usePathname();
+  const reduced = usePrefersReducedMotion();
 
   useEffect(() => {
     if (prefersReducedMotion()) return;
@@ -55,8 +57,9 @@ export function Parallax() {
     return () => {
       off();
       io.disconnect();
+      items.forEach((i) => (i.el.style.translate = ""));
     };
-  }, [pathname]);
+  }, [pathname, reduced]);
 
   return null;
 }

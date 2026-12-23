@@ -4,8 +4,18 @@ import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { loaderSignal } from "@/lib/loaderSignal";
 
+const NoScene = () => null;
+
 // Keeps three.js in its own chunk, requested only when the scene will actually run.
-const Gyroscope = dynamic(() => import("./Gyroscope").then((m) => m.Gyroscope), { ssr: false });
+// It is decoration: if the chunk cannot be fetched, render nothing rather than throw.
+const Gyroscope = dynamic(
+  () =>
+    import("./Gyroscope").then(
+      (m) => m.Gyroscope,
+      () => NoScene
+    ),
+  { ssr: false }
+);
 
 const QUERIES = [
   "(min-width: 1024px)",

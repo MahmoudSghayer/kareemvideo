@@ -12,6 +12,13 @@ export const TransitionLink = forwardRef<HTMLAnchorElement, Props>(function Tran
   ref
 ) {
   const navigate = useTransitionNavigate();
+
+  // next/link would route a download link itself, so it has to be a plain anchor.
+  if (rest.download !== undefined && rest.download !== false) {
+    const { prefetch, replace, scroll, shallow, passHref, legacyBehavior, locale, as, ...anchor } = rest;
+    return <a ref={ref} href={href} target={target} onClick={onClick} {...anchor} />;
+  }
+
   return (
     <Link
       ref={ref}

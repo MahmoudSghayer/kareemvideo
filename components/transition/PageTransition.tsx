@@ -81,6 +81,7 @@ export function PageTransitionProvider({ children }: { children: React.ReactNode
       }, 42);
       timer.current = window.setTimeout(() => {
         phase.current = "wait";
+        if (!target.current) return reveal();
         router.push(target.current);
         timer.current = window.setTimeout(reveal, FAILSAFE_MS);
       }, COVER_MS);
@@ -93,6 +94,22 @@ export function PageTransitionProvider({ children }: { children: React.ReactNode
     const id = requestAnimationFrame(reveal);
     return () => cancelAnimationFrame(id);
   }, [pathname, reveal]);
+
+  // A click back to the current URL while the panel is closing cancels the pending push.
+  // Listens on the document because hash links are handled before they reach navigate().
+  useEffect(() => {
+    const cancel = (e: MouseEvent) => {
+      if (phase.current !== "cover" || e.button !== 0) return;
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as Element).closest?.<HTMLAnchorElement>("a[href]");
+      if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
+      const url = new URL(a.href);
+      if (url.origin !== location.origin) return;
+      if (url.pathname === location.pathname && url.search === location.search) target.current = "";
+    };
+    document.addEventListener("click", cancel, true);
+    return () => document.removeEventListener("click", cancel, true);
+  }, []);
 
   useEffect(() => {
     window.addEventListener("popstate", reset);

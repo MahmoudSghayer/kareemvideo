@@ -4,12 +4,14 @@ import { useEffect, useRef } from "react";
 import { useLang } from "@/providers/LangProvider";
 import { loaderSignal } from "@/lib/loaderSignal";
 import { prefersReducedMotion } from "@/lib/motion/env";
+import { usePrefersReducedMotion } from "@/lib/motion/useReducedMotion";
 import { Hero3D } from "@/components/hero3d/Hero3D";
 
 export function Hero() {
   const { t } = useLang();
   const sectionRef = useRef<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const reduced = usePrefersReducedMotion();
 
   // Masked headline + hero chrome reveal (ported from revealHero()), gated on loader.
   useEffect(() => {
@@ -151,8 +153,10 @@ export function Hero() {
       document.removeEventListener("visibilitychange", sync);
       io.disconnect();
       if (onPointer) root.removeEventListener("mousemove", onPointer);
+      cv.style.transform = "";
+      ctx.clearRect(0, 0, w, h);
     };
-  }, []);
+  }, [reduced]);
 
   const mono = { fontFamily: "var(--font-mono), monospace" } as const;
   const lineBase: React.CSSProperties = {
