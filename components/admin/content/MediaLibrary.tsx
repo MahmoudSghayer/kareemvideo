@@ -52,7 +52,12 @@ function ReplaceDialog({ item, onClose, onSaved }: { item: PortfolioItemDTO; onC
   const [saving, setSaving] = useState(false);
   const kind = item.mediaType as Kind;
 
-  useEffect(() => () => uploads.discardAll(), [uploads]);
+  useEffect(
+    () => () => {
+      void uploads.discardAll();
+    },
+    [uploads],
+  );
 
   const save = async () => {
     if (!file) return;

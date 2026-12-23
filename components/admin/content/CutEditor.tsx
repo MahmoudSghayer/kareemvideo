@@ -27,7 +27,6 @@ import {
 import { Breadcrumb } from "@/components/admin/shell/Breadcrumb";
 import { api, isApiError, type ApiError } from "@/lib/admin/api";
 import type { AssetDTO } from "@/lib/admin/upload";
-import { portfolioCreateSchema } from "@/lib/content/schemas";
 import type { CategoryDTO, MediaType, PortfolioItemDTO } from "@/lib/content/types";
 import { SITE_URL } from "@/lib/site";
 import { CategoryDialog } from "./CategoryDialog";
@@ -118,18 +117,10 @@ export function CutEditor({
   const save = async (status: "draft" | "published") => {
     if (saving || uploading) return;
     setFailure(null);
+    // Validation is the server's: its schema must not be bundled for the browser (it probes
+    // `new Function`, which the dashboard's content security policy refuses). Field errors come
+    // back in the same shape and are shown below.
     const payload = item ? changesFrom(draft, item) : payloadOf(draft);
-    const checked = portfolioCreateSchema.safeParse(payloadOf(draft));
-    if (!checked.success) {
-      const fields: Record<string, string[]> = {};
-      for (const issue of checked.error.issues) {
-        const key = String(issue.path[0] ?? "form");
-        (fields[key] ??= []).push(issue.message);
-      }
-      setErrors(fields);
-      toast.error("Check the highlighted fields");
-      return;
-    }
     setErrors({});
     setSaving(status);
     try {

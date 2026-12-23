@@ -65,7 +65,12 @@ function ClientDialog({ client, onClose, onSaved }: { client: ClientDTO | null; 
   const set = (change: Partial<typeof form>) => setForm((current) => ({ ...current, ...change }));
   const src = logo?.url ?? client?.logoPath ?? null;
 
-  useEffect(() => () => uploads.discardAll(), [uploads]);
+  useEffect(
+    () => () => {
+      void uploads.discardAll();
+    },
+    [uploads],
+  );
 
   const save = async (event?: FormEvent) => {
     event?.preventDefault();
