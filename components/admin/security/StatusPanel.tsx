@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { api, isApiError } from "@/lib/admin/api";
 import { cx } from "@/lib/admin/cx";
 import { formatBytes } from "@/lib/admin/format";
@@ -39,9 +39,9 @@ function Row({ icon, title, detail, children }: { icon: IconName; title: string;
   );
 }
 
-function State({ ok, label }: { ok: boolean; label: string }) {
+function State({ ok, label, warn }: { ok: boolean; label: string; warn?: boolean }) {
   return (
-    <span className={cx("flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-[.2em]", ok ? "text-success" : "text-danger")}>
+    <span className={cx("flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-[.2em]", ok ? "text-success" : warn ? "text-[#FFC15C]" : "text-danger")}>
       <Dot glow />
       {label}
     </span>
@@ -57,16 +57,10 @@ export function StatusPanel({ initial, maxFailures }: { initial: HealthDTO; maxF
   const toast = useToast();
   const [allowing, setAllowing] = useState(false);
   const [blocked, setBlocked] = useState<CorsFailure | null>(null);
-  const { db, storage, setupTokenPresent, uploadLimits } = health.data ?? initial;
+  const { db, storage, setupTokenPresent, clientAddress, uploadLimits } = health.data ?? initial;
 
-  // The page's first copy is loaded on the server without the reason; the route has it.
-  useEffect(() => {
-    if (!initial.db.ok) health.reload();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const dbError = (db as { error?: string }).error;
-
-  const healthy = db.ok && storage.publicBucket.ok && storage.privateBucket.ok && storage.publicUrl.ok && storage.presignedUpload.ok;
+  const addressSeen = clientAddress === "seen";
+  const healthy = db.ok && storage.publicBucket.ok && storage.privateBucket.ok && storage.publicUrl.ok && storage.presignedUpload.ok && addressSeen;
   const problem = (check: { error?: string }) => (check.error ? ` · ${check.error}` : "");
 
   const allow = async () => {
@@ -97,7 +91,7 @@ export function StatusPanel({ initial, maxFailures }: { initial: HealthDTO; maxF
         <Row icon="lock" title="Sign-in & sessions" detail={`Locks after ${maxFailures} wrong tries`}>
           <State ok={db.ok} label={db.ok ? "Ready" : "Down"} />
         </Row>
-        <Row icon="database" title="Database" detail={dbError ?? `Postgres · ${db.latencyMs} ms`}>
+        <Row icon="database" title="Database" detail={db.error ?? `Postgres · ${db.latencyMs} ms`}>
           <State ok={db.ok} label={db.ok ? "Online" : "Offline"} />
         </Row>
         {storage.configured ? (
@@ -142,6 +136,9 @@ export function StatusPanel({ initial, maxFailures }: { initial: HealthDTO; maxF
         >
           {null}
         </Row>
+        <Row icon="eye" title="Visitor addresses" detail={addressSeen ? "Visitors can be told apart" : "The site cannot tell visitors apart"}>
+          <State ok={addressSeen} warn label={addressSeen ? "Seen" : "Unknown"} />
+        </Row>
         <Row icon="key" title="Setup token" detail={setupTokenPresent ? "Present in the environment" : "Not set; the setup page is closed"}>
           <span className={cx("flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-[.2em]", setupTokenPresent ? "text-[#FFC15C]" : "text-success")}>
             <Dot glow />
@@ -149,6 +146,13 @@ export function StatusPanel({ initial, maxFailures }: { initial: HealthDTO; maxF
           </span>
         </Row>
       </ul>
+
+      {!addressSeen && (
+        <Notice icon="alert" tone="amber" title="Sign-in protection and download counts are less precise.">
+          The site cannot tell visitors apart. On Vercel, turn on &ldquo;Automatically expose System Environment Variables&rdquo;. Elsewhere, set{" "}
+          <code className="break-all font-mono text-[12.5px]">TRUST_PROXY_HEADERS=1</code> behind a proxy that overwrites the address headers.
+        </Notice>
+      )}
 
       {setupTokenPresent && (
         <Notice icon="alert" tone="amber" title="Remove the setup token when you are done.">

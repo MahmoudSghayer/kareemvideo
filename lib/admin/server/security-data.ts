@@ -3,6 +3,7 @@ import { desc, sql } from "drizzle-orm";
 import { headers } from "next/headers";
 import { listActiveSessions, type AdminSession } from "@/lib/auth/session";
 import { getDb } from "@/lib/db/client";
+import { certificateProblem } from "@/lib/db/tls";
 import { loginAttempts } from "@/lib/db/schema";
 import { getSetupToken, getUploadLimits } from "@/lib/env";
 import { describeError } from "@/lib/http/describe-error";
@@ -40,13 +41,15 @@ export async function loadHealth(): Promise<HealthDTO> {
   const database = async () => {
     const started = performance.now();
     let ok = true;
+    let problem: string | undefined;
     try {
       await getDb().execute(sql`select 1`);
     } catch (error) {
       ok = false;
+      problem = certificateProblem(error) ?? undefined;
       console.error("[health]", describeError(error));
     }
-    return { ok, latencyMs: Math.round(performance.now() - started) };
+    return { ok, latencyMs: Math.round(performance.now() - started), error: problem };
   };
   const [db, storage] = await Promise.all([database(), checkStorage()]);
   return {
