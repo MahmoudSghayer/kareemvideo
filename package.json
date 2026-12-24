@@ -16,8 +16,8 @@
     "vercel-build": "tsx --conditions=react-server scripts/migrate.ts --if-configured --seed && node scripts/clear-data-cache.mjs && next build"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1196.0",
-    "@aws-sdk/s3-request-presigner": "^3.1196.0",
+    "@aws-sdk/client-s3": "^3.1192.0",
+    "@aws-sdk/s3-request-presigner": "^3.1192.0",
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
@@ -30,14 +30,14 @@
     "react-dom": "^19.3.1",
     "server-only": "^0.0.1",
     "sharp": "^0.35.6",
-    "three": "^0.188.0",
+    "three": "^0.187.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@types/three": "^0.188.0",
+    "@types/three": "^0.187.0",
     "autoprefixer": "^10.4.19",
     "drizzle-kit": "^0.31.11",
     "eslint": "^8.57.0",
