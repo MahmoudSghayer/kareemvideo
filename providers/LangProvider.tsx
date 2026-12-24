@@ -40,6 +40,7 @@ export function LangProvider({
   useLayoutEffect(() => {
     if (chosenLang() !== "ar") return;
     restoring.current = true;
+    window.kaLangNet?.takeOver();
     // A transition lets parts still waiting for their code hydrate first, without an error.
     startTransition(() => setLang("ar"));
   }, []);
@@ -54,6 +55,7 @@ export function LangProvider({
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
     document.documentElement.removeAttribute(PENDING);
+    window.kaLangNet?.done();
   }, [lang]);
 
   // Leaving the public site (e.g. to /admin) must not keep Arabic/RTL on <html>.
