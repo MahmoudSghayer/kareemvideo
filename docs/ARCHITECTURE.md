@@ -164,7 +164,14 @@ The Hero tab of Site settings does not take its data from the page: it reads and
 
 `HomeContent.hero` is `{ visual, picture }`. `picture` is null for the built-in one, and otherwise holds `url`, `width`, `height` and `style`. With nothing saved, or without a database, it is `{ visual: "picture", picture: null }`.
 
-With `visual` `picture`, `components/Hero.tsx` draws `components/hero/HeroPortrait.tsx`: the picture (the built-in `public/assets/kareem-cut.webp` when `picture` is null) in the page's light with thin rings behind it, beside the headline from 1024px wide and as a band above it below that. The 3D scene is then not rendered, so its code is never loaded. With `rings` the hero shows the 3D scene instead. The dashboard's preview (`components/admin/settings/HeroStage.tsx`) reuses the component with `variant="preview"`; its styles are under `[data-hp]` in `app/globals.css`, which the root layout gives the dashboard too.
+With `visual` `picture`, `components/Hero.tsx` draws `components/hero/HeroPortrait.tsx`: the picture (the built-in `public/assets/kareem-cut.webp` when `picture` is null) in the page's light with thin rings behind it. The 3D scene is then not rendered, so its code is never loaded. With `rings` the hero shows the 3D scene instead. The dashboard's preview (`components/admin/settings/HeroStage.tsx`) reuses the component with `variant="preview"`; its styles are under `[data-hp]` in `app/globals.css`, which the root layout gives the dashboard too.
+
+Where the picture stands is decided in `app/globals.css` (`[data-hero-visual]` and `#home[data-picture]`, so the rings are untouched), on `data-hero-*` hooks from `Hero.tsx`:
+
+- from 1024px wide, and on a phone held sideways (narrower, landscape, at most 500px high): beside the headline;
+- otherwise a band above the words. On phones (to 640px) CSS `order` draws the intro paragraph after the buttons (the DOM order is unchanged), so that the first screen holds the picture, headline and both buttons.
+
+On the home page a picture that cannot be loaded gives way to the built-in cut-out (`HeroPortrait.tsx`); the preview does not, so that the Hero tab can say what is wrong. Nothing detects a file deleted directly in the bucket.
 
 | Situation | Result |
 | --- | --- |
@@ -187,6 +194,7 @@ Stored settings are repaired on read (`lib/content/settings-repair.ts`): fields 
 - On Arabic pages no text is letter-spaced (a rule on `html[lang="ar"]`; the two logotypes are exempt), because spacing pulls joined letters apart.
 - Owner-written text in the other language than the page is wrapped by `components/util/inLang.ts` as a run with its own `lang` and direction.
 - `tieMarks` (`lib/i18n.ts`) keeps a dash or middle dot from starting a line; `t()` applies it to fixed texts and `inLang` to owner-written ones.
+- The server renders English. For an Arabic visitor the head script (`LANG_SCRIPT`, `providers/lang-boot.ts`) sets `lang`, `dir` and `data-lang-pending` before first paint, CSS hides the English words, and `LangProvider` switches and removes the attribute. If the app never takes over, the script brings the English page back: 8 seconds after `load`, or after 12 seconds in all; once the app has taken over, after 15 more. `tests/unit/lang-boot.test.ts` covers these waits.
 
 ## Performance decisions on the public site
 
@@ -195,6 +203,8 @@ Stored settings are repaired on read (`lib/content/settings-repair.ts`): fields 
 - **The viewer for cuts and the home page's download teaser are separate chunks**, loaded only when used.
 - **The dashboard has its own Tailwind build** (`tailwind.admin.config.ts`, `app/admin/admin.css`), so visitors do not download its styles. A component the dashboard renders from another folder must be listed there.
 - **Images** go through `next/image` with sizes per layout; the dashboard downscales pictures before uploading them. `contentDispositionType: "inline"` is set so that opening an optimised image's address shows it instead of downloading it.
+- **The hero's picture is not held back**: it has `fetchPriority="high"`, and while an Arabic page waits for its words the picture is already shown, its ring animations held (`html[data-lang-pending]` in `app/globals.css`).
+- **The dark edge vignette** (`components/Overlays.tsx`, the VIGNETTE block in `app/globals.css`) is full size from 1280px wide and lighter in proportion below, so it does not dim content near a phone's edges. Keep its size tied to the width.
 - **The site is readable without JavaScript**: one `noscript` stylesheet (`components/NoScript.tsx`) undoes the states that scripts would otherwise reveal. New animations that start hidden need a rule there and in the `html:not([data-app])` rules of `app/globals.css`.
 
 ## Rate limiting
