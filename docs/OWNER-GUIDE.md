@@ -134,7 +134,7 @@ The visitor stays on your Downloads page and reads why: **Too many downloads rig
 
 ## Files
 
-**Files** lists everything stored for your site, and where each thing is used. You cannot delete a file that is in use; change the cut, download or client that uses it.
+**Files** lists everything stored for your site, and where each thing is used. You cannot delete a file that is in use; change the cut, download, client or **Hero** tab that uses it (the hero's picture is listed as used by **Hero picture**).
 
 - **Unused** means nothing on the site uses it, for example an upload you did not save. **Delete unused** removes them (files uploaded in the last hour are kept). Unused files are also removed by themselves after two days, when you next open the Overview.
 - **Broken** means the stored file no longer matches what you uploaded, so it has been taken off the site. You will see **This file changed after it was uploaded and was taken off the site. Upload it again.** Press **Replace** and upload it again. If this happens and you did nothing, tell your developer.
@@ -154,12 +154,27 @@ To take a contact button or link off your site, empty its box and save. This wor
 | Tab | What you change there |
 | --- | --- |
 | **General** | **Available for work** (the green badge and the availability notices, including the words after your location in the contact section), the **Behance profile link** behind the view-archive link, **Show download counts on the site**, and the **Search title** and **Search description** that search engines show. |
+| **Hero** | The picture of you, or the 3D rings, for the top of the home page. See below. |
 | **Contact & social** | The email address, WhatsApp link and number, and the Behance, Instagram, TikTok and LinkedIn buttons. Changing the email here changes what the page shows, not where the contact form's messages arrive. To change that, ask your developer: it is a hosting setting (`CONTACT_INBOX`), with no code change. The project type in those messages is in English, even from an Arabic visitor. |
 | **Numbers** | The four counters in the About section. |
 | **Skills** | The skill bars (**Add a skill**) and the list of AI tools. |
 | **Crafts** | The craft chips (**Add a craft**), in English and Arabic. |
 | **Experience** | The timeline scenes (**Add a scene**): period, colour, layout, titles and text. **Period** has an English and an Arabic box; an empty Arabic box shows the English period. Scenes you saved before the Arabic box existed show the English period until you type the Arabic one once and save. |
 | **Site texts** | Almost every other word on the site, in English and Arabic. Search for the words you want to change, type your version, and save. **Reset** goes back to the original. An empty Arabic box shows your English if you wrote one, or else the original Arabic. The words on the "Scene missing" page, shown for a wrong address, are fixed. |
+
+### The Hero tab
+
+**What the hero shows** is either **Your picture** or **3D rings**. To start with it is your picture: a built-in one that came with the site.
+
+Visitors see you standing in the page's light, with thin rings behind you. On a computer the picture is beside the headline; on phones and tablets it is a band above it, showing your head and chest. **3D rings** shows the moving 3D object in its place.
+
+- **Upload your own** with **Upload image**, or drop or paste it (JPG, PNG, WebP or AVIF). Best is a cut-out of you on a transparent background, PNG or WebP, at least 1600 px tall. An ordinary photo works too, with the **Framed** look; take one from the chest up, because a full-length photo leaves you small, mostly on phones.
+- **The look** is for your own picture. **Cut-out** is for a transparent background: you stand free in the light. **Framed** puts an ordinary photo in a soft-edged shape in the page's colours. The studio picks one from the file you choose; you can change it. If you choose Cut-out for a picture with a solid background, it may tell you so. The built-in picture is always a cut-out.
+- **Preview** draws your picture the same way the home page does, before you save. It is a small scene, so the placing on the page differs.
+- **Replace** puts another picture in its place; **Remove** goes back to the built-in one. Either takes effect when you press **Save changes**, and the old file is then deleted.
+- Choosing **3D rings** deletes nothing: your picture is kept for when you switch back.
+
+If the tab was saved somewhere else since you opened it, the save is refused, as in the other tabs: press **Load the latest** and make your change again.
 
 ## Security
 

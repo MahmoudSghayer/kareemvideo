@@ -15,7 +15,7 @@ A Next.js 15 App Router application, on React 19 (plus one Pages Router file, `p
 
 ## Data model
 
-The schema is `lib/db/schema.ts`; the SQL is in `drizzle/` (`0000` to `0002`). Primary keys are random UUIDs unless noted.
+The schema is `lib/db/schema.ts`; the SQL is in `drizzle/` (`0000` to `0003`). Primary keys are random UUIDs unless noted.
 
 | Table | What a row is | Relations | Indexes and constraints beyond the primary key |
 | --- | --- | --- | --- |
@@ -36,6 +36,9 @@ The schema is `lib/db/schema.ts`; the SQL is in `drizzle/` (`0000` to `0002`). P
 | `download_screenshots` | An ordered screenshot. | `download_id` (cascade), `asset_id` ("restrict"). | Unique `asset_id`. |
 | `download_events` | One counted download (numeric id). | `download_id` (cascade), `file_id` ("set null"). | `created_at`; `(download_id, created_at)`. |
 | `site_settings` | Key and JSON value. Also holds the `_seeded`, `_housekeeping` and `_cleanup` markers. | | |
+| `site_media` | A named place on the site that holds a picture, one row each; `hero` is the only one. `options` (JSON) holds its choices: `visual` and `style`. | `asset_id` ("set null"). | Primary key `slot`; check: `slot` is `hero`; unique `asset_id`. |
+
+`site_media` is a table of slots so that a later place for a picture needs no new table, only its name added to the check. "Set null" leaves the slot and its choices if the asset row goes, and the built-in picture takes over.
 
 Deleting a category leaves its items uncategorised. "Restrict" means an asset row cannot be deleted while a file or screenshot points at it.
 
@@ -52,6 +55,7 @@ Each upload has a purpose, which fixes its bucket and folder (`lib/storage/file-
 | `cover` | public | `covers` | image |
 | `screenshot` | public | `screenshots` | image |
 | `client-logo` | public | `clients` | image |
+| `hero-picture` | public | `hero` | image |
 | `download-file` | private | `downloads` | download |
 
 The object key is `<R2_KEY_PREFIX>/<folder>/<asset id>/<sanitised file name>`. The prefix part is omitted when unset. The asset ID is a random UUID. The full key is stored in the row, so changing the prefix affects only new uploads. A public address is `R2_PUBLIC_BASE_URL` followed by the key and is computed when read, so the base address can change without touching the database. The health check also writes and then deletes objects under `_health/` in the public bucket.
@@ -67,6 +71,7 @@ A `ready` asset can also be **broken** (`broken_at`): its stored object no longe
 ### Cleaning up
 
 - **Replaced or removed files.** The content services mark an asset `deleting` in the same transaction that removes the last reference to it, then delete the object immediately after the commit. Anything that fails stays `deleting`. If the asset's single upload link could still be alive, a `storage_tombstones` row schedules a second delete.
+- **What counts as used** is listed in `lib/content/admin/common.ts`: `referenced` (housekeeping and clean-up keep such a file) and `findUsage` (the Files page shows where, and refuses to delete it). The hero slot is in both.
 - **Housekeeping** (`lib/content/admin/housekeeping.ts`) retries old tombstones, discards uploads still `pending` after 24 hours, removes `ready` assets older than 48 hours that nothing references, performs due second deletes, looks once more at uploads whose link has died (a changed object is deleted and the asset marked broken) and prunes old log rows. It handles up to 25 files per step and runs at most once an hour. It does not run while a page is rendered: once the dashboard's Overview has loaded, the browser calls `POST /api/admin/system/housekeeping` (so it needs JavaScript) and, if files were removed, or if a file has been marked broken since the figures were counted (by this or any other request; the route returns a marker the page compares), fetches them again from `/api/admin/stats/overview` and draws them from state (`app/admin/(dashboard)/(overview)/LiveOverview.tsx`), without a route refresh. `GET /api/admin/stats/overview` also runs it. Both routes allow 60 seconds.
 - **Cleanup on other requests.** Any signed-in dashboard API request also runs the security part of this: due second deletes, another look at changed files, stale `pending` uploads and failed deletions, up to 10 per step. Each server instance asks at most once every 10 minutes, and the `_cleanup` marker lets one instance win each period, so with several instances the gap can approach 20 minutes. It holds the request for at most about 1.5 seconds; a file whose storage calls miss that limit is left for the next pass. Removing unused files and pruning old log rows are not part of it. **There is no scheduled job.**
 - **Public pages after a re-check.** When either kind of pass finds a changed file, it refreshes the cached public pages in the same request, so the file leaves them at once.
@@ -129,6 +134,7 @@ Code: `lib/auth/`. Rules and lifetimes are listed in [Security](SECURITY.md).
 - Every handler under `app/api/admin/` is wrapped in `adminRoute` (or `publicAdminRoute` for sign-in, setup and session), exports `runtime = "nodejs"` and `dynamic = "force-dynamic"`, and calls `revalidateContent()` after a change visitors can see.
 - Responses are `{"ok":true,"data":...}` or `{"ok":false,"error":{"code","message","fields?"}}`, with `Cache-Control: no-store`. `fields` maps a dotted path to messages. The wrapper enforces the same-origin rule on anything but GET and HEAD and maps validation errors to 400, a missing database or storage to 503, and unexpected errors to 500. Length and number limits are worded in one place (`lib/http/field-errors.ts`), for example "Keep this to 254 characters or fewer."; a message a schema sets itself is kept. JSON bodies are limited to 1 MiB, and reading stops there.
 - Site settings are versioned per group. `GET /api/admin/settings` and `GET /api/admin/settings/texts` return `versions`, derived from each row's update time (no extra column). `PUT /api/admin/settings/[key]` takes an optional `baseVersion` and answers 409 `conflict` ("This tab was changed somewhere else since you opened it.") if the group was written since. Without `baseVersion` it overwrites.
+- The hero's picture has its own route. `GET /api/admin/site-media/hero` returns `{ hero }`: `visual`, `style`, `asset` (null means the built-in picture, also when the stored file can no longer be shown) and `updatedAt` (null before the first save). `PUT` states the whole slot: `visual`, `style` and `assetId`. A new file must have the purpose `hero-picture` and be an image of known size. The file the slot stops holding is marked for deletion in the same transaction. `baseUpdatedAt` is the `updatedAt` the caller loaded; if the slot was written since, the answer is the same 409 `conflict` as for settings and nothing changes. Without it the save overwrites.
 - Two categories of the same scope cannot share a name (letter case and extra spaces ignored); the field error on `name` is "Another category already has this name." It is checked in the service under a transaction lock, not by an index, so pairs already stored stay editable while their names are unchanged.
 - Validation lives on the server, in Zod schemas: `lib/content/schemas.ts`, `lib/storage/schemas.ts`, and the plain modules `lib/storage/file-rules.ts` and `lib/auth/pin-policy.ts`, which the browser shares.
 - **Never import Zod, or a module that imports it, into a dashboard client component.** Zod probes `new Function` when loaded, which the dashboard's content security policy refuses, and it adds weight to the bundle. Send the request and show the field errors the server returns. Where a rule is needed before sending, copy it into a plain module (as `components/admin/downloads/model.ts` does). Types may be imported with `import type`.
@@ -142,6 +148,8 @@ Code: `lib/auth/`. Rules and lifetimes are listed in [Security](SECURITY.md).
 - Dashboard screens are fetched fresh on every visit: Next.js 15 does not reuse a dynamic page from its client cache, so there is no setting for it. Back and Forward are the exception: they restore the router's copy (see the save flow above).
 - An unknown section (`/admin/nope`) answers 404. An unknown id inside a section answers 200 with the dashboard's not-found screen, because streaming has started by the time the lookup fails. Signed-out requests are redirected to sign-in.
 
+The Hero tab of Site settings does not take its data from the page: it reads and saves through the route above into state (`components/admin/settings/HeroTab.tsx`), as described under [Showing new data after an action](#showing-new-data-after-an-action).
+
 ## How public pages get their data
 
 `app/(site)/page.tsx`, the downloads pages and the sitemap use the cached getters in `lib/content/public.ts` (`getCachedHomeContent`, `getCachedDownloadsIndex`, `getCachedDownloadBySlug`, `getCachedPublishedDownloadSlugs`, `getCachedPublicSettings`). The uncached ones are for tests and scripts.
@@ -153,6 +161,10 @@ Code: `lib/auth/`. Rules and lifetimes are listed in [Security](SECURITY.md).
 - A public tab already open in the browser that made a dashboard change re-fetches itself (see the save flow above). Other visitors receive nothing and nothing polls.
 - A visitor moving around the site may see a page they already opened for up to five minutes before it is fetched again. A reload, a new visit and the open-tab refresh above show the current content.
 - Next.js 15 puts a numbered `stale-while-revalidate` on prerendered pages, which browsers obey: an open tab would be handed its old copy after a change. Outside Vercel, `next.config.mjs` sets `expireTime: 0`, so `/` and `/downloads` answer `Cache-Control: s-maxage=300` alone. On Vercel the setting is left at its default, because Vercel caches on its own terms; [check it after the first deploy](SETUP.md#after-the-first-deploy-six-checks).
+
+`HomeContent.hero` is `{ visual, picture }`. `picture` is null for the built-in one, and otherwise holds `url`, `width`, `height` and `style`. With nothing saved, or without a database, it is `{ visual: "picture", picture: null }`.
+
+With `visual` `picture`, `components/Hero.tsx` draws `components/hero/HeroPortrait.tsx`: the picture (the built-in `public/assets/kareem-cut.webp` when `picture` is null) in the page's light with thin rings behind it, beside the headline from 1024px wide and as a band above it below that. The 3D scene is then not rendered, so its code is never loaded. With `rings` the hero shows the 3D scene instead. The dashboard's preview (`components/admin/settings/HeroStage.tsx`) reuses the component with `variant="preview"`; its styles are under `[data-hp]` in `app/globals.css`, which the root layout gives the dashboard too.
 
 | Situation | Result |
 | --- | --- |
@@ -179,7 +191,7 @@ Stored settings are repaired on read (`lib/content/settings-repair.ts`): fields 
 ## Performance decisions on the public site
 
 - **Cached rendering**, as above, and pages rebuilt right after a save by the dashboard itself.
-- **Three.js loads only when the hero scene will run**: a wide screen with a fine pointer, motion allowed, data saver off, WebGL2 present, after the loading screen and an idle moment (`components/hero3d/Hero3D.tsx`).
+- **Three.js loads only when the hero scene will run**: the owner chose the rings, a wide screen with a fine pointer, motion allowed, data saver off, WebGL2 present, after the loading screen and an idle moment (`components/hero3d/Hero3D.tsx`).
 - **The viewer for cuts and the home page's download teaser are separate chunks**, loaded only when used.
 - **The dashboard has its own Tailwind build** (`tailwind.admin.config.ts`, `app/admin/admin.css`), so visitors do not download its styles. A component the dashboard renders from another folder must be listed there.
 - **Images** go through `next/image` with sizes per layout; the dashboard downscales pictures before uploading them. `contentDispositionType: "inline"` is set so that opening an optimised image's address shows it instead of downloading it.

@@ -56,7 +56,7 @@ Otherwise the address is unknown, so that nobody can dodge a limit by writing th
 
 ## Storage: what is public and what is private
 
-**Public bucket:** portfolio videos and images, preview images, screenshots, client logos. Anyone with the address can read them, **including files that belong to drafts or hidden categories**, from the moment they are uploaded. The address contains a random identifier, so it is hard to guess, but it is not access controlled. Do not upload anything confidential. Removed files may remain for a while in caches, including the image optimiser's, which keeps results for up to 31 days.
+**Public bucket:** portfolio videos and images, preview images, screenshots, client logos, the hero picture. Anyone with the address can read them, **including files that belong to drafts or hidden categories**, from the moment they are uploaded. The address contains a random identifier, so it is hard to guess, but it is not access controlled. Do not upload anything confidential. Removed files may remain for a while in caches, including the image optimiser's, which keeps results for up to 31 days.
 
 **Private bucket:** download files. They are reachable only through signed URLs, issued to visitors for published files (5 minutes) and to the signed-in owner. A signed URL works for anyone who has it until it expires.
 

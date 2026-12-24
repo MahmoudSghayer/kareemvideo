@@ -65,6 +65,7 @@ ALTER TABLE public.download_screenshots ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.download_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.rate_limit_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.site_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.site_media ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.storage_tombstones ENABLE ROW LEVEL SECURITY;
 ```
 
@@ -84,7 +85,7 @@ The full proof comes at the first deploy.
 
 | Bucket | Holds | Access |
 | --- | --- | --- |
-| Public (`R2_PUBLIC_BUCKET`) | Portfolio videos and images, preview images, screenshots, client logos | Readable by anyone through its public address |
+| Public (`R2_PUBLIC_BUCKET`) | Portfolio videos and images, preview images, screenshots, client logos, the hero picture | Readable by anyone through its public address |
 | Private (`R2_PRIVATE_BUCKET`) | Files offered for download | No public address at all |
 
 They are separate because R2 public access is a setting of a whole bucket. The private bucket must never get a custom domain or a development address: the app hands out download files only through links that expire after five minutes, after checking that the download is published. A public address would bypass both.
