@@ -26,6 +26,7 @@ import {
 import { BrokenNote } from "@/components/admin/ui/Broken";
 import { AssetPreview } from "@/components/admin/ui/UploadParts";
 import { api, isAbortError, type ApiError, sessionHasEnded } from "@/lib/admin/api";
+import { useResource } from "@/lib/admin/use-resource";
 import { cx } from "@/lib/admin/cx";
 import { formatBytes, formatDateTime } from "@/lib/admin/format";
 import type { AssetAdminDTO, StatsOverview } from "@/lib/content/types";
@@ -34,6 +35,7 @@ import { assetsPath, facts, findBroken, measure, NO_FILTERS, USAGE_LABEL, usedIn
 
 type Page = { assets: AssetAdminDTO[]; nextCursor: string | null };
 type Storage = StatsOverview["storage"] & { files: number };
+type Stats = Pick<StatsOverview, "storage" | "counts">;
 
 const KINDS: { value: Filters["kind"]; label: string }[] = [
   { value: "", label: "All kinds" },
@@ -156,10 +158,13 @@ const Where = ({ asset }: { asset: AssetAdminDTO }) => (
   <Badge tone={asset.bucket === "public" ? "teal" : "orange"}>{asset.bucket === "public" ? "Public" : "Private"}</Badge>
 );
 
-export function FilesLibrary({ first, storage }: { first: Page; storage: Storage }) {
+export function FilesLibrary({ first, stats }: { first: Page; stats: Stats }) {
   const router = useRouter();
   const toast = useToast();
   const confirm = useConfirm();
+  const totals = useResource<Stats>("/api/admin/stats/overview", { initialData: stats });
+  const { storage: bytes, counts } = totals.data ?? stats;
+  const storage: Storage = { ...bytes, files: counts.files };
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [view, setView] = useState<"grid" | "list">("grid");
   const [assets, setAssets] = useState(first.assets);
@@ -209,7 +214,7 @@ export function FilesLibrary({ first, storage }: { first: Page; storage: Storage
     return () => {
       live = false;
     };
-  }, [storage]);
+  }, [totals.data]);
 
   const set = (change: Partial<Filters>) => setFilters((f) => ({ ...f, ...change }));
 
@@ -224,7 +229,10 @@ export function FilesLibrary({ first, storage }: { first: Page; storage: Storage
       toast.error("Could not delete", errorMessage(cause));
       void load(filters);
     }
-    if (!sessionHasEnded()) router.refresh();
+    if (!sessionHasEnded()) {
+      void totals.reload();
+      router.refresh();
+    }
   };
 
   const actions = (asset: AssetAdminDTO) => (
@@ -294,6 +302,7 @@ export function FilesLibrary({ first, storage }: { first: Page; storage: Storage
           storage={storage}
           onDone={() => {
             void load(filters);
+            void totals.reload();
             router.refresh();
           }}
         />
