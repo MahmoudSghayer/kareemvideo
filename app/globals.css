@@ -777,7 +777,8 @@ html[dir="rtl"] [data-hero-visual] { right: auto; left: 0; }
   #home[data-picture] [data-hero-row] p { max-width: 580px !important; }
 }
 /* narrower than a desktop: head and chest in a band of their own, faded out before the first word */
-@media (max-width: 1023px) {
+/* A phone held sideways (landscape, at most 500px high) is not given the band: see below. */
+@media (max-width: 1023px) and (orientation: portrait), (max-width: 1023px) and (min-height: 500.02px) {
   [data-hero-visual] {
     --w: min(72vw, max(210px, 100svh - 590px), 440px);
     position: relative; right: auto; top: auto; flex: none; margin: 0 0 14px auto;
@@ -798,11 +799,11 @@ html[dir="rtl"] [data-hero-visual] { right: auto; left: 0; }
   #home[data-picture] [data-hero-cue] { display: none !important; }
 }
 /* Upright tablets: the band takes what the words leave of the screen. Their height follows the width, through the headline. */
-@media (min-width: 641px) and (max-width: 1023px) {
+@media (min-width: 641px) and (max-width: 1023px) and (orientation: portrait), (min-width: 641px) and (max-width: 1023px) and (min-height: 500.02px) {
   [data-hero-visual] { --w: min(72vw, max(210px, 100svh - 180px - 70vw), 440px); }
 }
 /* Phones: the band starts under the nav, and the paragraph follows the buttons, so the first screen holds the picture, the headline and both buttons. */
-@media (max-width: 640px) {
+@media (max-width: 640px) and (orientation: portrait), (max-width: 640px) and (min-height: 500.02px) {
   [data-hero-visual] { --w: min(72vw, max(170px, 100svh - 420px), 440px); }
   #home[data-picture] [data-hero-visual] { margin-bottom: 8px; }
   #home[data-picture] { padding-top: 72px !important; }
@@ -813,6 +814,21 @@ html[dir="rtl"] [data-hero-visual] { right: auto; left: 0; }
   #home[data-picture] [data-hero-row] p { font-size: 14px !important; line-height: 1.55 !important; }
   #home[data-picture] [data-hero-row] [data-btn] { padding: 13px 18px !important; font-size: 14px !important; }
   #home[data-picture] [data-hero-row] > div { gap: 10px !important; }
+}
+/* Sideways phones: side by side as from 1024px up. The picture stands on the bottom of the first screen, under the nav; the words keep to the start side. */
+@media (max-width: 1023px) and (orientation: landscape) and (max-height: 500px) {
+  #home[data-picture] { --side: min((100svh - 84px) * 13 / 16, 42vw); padding-top: 76px !important; padding-bottom: 8px !important; }
+  #home[data-picture] [data-hero-visual] { --w: var(--side); }
+  #home[data-picture] [data-hero-visual] + div { margin-right: var(--side) !important; width: auto !important; }
+  html[dir="rtl"] #home[data-picture] [data-hero-visual] + div { margin-right: 0 !important; margin-left: var(--side) !important; }
+  #home[data-picture] h1 { font-size: min((90vw - var(--side)) / 6.6, 11svh) !important; }
+  [dir="rtl"] #home[data-picture] h1 { font-size: min((90vw - var(--side)) / 6.6, 10svh) !important; }
+  #home[data-picture] [data-hero-intro] { gap: 10px !important; margin-bottom: 8px !important; }
+  #home[data-picture] [data-hero-row] { gap: 10px !important; margin-top: 10px !important; }
+  #home[data-picture] [data-hero-row] p { font-size: 13px !important; line-height: 1.5 !important; }
+  #home[data-picture] [data-hero-row] [data-btn] { padding: 11px 18px !important; font-size: 14px !important; }
+  #home[data-picture] [data-hero-row] > div { gap: 10px !important; }
+  #home[data-picture] :is([data-hero-cue], [data-hero-meta], [data-hero-rec]) { display: none !important; }
 }
 /* Without scripts the nav shows its links on a second row, and the band starts below it. */
 @media (max-width: 640px) and (scripting: none) {
