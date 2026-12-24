@@ -147,6 +147,8 @@ Each tab saves on its own with **Save changes**; **Discard** throws away what yo
 
 If you have the studio open twice (two tabs, or a phone and a computer) and save the same tab in one of them, the other cannot save over it: it says **This tab was changed somewhere else since you opened it.** Press **Load the latest**, then make your change again; what you had typed there is replaced.
 
+After you save in one tab, Back or Forward in the other loads the screen again, so that its list is current. That once, the page starts at the top.
+
 To take a contact button or link off your site, empty its box and save. This works for the email address, WhatsApp, each social button and the Behance profile link. With no email address shown, the contact form stops asking visitors to email you when something goes wrong.
 
 | Tab | What you change there |
