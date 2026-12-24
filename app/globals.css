@@ -716,6 +716,79 @@ html[data-hidden] *, html[data-hidden] *::before, html[data-hidden] *::after { a
 html[lang="ar"] [data-nf] h1 { line-height: 1.15; }
 html:not([lang="ar"]) [data-nf-lang="ar"], html[lang="ar"] [data-nf-lang="en"] { display: none; }
 
+/* ---------- the hero's picture (components/hero/HeroPortrait.tsx), also shown in the dashboard ---------- */
+[data-hp] { position: relative; container-type: inline-size; width: 100%; aspect-ratio: 13 / 16; pointer-events: none; }
+[data-hp-light] {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(40% 32% at 60% 32%, rgba(51,207,214,.3), transparent),
+    radial-gradient(40% 32% at 40% 62%, rgba(255,106,44,.34), transparent);
+}
+[data-hp-halo] { position: absolute; left: 1%; top: 0; width: 98%; height: auto; aspect-ratio: 1; }
+[data-hp-photo] { position: absolute; inset: 0; animation: hpArrive .9s ease both; }
+[data-hp="cutout"] [data-hp-photo] {
+  filter: drop-shadow(-2.3cqw 0 5.5cqw rgba(255,106,44,.28)) drop-shadow(2.6cqw -.6cqw 5.5cqw rgba(51,207,214,.26));
+}
+[data-hp="cutout"] img {
+  object-fit: contain; object-position: 50% 100%; filter: saturate(.9) brightness(.93) contrast(1.05);
+  -webkit-mask-image: linear-gradient(#000 56%, rgba(0,0,0,.5) 76%, transparent 96%);
+  mask-image: linear-gradient(#000 56%, rgba(0,0,0,.5) 76%, transparent 96%);
+}
+/* an ordinary photo: a soft organic edge, and its own surroundings pushed back into the page's colours */
+[data-hp="framed"] [data-hp-photo] { isolation: isolate; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 123' preserveAspectRatio='none'%3E%3Cfilter id='f' x='-20%25' y='-20%25' width='140%25' height='140%25'%3E%3CfeGaussianBlur stdDeviation='3.4'/%3E%3C/filter%3E%3Cpath filter='url(%23f)' d='M50 11C70 10 87 22 88 43C89 60 95 71 89 89C82 108 66 113 47 112C28 111 12 103 11 85C10 70 15 61 14 45C13 24 29 12 50 11Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 123' preserveAspectRatio='none'%3E%3Cfilter id='f' x='-20%25' y='-20%25' width='140%25' height='140%25'%3E%3CfeGaussianBlur stdDeviation='3.4'/%3E%3C/filter%3E%3Cpath filter='url(%23f)' d='M50 11C70 10 87 22 88 43C89 60 95 71 89 89C82 108 66 113 47 112C28 111 12 103 11 85C10 70 15 61 14 45C13 24 29 12 50 11Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
+[data-hp="framed"] img { object-fit: cover; object-position: 50% 20%; filter: saturate(.72) contrast(1.08) brightness(.9); }
+[data-hp-grade] {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(60% 62% at 50% 42%, transparent 44%, rgba(8,9,12,.6) 74%, rgba(8,9,12,.92) 100%),
+    linear-gradient(105deg, rgba(255,106,44,.22), transparent 40%, transparent 58%, rgba(20,140,160,.42)),
+    linear-gradient(transparent 60%, rgba(8,9,12,.82) 92%);
+}
+[data-hp-turn] { animation: hpTurn 80s linear infinite; }
+[data-hp-run] { animation: hpRun 14s linear infinite; }
+/* from just above nothing: a picture that starts invisible is not counted as painted */
+@keyframes hpArrive { from { opacity: .01; } }
+@keyframes hpTurn { to { transform: rotate(360deg); } }
+@keyframes hpRun { to { stroke-dashoffset: -100; } }
+@media (prefers-reduced-motion: reduce) { [data-hp-photo], [data-hp-turn], [data-hp-run] { animation: none; } }
+
+/* ---------- the hero laid out around the picture ---------- */
+[data-hero-visual] { --w: min(600px, 42vw, 74svh); position: absolute; z-index: 1; right: 0; bottom: 0; width: var(--w); }
+[dir="rtl"] [data-hero-visual] { right: auto; left: 0; }
+/* nothing to press stands on the picture: the buttons go under the words */
+#home[data-picture] [data-hero-row] { flex-direction: column; align-items: flex-start !important; gap: 26px !important; margin-top: 28px !important; }
+@media (min-width: 1024px) {
+  /* a little smaller, so there is air between the last letters and his head */
+  #home[data-picture] h1 { font-size: clamp(56px, min(10.1vw, 17svh), 176px) !important; }
+  [dir="rtl"] #home[data-picture] h1 { font-size: clamp(50px, min(9.6vw, 12.5svh), 170px) !important; }
+  #home[data-picture] [data-hero-row] p { max-width: 580px !important; }
+}
+/* narrower than a desktop: head and chest in a band of their own, faded out before the first word */
+@media (max-width: 1023px) {
+  [data-hero-visual] {
+    --w: min(72vw, max(210px, 100svh - 590px), 440px);
+    position: relative; right: auto; bottom: auto; align-self: flex-end; flex: none; margin-bottom: 14px;
+  }
+  [dir="rtl"] [data-hero-visual] { left: auto; }
+  [data-hero-visual] [data-hp] { aspect-ratio: 1; }
+  [data-hero-visual] [data-hp="cutout"] img {
+    object-fit: cover; object-position: 50% 0;
+    -webkit-mask-image: linear-gradient(#000 52%, rgba(0,0,0,.5) 76%, transparent 97%);
+    mask-image: linear-gradient(#000 52%, rgba(0,0,0,.5) 76%, transparent 97%);
+  }
+  /* the soft shape keeps its proportions, a little narrower than the band */
+  [data-hero-visual] [data-hp="framed"] [data-hp-photo] { left: 9%; right: 9%; }
+  #home[data-picture] { padding-top: 122px !important; padding-bottom: 40px !important; }
+  #home[data-picture] [data-hero-cue] { display: none !important; }
+}
+@media (max-width: 640px) {
+  #home[data-picture] [data-hero-intro] { gap: 10px !important; margin-bottom: 14px !important; }
+  #home[data-picture] [data-hero-row] { gap: 16px !important; margin-top: 18px !important; }
+  #home[data-picture] [data-hero-row] p { font-size: 14px !important; line-height: 1.55 !important; }
+  #home[data-picture] [data-hero-row] [data-btn] { padding: 13px 18px !important; font-size: 14px !important; }
+  #home[data-picture] [data-hero-row] > div { gap: 10px !important; }
+}
+
 /* If the app never takes over (its files blocked or lost on the way) the page must still appear.
    Script cannot be relied on for that, so these fire by themselves unless the Loader has marked
    <html data-app> first. Once fired they stay: a very late app must not hide the page again. */

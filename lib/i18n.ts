@@ -19,6 +19,7 @@ export const en = {
   // hero
   hero_avail: "AVAILABLE FOR WORK",
   hero_role: "Video Editor · Colorist · Motion Designer",
+  hero_alt: "Portrait of Kareem Anis",
   hero_l1: "Transforming",
   hero_l2: "Footage Into",
   hero_l3: "Stories.",
@@ -239,6 +240,7 @@ export const ar: Partial<Record<I18nKey, string>> = {
   cta_talk: "لنتحدث",
   hero_avail: "متاح للعمل",
   hero_role: "محرر فيديو · كولريست · موشن جرافيك",
+  hero_alt: "صورة كريم أنيس",
   hero_l1: "نحوّل",
   hero_l2: "اللقطات إلى",
   hero_l3: "حكايات.",

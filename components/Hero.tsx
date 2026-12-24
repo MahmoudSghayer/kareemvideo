@@ -6,8 +6,10 @@ import { loaderSignal } from "@/lib/loaderSignal";
 import { prefersReducedMotion } from "@/lib/motion/env";
 import { usePrefersReducedMotion } from "@/lib/motion/useReducedMotion";
 import { Hero3D } from "@/components/hero3d/Hero3D";
+import { HeroPortrait } from "@/components/hero/HeroPortrait";
+import type { PublicHero } from "@/lib/content/types";
 
-export function Hero({ available }: { available: boolean }) {
+export function Hero({ available, hero }: { available: boolean; hero: PublicHero }) {
   const { t } = useLang();
   const sectionRef = useRef<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -159,6 +161,7 @@ export function Hero({ available }: { available: boolean }) {
   }, [reduced]);
 
   const mono = { fontFamily: "var(--font-mono), monospace" } as const;
+  const picture = hero.visual === "picture";
   const lineBase: React.CSSProperties = {
     display: "block",
     transform: "translateY(110%)",
@@ -168,6 +171,7 @@ export function Hero({ available }: { available: boolean }) {
   return (
     <section
       id="home"
+      data-picture={picture ? "" : undefined}
       ref={sectionRef}
       style={{
         position: "relative",
@@ -240,7 +244,7 @@ export function Hero({ available }: { available: boolean }) {
         }}
       />
 
-      <Hero3D />
+      {picture ? null : <Hero3D />}
 
       {/* letterbox bars */}
       <div
@@ -311,10 +315,17 @@ export function Hero({ available }: { available: boolean }) {
         SHOWREEL / 2025 &nbsp;·&nbsp; ISO 800 &nbsp;·&nbsp; 24FPS
       </div>
 
+      {picture ? (
+        <div data-hero-visual>
+          <HeroPortrait picture={hero.picture} alt={t("hero_alt")} variant="hero" />
+        </div>
+      ) : null}
+
       {/* content */}
       <div style={{ position: "relative", zIndex: 3, maxWidth: 1320, width: "100%", margin: "0 auto" }}>
         <div
           data-hero-fx
+          data-hero-intro
           style={{
             display: "flex",
             alignItems: "center",
@@ -404,6 +415,7 @@ export function Hero({ available }: { available: boolean }) {
         </h1>
 
         <div
+          data-hero-row
           style={{
             display: "flex",
             flexWrap: "wrap",
@@ -489,6 +501,7 @@ export function Hero({ available }: { available: boolean }) {
       {/* scroll cue */}
       <div
         data-hero-fx
+        data-hero-cue
         style={{
           position: "absolute",
           bottom: 26,

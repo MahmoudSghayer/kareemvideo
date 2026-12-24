@@ -14,10 +14,10 @@ import { getCachedHomeContent } from "@/lib/content/public";
 export const revalidate = 300;
 
 export default async function Page() {
-  const { settings, portfolio, services, clients, featuredDownloads } = await getCachedHomeContent();
+  const { settings, portfolio, services, clients, featuredDownloads, hero } = await getCachedHomeContent();
   return (
     <main>
-      <Hero available={settings.general.availableForWork} />
+      <Hero available={settings.general.availableForWork} hero={hero} />
       <LogoMarquee logos={clients.marquee} />
       <About stats={settings.stats} available={settings.general.availableForWork} />
       <GradeSlider />
