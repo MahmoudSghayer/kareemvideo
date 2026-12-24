@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useLayoutEffect, useRef, useState } from "react";
 import { cx } from "@/lib/admin/cx";
 import { Icon } from "../icons";
 import { activeNavItem, NAV } from "../nav";
 import { Button } from "../ui/Button";
 import { StudioLogo } from "./Logo";
 import { useLock } from "./use-lock";
+
+type PrefetchOptions = Parameters<ReturnType<typeof useRouter>["prefetch"]>[1];
 
 export function SidebarContent({ onNavigate, header }: { onNavigate?: () => void; header?: React.ReactNode }) {
   const pathname = usePathname() ?? "";
@@ -17,15 +19,23 @@ export function SidebarContent({ onNavigate, header }: { onNavigate?: () => void
   const [indicator, setIndicator] = useState<{ top: number; height: number } | null>(null);
   const { lock, locking } = useLock();
   const [more, setMore] = useState(false);
+  const router = useRouter();
+  // Fetches a screen's loading state once a link is aimed at, so a click shows it with no round
+  // trip. "auto" matters: the default would fetch the data too and serve it for five minutes.
+  const warm = (href: string) => router.prefetch(href, { kind: "auto" } as PrefetchOptions);
 
   // On a short screen the list scrolls; the faded edge says there is more below.
   const measure = () => {
-    const list = nav.current!;
-    setMore(list.scrollHeight - list.clientHeight - list.scrollTop > 2);
+    // Gone once the sidebar has unmounted, and a resize can still be reported after that.
+    const list = nav.current;
+    if (list) setMore(list.scrollHeight - list.clientHeight - list.scrollTop > 2);
   };
-  useEffect(() => {
+  // A layout effect, so the observer is disconnected in the same commit that removes the list.
+  useLayoutEffect(() => {
+    const list = nav.current;
+    if (!list) return;
     const observer = new ResizeObserver(measure);
-    observer.observe(nav.current!);
+    observer.observe(list);
     return () => observer.disconnect();
   }, []);
 
@@ -71,8 +81,11 @@ export function SidebarContent({ onNavigate, header }: { onNavigate?: () => void
                 <Link
                   key={item.href}
                   href={item.href}
-                  // Screens that arrive later would otherwise prefetch 404s.
+                  // Warmed on intent below rather than every link on every page load.
                   prefetch={false}
+                  onPointerEnter={() => warm(item.href)}
+                  onFocus={() => warm(item.href)}
+                  onTouchStart={() => warm(item.href)}
                   onClick={onNavigate}
                   aria-current={current ? "page" : undefined}
                   className={cx(

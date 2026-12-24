@@ -257,12 +257,16 @@ export function CutEditor({
               {uploading && <p className="m-0 text-[13px] text-mono">Saving waits for the upload to finish.</p>}
             </Panel>
 
-            <CutPreview
-              draft={draft}
-              pending={pendingCover ?? (busy.media && draft.mediaType === "image" && !draft.cover ? chosen.current : null)}
-              position={onSite.position}
-              total={onSite.total}
-            />
+            {/* The card arrives after the page (ssr: false): hold its height in the side column, so
+                the settings under it do not drop. */}
+            <div className={draft.isFeatured ? "xl:min-h-[197px]" : "xl:min-h-[271px]"}>
+              <CutPreview
+                draft={draft}
+                pending={pendingCover ?? (busy.media && draft.mediaType === "image" && !draft.cover ? chosen.current : null)}
+                position={onSite.position}
+                total={onSite.total}
+              />
+            </div>
 
             <Panel className="!gap-5 !p-6">
               <Field label="Category" error={errors.categoryId?.[0]}>

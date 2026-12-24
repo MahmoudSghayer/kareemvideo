@@ -148,29 +148,34 @@ export function DownloadEditor({ initial, categories: initialCategories }: { ini
   const blockers = publishBlockers(download);
   const refused = error?.code === "not_publishable" ? ((error.details.details as { reasons?: string[] } | undefined)?.reasons ?? error.details.reasons) : undefined;
   const category = categories.find((c) => c.id === download.categoryId);
-  // In the side panel on a wide screen, in the fixed bar below that.
-  const actions = (size: "lg" | "md") => {
-    const saveButton = (
-      <Button key="save" size={size} variant={size === "md" && !published ? "secondary" : undefined} onClick={() => save()} loading={busy === "save"} disabled={!dirty || coverBusy || busy !== null}>
-        Save changes
-      </Button>
-    );
-    const publishButton = (
-      <Button
-        key="publish"
-        size={size === "lg" ? undefined : size}
-        variant={size === "md" && !published ? undefined : "secondary"}
-        onClick={() => save(published ? "draft" : "published")}
-        loading={busy === "publish"}
-        disabled={busy !== null || coverBusy || (!published && blockers.length > 0)}
-      >
-        {published ? "Unpublish" : "Publish"}
-      </Button>
-    );
-    // The bar ends with the main action, as in the cut editor: Save once live, Publish on a draft.
-    // The side panel always stacks Save first.
-    return size === "md" && published ? [publishButton, saveButton] : [saveButton, publishButton];
-  };
+  // In the side panel on a wide screen, in the fixed bar below that. Arranged as in the cut editor:
+  // the main action comes last (Save once live, Publish on a draft).
+  const saveButton = (
+    <Button variant={published ? undefined : "secondary"} onClick={() => save()} loading={busy === "save"} disabled={!dirty || coverBusy || busy !== null}>
+      Save changes
+    </Button>
+  );
+  const publishButton = (
+    <Button
+      variant={published ? "secondary" : undefined}
+      onClick={() => save(published ? "draft" : "published")}
+      loading={busy === "publish"}
+      disabled={busy !== null || coverBusy || (!published && blockers.length > 0)}
+    >
+      {published ? "Unpublish" : "Publish"}
+    </Button>
+  );
+  const actions = published ? (
+    <>
+      {publishButton}
+      {saveButton}
+    </>
+  ) : (
+    <>
+      {saveButton}
+      {publishButton}
+    </>
+  );
   return (
     <>
       <Breadcrumb label={download.title} />
@@ -190,7 +195,7 @@ export function DownloadEditor({ initial, categories: initialCategories }: { ini
       <EditorLayout
         bar={
           <ActionBar state={<StateBadge state={download.publicState} />} note={!published && blockers.length > 0 ? "Not ready to publish" : dirty ? "Unsaved changes" : undefined}>
-            {actions("md")}
+            {actions}
           </ActionBar>
         }
         side={
@@ -245,7 +250,7 @@ export function DownloadEditor({ initial, categories: initialCategories }: { ini
               <p aria-live="polite" className="m-0 min-h-5 text-[12.5px] text-[#FFC15C]">
                 {dirty ? "Unsaved changes" : ""}
               </p>
-              <div className="flex flex-col gap-4 max-xl:hidden">{actions("lg")}</div>
+              <div className="flex flex-wrap gap-2.5 max-xl:hidden [&>button]:flex-1">{actions}</div>
               {error && !error.fields && <ErrorNote error={Array.isArray(refused) ? { message: refused.join(" ") } : error} />}
               {error?.fields && <p role="alert" className="m-0 text-[13px] text-danger">Some fields need attention.</p>}
             </Panel>

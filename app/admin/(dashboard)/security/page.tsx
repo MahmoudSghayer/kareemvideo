@@ -42,8 +42,14 @@ export default async function SecurityPage() {
         <div className="flex min-w-0 flex-col gap-6">
           <Suspense
             fallback={
-              <Panel eyebrow="Health" title="System status">
-                <ListSkeleton rows={5} label="Checking the system" />
+              // As tall as the answer (its text wraps to more lines on narrow columns), with the rows
+              // spread down it.
+              <Panel
+                eyebrow="Health"
+                title="System status"
+                className="min-h-[1025px] max-sm:min-h-[1125px] xl:min-h-[1114px] min-[1400px]:min-h-[1025px] [&>[role=status]]:flex-1 [&>[role=status]>div]:flex-1"
+              >
+                <ListSkeleton rows={9} label="Checking the system" />
               </Panel>
             }
           >

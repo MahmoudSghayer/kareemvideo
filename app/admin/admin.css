@@ -87,7 +87,66 @@ select.ka-input option { background: #0f1116; color: #f2efe8; }
   background-size: 200% 100%;
 }
 
+/* Between screens (components/admin/ui/Skeletons.tsx). Shown at once: React keeps a fallback up
+   for about 300ms, so it cannot flicker, and hiding it would only leave the content area empty. */
+.ka-loading {
+  animation: ka-loading-in 0.12s ease-out both;
+  /* Ends at the bottom of the window (100px of top bar above, 64px of page padding given back),
+     so only real content ever makes the page scroll. */
+  max-height: calc(100dvh - 100px);
+  margin-bottom: -64px;
+  overflow-y: clip;
+}
+/* On a phone the header is lifted into the top bar, so the clipped box has to start up there. */
+@media (max-width: 1023.98px) {
+  .ka-loading {
+    margin-top: -72px;
+    padding-top: 72px;
+    max-height: calc(100dvh - 16px);
+  }
+}
+/* Not from 0: the fade only starts once the first frame is painted, and that frame must show. */
+@keyframes ka-loading-in { from { opacity: 0.4; } }
+/* A slow, warm sheen in place of the list skeletons' grey one. */
+.ka-loading .ka-skeleton {
+  border-radius: 999px;
+  background: linear-gradient(100deg, rgba(255, 176, 122, 0.06) 32%, rgba(255, 176, 122, 0.15) 48%, rgba(51, 207, 214, 0.09) 58%, rgba(255, 176, 122, 0.06) 70%);
+  background-size: 220% 100%;
+  animation-duration: 2.8s;
+}
+.ka-loading .ka-load-title {
+  background-image: linear-gradient(100deg, rgba(255, 106, 44, 0.17) 32%, rgba(255, 176, 122, 0.28) 50%, rgba(255, 106, 44, 0.17) 68%);
+}
+.ka-loading .ka-load-cta {
+  background-image: linear-gradient(100deg, rgba(255, 106, 44, 0.2) 30%, rgba(255, 176, 122, 0.3) 48%, rgba(255, 106, 44, 0.2) 70%);
+}
+/* Large areas (pictures, fields) sit quieter than lines of text. */
+.ka-loading .ka-load-soft { opacity: 0.55; }
+/* The faint colour wash of the real cards. */
+.ka-load-card {
+  position: relative;
+  isolation: isolate;
+}
+.ka-load-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background:
+    radial-gradient(70% 120% at 0% 0%, rgba(255, 106, 44, 0.075), transparent 62%),
+    radial-gradient(60% 100% at 100% 100%, rgba(51, 207, 214, 0.065), transparent 62%);
+}
+/* The storage donut, before it has slices. */
+.ka-load-ring {
+  background: conic-gradient(from 200deg, rgba(255, 106, 44, 0.2), rgba(255, 176, 122, 0.08), rgba(51, 207, 214, 0.18), rgba(255, 106, 44, 0.2));
+  -webkit-mask: radial-gradient(closest-side, transparent 78%, #000 80%);
+  mask: radial-gradient(closest-side, transparent 78%, #000 80%);
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .ka-loading,
+  .ka-loading .ka-skeleton { animation: none; }
   [data-admin] *,
   [data-admin] *::before,
   [data-admin] *::after {
