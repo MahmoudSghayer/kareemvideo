@@ -39,3 +39,28 @@ export const lookFor = (transparent: boolean | null, current: HeroPictureStyle):
  */
 export const isOpaque = (asset: AssetDTO, reading: boolean | null | undefined): boolean =>
   /^jpe?g$/i.test(asset.ext) || reading === false;
+
+export interface PictureSize {
+  width: number;
+  height: number;
+}
+
+/** Longer side in pixels: under the first a file is refused, under the second the owner is warned. */
+export const TINY_SIDE = 200;
+export const SMALL_SIDE = 800;
+
+/** A picture too little to be shown at all. */
+export const isTiny = ({ width, height }: PictureSize): boolean => Math.max(width, height) < TINY_SIDE;
+
+/** What will not look good about the owner's picture, told before saving and never a refusal. */
+export function heroWarnings(form: HeroForm, reading: boolean | null | undefined): string[] {
+  const { asset } = form;
+  if (!asset) return [];
+  const { width, height } = asset;
+  const sized = Boolean(width && height);
+  return [
+    heroLook(form) === "cutout" && isOpaque(asset, reading) && "This picture has a solid background, so it will show as a rectangle. Choose Framed, or upload a PNG or WebP with the background removed.",
+    sized && Math.max(width!, height!) < SMALL_SIDE && "This picture is small, so it will look soft on large screens. 1600 px tall or more is best.",
+    sized && width! > height! * 1.25 && "This picture is wide, so it will show small or as a cropped band. An upright one works best.",
+  ].filter((text): text is string => Boolean(text));
+}

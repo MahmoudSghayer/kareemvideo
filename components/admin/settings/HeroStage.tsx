@@ -3,6 +3,7 @@
 // A small piece of the home page's hero, showing the picture as chosen.
 import { useState } from "react";
 import { HeroPortrait } from "@/components/hero/HeroPortrait";
+import { cx } from "@/lib/admin/cx";
 import type { HeroVisual, PublicHeroPicture } from "@/lib/content/types";
 
 export function HeroStage({ visual, picture }: { visual: HeroVisual; picture: PublicHeroPicture | null }) {
@@ -29,13 +30,15 @@ export function HeroStage({ visual, picture }: { visual: HeroVisual; picture: Pu
           </div>
         ) : (
           // As wide as keeps the 13:16 box inside the stage; it brings its own light and rings.
-          <div key={picture?.url ?? "built-in"} onError={() => setFailed(picture?.url ?? "built-in")} className="absolute bottom-0 right-0 w-[86%] sm:right-[3%] sm:w-[49%]">
+          <div key={picture?.url ?? "built-in"} onError={() => setFailed(picture?.url ?? "built-in")} className={cx("absolute bottom-0 right-0 w-[86%] sm:right-[3%] sm:w-[49%]", failed === (picture?.url ?? "built-in") && "[&_img]:invisible")}>
             <HeroPortrait picture={picture} alt={picture ? "Your picture, as the hero shows it" : "The built-in picture, as the hero shows it"} variant="preview" />
           </div>
         )}
         {visual === "picture" && failed === (picture?.url ?? "built-in") && (
           <p role="status" className="absolute inset-x-4 bottom-4 m-0 rounded-2xl bg-[#08090C]/90 px-4 py-3 text-[13px] text-[#FFC15C]">
-            The picture could not be loaded for this preview. Reload the page to try again.
+            {picture
+              ? "Your picture could not be loaded. If reloading the page does not bring it back, its file is no longer in storage: Replace (upload it again) or Remove puts it right. Until then the home page shows the built-in picture."
+              : "The built-in picture could not be loaded for this preview. Reload the page to try again."}
           </p>
         )}
       </div>

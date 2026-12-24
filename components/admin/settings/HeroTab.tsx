@@ -12,24 +12,25 @@ import { UploadError } from "@/lib/admin/upload-core";
 import { useResource } from "@/lib/admin/use-resource";
 import type { HeroSettingsDTO } from "@/lib/content/types";
 import { SaveBar } from "./common";
-import { heroBody, heroChoice, heroForm, heroLook, heroPicture, isOpaque, lookFor, type HeroForm } from "./hero-model";
+import { heroBody, heroChoice, heroForm, heroLook, heroPicture, heroWarnings, isTiny, lookFor, TINY_SIDE, type HeroForm } from "./hero-model";
 import { HeroStage } from "./HeroStage";
 
 const PATH = "/api/admin/site-media/hero";
 type Answer = { hero: HeroSettingsDTO };
 
-/** Whether the file has see-through pixels; null when the browser cannot read it. */
-async function readTransparency(file: File): Promise<boolean | null> {
+/** The file's size and whether it has see-through pixels; null when the browser cannot read it. */
+async function readPicture(file: File) {
   try {
     const bitmap = await createImageBitmap(file);
-    const { width, height } = targetSize(bitmap.width, bitmap.height, 512);
+    const size = { width: bitmap.width, height: bitmap.height };
+    const { width, height } = targetSize(size.width, size.height, 512);
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
     const context = canvas.getContext("2d", { willReadFrequently: true });
     context?.drawImage(bitmap, 0, 0, width, height);
     bitmap.close();
-    return context ? hasAlpha(context.getImageData(0, 0, width, height).data) : null;
+    return context ? { ...size, transparent: hasAlpha(context.getImageData(0, 0, width, height).data) } : null;
   } catch {
     return null;
   }
@@ -136,7 +137,7 @@ function HeroEditor({ onDirty, uploads, initial }: HeroTabProps & { initial: Her
   const { visual, asset } = form;
   const style = heroLook(form);
   const idle = visual === "rings";
-  const opaque = style === "cutout" && asset !== null && isOpaque(asset, readings.current.get(asset.id));
+  const warnings = heroWarnings(form, asset ? readings.current.get(asset.id) : undefined);
 
   return (
     <div className="flex flex-col gap-6">
@@ -176,9 +177,13 @@ function HeroEditor({ onDirty, uploads, initial }: HeroTabProps & { initial: Her
                   onBusyChange={setUploading}
                   error={failure?.fields?.assetId?.[0]}
                   prepare={async (file) => {
-                    chosen.current = await readTransparency(file);
+                    const read = await readPicture(file);
                     // Without its size the server would refuse it at Save, so say so now.
-                    if (chosen.current === null) throw new UploadError("invalid_file", "This browser cannot open that picture. Save it as a PNG or JPG and choose it again.", false);
+                    if (!read) throw new UploadError("invalid_file", "This browser cannot open that picture. Save it as a PNG or JPG and choose it again.", false);
+                    if (isTiny(read)) {
+                      throw new UploadError("invalid_file", `That picture is only ${read.width} × ${read.height} pixels, too small to be shown. Choose one at least ${TINY_SIDE} px on its longer side; 1600 px tall or more is best.`, false);
+                    }
+                    chosen.current = read.transparent;
                     return prepareForUpload(file, "hero-picture");
                   }}
                   onChange={(next) => {
@@ -213,9 +218,18 @@ function HeroEditor({ onDirty, uploads, initial }: HeroTabProps & { initial: Her
                 ) : (
                   <p className="m-0 text-[12.5px] text-mono">The choice of look is for your own picture. The built-in one is always a cut-out.</p>
                 )}
-                <p aria-live="polite" className={cx("m-0 text-[13px] leading-relaxed text-[#FFC15C]", !opaque && "sr-only")}>
-                  {opaque ? "This picture has a solid background, so it will show as a rectangle. Choose Framed, or upload a PNG or WebP with the background removed." : ""}
-                </p>
+                {/* One block however many there are, so that the panel does not fill with warnings. */}
+                <div aria-live="polite" className={cx("text-[13px] leading-relaxed text-[#FFC15C]", !warnings.length && "sr-only")}>
+                  {warnings.length > 1 ? (
+                    <ul className="m-0 flex list-disc flex-col gap-1.5 pl-4">
+                      {warnings.map((text) => (
+                        <li key={text}>{text}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="m-0">{warnings[0]}</p>
+                  )}
+                </div>
               </div>
             </div>
           </Panel>

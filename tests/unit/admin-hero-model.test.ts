@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { heroBody, heroChoice, heroForm, heroPicture, isOpaque, lookFor } from "@/components/admin/settings/hero-model";
+import { heroBody, heroChoice, heroForm, heroPicture, heroWarnings, isOpaque, isTiny, lookFor } from "@/components/admin/settings/hero-model";
 import type { AssetDTO } from "@/lib/storage/assets";
 
 const asset = (ext: string) => ({ id: "a1", ext }) as AssetDTO;
@@ -31,5 +31,24 @@ describe("the hero tab", () => {
     expect(isOpaque(asset("png"), false)).toBe(true);
     expect(isOpaque(asset("png"), true)).toBe(false);
     expect(isOpaque(asset("webp"), undefined)).toBe(false);
+  });
+
+  it("refuses only a picture under 200 px on its longer side", () => {
+    expect(isTiny({ width: 1, height: 1 })).toBe(true);
+    expect(isTiny({ width: 199, height: 120 })).toBe(true);
+    expect(isTiny({ width: 120, height: 200 })).toBe(false);
+  });
+
+  it("warns of a small, a wide and an opaque picture, each on its own or together", () => {
+    const warnings = (width: number, height: number, ext = "png", style: "cutout" | "framed" = "cutout") =>
+      heroWarnings({ visual: "picture", style, asset: { id: "a1", ext, width, height } as AssetDTO }, undefined).map((text) => text.match(/small,|wide|solid/)?.[0]);
+    expect(warnings(1280, 1600)).toEqual([]);
+    expect(warnings(640, 799)).toEqual(["small,"]);
+    expect(warnings(640, 800)).toEqual([]);
+    expect(warnings(1000, 800)).toEqual([]); // wider by exactly a quarter
+    expect(warnings(3000, 600)).toEqual(["wide"]);
+    expect(warnings(600, 400, "jpg")).toEqual(["solid", "small,", "wide"]);
+    expect(warnings(600, 400, "jpg", "framed")).toEqual(["small,", "wide"]);
+    expect(heroWarnings({ visual: "picture", style: "cutout", asset: null }, undefined)).toEqual([]);
   });
 });

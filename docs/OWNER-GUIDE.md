@@ -169,9 +169,11 @@ To take a contact button or link off your site, empty its box and save. This wor
 Visitors see you standing in the page's light, with thin rings behind you. On a computer the picture is beside the headline; on phones and tablets it is a band above it, showing your head and chest. **3D rings** shows the moving 3D object in its place.
 
 - **Upload your own** with **Upload image**, or drop or paste it (JPG, PNG, WebP or AVIF). Best is a cut-out of you on a transparent background, PNG or WebP, at least 1600 px tall. An ordinary photo works too, with the **Framed** look; take one from the chest up, because a full-length photo leaves you small, mostly on phones.
+- The studio tells you, before you save, when a picture is **small** (longer side under 800 px: it will look soft), **wide** (wider than tall by more than a quarter: it will show small or cropped), or has a solid background under **Cut-out**. You can still save it. A picture under 200 px on its longer side is refused.
 - **The look** is for your own picture. **Cut-out** is for a transparent background: you stand free in the light. **Framed** puts an ordinary photo in a soft-edged shape in the page's colours. The studio picks one from the file you choose; you can change it. If you choose Cut-out for a picture with a solid background, it may tell you so. The built-in picture is always a cut-out.
 - **Preview** draws your picture the same way the home page does, before you save. It is a small scene, so the placing on the page differs.
 - **Replace** puts another picture in its place; **Remove** goes back to the built-in one. Either takes effect when you press **Save changes**, and the old file is then deleted.
+- If the preview says your picture could not be loaded and reloading the page does not help, its file is no longer in storage. Upload it again with **Replace**, or press **Remove**, then **Save changes**. Meanwhile the home page shows the built-in picture.
 - Choosing **3D rings** deletes nothing: your picture is kept for when you switch back.
 
 If the tab was saved somewhere else since you opened it, the save is refused, as in the other tabs: press **Load the latest** and make your change again.
