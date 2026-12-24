@@ -193,10 +193,11 @@ After any of these, check that `ADMIN_SETUP_TOKEN` is not set.
 - **No malware scanning** of uploaded files.
 - **No scheduled jobs.** Cleanup and pruning depend on activity.
 - **No backups** are made by the app.
+- **A known advisory in a build tool.** At the upgrade to Next.js 15.5 (checked 24 December 2026), `npm audit --omit=dev` reported only the `postcss` copy bundled inside `next`, which is used to build the site. The full `npm audit` also reports packages used for development. Run it again after changing dependencies.
 
 ## What could not be tested
 
-Nothing has been run against the real R2 service, a hosted database (including Supabase), Resend, Cloudflare or the production host. In particular these are untested there: that R2 honours the single-use upload condition and the signed headers, its CORS behaviour, a provider's certificate chain, the visitor address headers on Vercel, and mail delivery. The test suites use a local Postgres and a local S3 compatible server. The checks in [Setup](SETUP.md#after-the-first-deploy-five-checks) cover the main ones by hand.
+Nothing has been run against the real R2 service, a hosted database (including Supabase), Resend, Cloudflare or the production host. In particular these are untested there: that R2 honours the single-use upload condition and the signed headers, its CORS behaviour, a provider's certificate chain, the visitor address headers on Vercel, and mail delivery. The test suites use a local Postgres and a local S3 compatible server. The checks in [Setup](SETUP.md#after-the-first-deploy-six-checks) cover the main ones by hand.
 
 To check again on the real services:
 
@@ -204,5 +205,6 @@ To check again on the real services:
 - R2: what a part listing returns while a multipart completion is in progress. The app assumes it may list nothing, and therefore does not delete an upload for that reason. This cannot be checked by hand from the site.
 - Vercel: the sitemap and home page change right after publishing or unpublishing, and a redeploy shows current content.
 - Vercel: the health check reports `clientAddress` as `seen`.
+- Vercel: no `stale-while-revalidate` reaches the browser on public pages.
 - Resend: with the fallback sender, `CONTACT_INBOX` works only if it is the Resend account's own address.
 - Self-hosting: the proxy passes the real `Host`, on which the CORS button's origin check relies.

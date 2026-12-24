@@ -113,7 +113,7 @@ The address is read at build time as well as at run time (`next.config.mjs` uses
 
 Create an API key in Resend. The form sends from an address at `kareem.video`, which works once that domain is verified in Resend; if that fails it retries from Resend's shared sender, which can deliver only to the Resend account's own address. Both deliver to `CONTACT_INBOX` if it is set, and otherwise to the inbox in `lib/site.ts`. So while the domain is not verified, set `CONTACT_INBOX` to the Resend account's own address unless the built-in inbox already is that address.
 
-**See that it worked:** the key is shown once; keep it for step 4. The first of the [five checks](#after-the-first-deploy-five-checks) that sends mail is number 5.
+**See that it worked:** the key is shown once; keep it for step 4. The first of the [six checks](#after-the-first-deploy-six-checks) that sends mail is number 5.
 
 ## 4. Set the variables in Vercel
 
@@ -219,13 +219,20 @@ Large files are uploaded in parts, and an interrupted upload leaves parts in the
 
 **See that it worked:** check 5 below.
 
-## After the first deploy: five checks
+## After the first deploy: six checks
 
 1. **Upload a small image and a file over 64 MiB.** For the image: **Portfolio**, **New cut**, choose **Image**, upload a picture. For the large file: **Downloads**, **New download**, give it a title, **Create draft**, then drop a file over 64 MiB on **Drop files to start version 1.0**. Both must finish. (Above 64 MiB the upload uses parts, which is a different path.) This also shows that R2 stores the headers the app asked for. Drafts are not visible to visitors.
 2. **Download a file from the public page.** Press **Publish** on that download, open `https://example.com/downloads`, open it and download the file. It should arrive under its original name, and in the browser's network panel the response from storage should carry `Cache-Control: private, no-store`. `https://example.com/sitemap.xml` should list the download's page straight away. Then delete the test download and the test cut: the home page and the sitemap should drop them at once. After your next redeploy, check that the pages still show your current content.
 3. **Try a wrong code.** In a private window, open `/admin/login` and enter a wrong code once. In your own window, **Security**, **Sign-in attempts** shows **Wrong code** with your real public address. If it says `From unknown`, the app is not receiving visitor addresses. If it shows an address that is not yours and not `unknown` (for example one belonging to a CDN), a proxy sits in front of the host, such as a proxied Cloudflare DNS record in front of Vercel: set that record to DNS only, or accept that visitors behind the proxy share limits. On the same page, **System status**, **Visitor addresses** should read **Seen** (`"clientAddress":"seen"` in `/api/admin/system/health`); that says an address arrived, not that it is the right one.
 4. **System status is all green.** The label at the top of the card reads **All good** (the database and storage answer and visitor addresses are seen), and **Setup token** reads **Closed**.
 5. **Send the contact form** from the public site. The page confirms, and the message arrives in the inbox (`CONTACT_INBOX` if set). If the message comes from Resend's shared sender, the domain is not verified in Resend yet, and it can be delivered only if the inbox is the Resend account's own address.
+6. **Browsers must not keep old pages.** Run this against your address:
+
+   ```bash
+   curl -I https://example.com/
+   ```
+
+   The `Cache-Control` line must not contain `stale-while-revalidate`. Then keep the home page open in one tab, save a visible change in the dashboard in another tab of the same browser, and go back: the page should follow within a couple of seconds. Undo the change.
 
 ## Troubleshooting
 
@@ -280,7 +287,7 @@ Server messages appear in the Vercel function logs or the build log, mostly pref
 | **System status** reads **Needs attention** and **Visitor addresses** reads **Unknown**; attempts read `From unknown`; the health check shows `"clientAddress":"unknown"` | The app trusts proxy address headers only on Vercel (`VERCEL` present) or with `TRUST_PROXY_HEADERS=1`. Without an address, per-address limits are skipped: only the site-wide ones apply, browsers that have never signed in lock only at 20 failures in total, and every download is counted rather than once per hour. | On Vercel, turn on the system environment variables. Elsewhere, see [Self-hosting](#self-hosting). |
 | Attempts show an address that is not the person's own (a CDN's, say), and unrelated people hit lockouts or limits together | A proxy in front of the host, such as a proxied Cloudflare DNS record in front of Vercel. | Set the site's DNS record to DNS only, or accept the coarser limits. |
 | **Too many downloads right now, try again in a minute** | More than 60 requests a minute from one address, or 600 a minute across the site. | Wait. |
-| A change is not showing on the site | Pages are cached for up to five minutes. Saving in the dashboard refreshes them, and public pages open in the same browser update by themselves; editing the database or bucket by hand does neither. The first visit after expiry can still get the old copy. | After a save, reload the page on other devices and browsers. After a change made by hand, reload twice after five minutes, or save anything in the dashboard. Check the item is **Live**, not **Draft** or **Hidden**. |
+| A change is not showing on the site | Pages are cached for up to five minutes. Saving in the dashboard refreshes them, and public pages open in the same browser update by themselves; editing the database or bucket by hand does neither. The first visit after expiry can still get the old copy. A visitor moving around the site may also see a page they already opened for up to five minutes. | After a save, reload the page on other devices and browsers. After a change made by hand, reload twice after five minutes, or save anything in the dashboard. Check the item is **Live**, not **Draft** or **Hidden**. |
 | Images fail through `/_next/image`, or the console reports a content security policy violation | `R2_PUBLIC_BASE_URL` or the endpoint changed after the last build. | Redeploy. |
 | **Downloads are unavailable right now** (the API says **Downloads are not available right now.**) | Database or storage is missing or failing, storage did not answer within 3 seconds, or the stored file is gone or has changed. | Read the logs. |
 | **This file is no longer available** | The download is a draft, its category is hidden, or the file was removed or marked broken. | Publish it, or add the file again. |
@@ -309,6 +316,8 @@ Seed once with `npm run db:seed` if you want the default content. Put a reverse 
 - Set a request body size limit in the proxy, for example 2 MB. Files never pass through the app, and the app refuses larger API bodies itself, but the framework may buffer a body before that check.
 - Pass the `Host` header through unchanged, with the value the visitor used. The CORS button trusts an `Origin` that matches `Host`.
 - The `.next/cache` directory may be kept between deployments to speed up builds. `npm run build` deletes `.next/cache/fetch-cache` first, so content cached by an earlier build is not reused; running `next build` directly skips that.
+
+Outside Vercel, the home and downloads pages answer `Cache-Control: s-maxage=300` with no `stale-while-revalidate`. A shared cache in front of the app may keep them for five minutes; a save does not clear it.
 
 **See that it worked:** check 3 above shows your real address, and **Visitor addresses** reads **Seen**.
 

@@ -1,6 +1,6 @@
 # Architecture
 
-A Next.js 14 App Router application (plus one Pages Router file, `pages/500.tsx`). Postgres holds all metadata, two R2 buckets hold the files, and uploads and downloads travel directly between the browser and R2.
+A Next.js 15 App Router application, on React 19 (plus one Pages Router file, `pages/500.tsx`). Postgres holds all metadata, two R2 buckets hold the files, and uploads and downloads travel directly between the browser and R2.
 
 ## The pieces and why
 
@@ -125,6 +125,7 @@ Code: `lib/auth/`. Rules and lifetimes are listed in [Security](SECURITY.md).
 
 ## Dashboard API conventions
 
+- Request APIs are asynchronous: `await` `headers()`, `cookies()`, and a page's or route's `params` and `searchParams` (see `lib/auth/guards.ts`). `adminRoute` and `publicAdminRoute` await `params` themselves and pass handlers the plain object.
 - Every handler under `app/api/admin/` is wrapped in `adminRoute` (or `publicAdminRoute` for sign-in, setup and session), exports `runtime = "nodejs"` and `dynamic = "force-dynamic"`, and calls `revalidateContent()` after a change visitors can see.
 - Responses are `{"ok":true,"data":...}` or `{"ok":false,"error":{"code","message","fields?"}}`, with `Cache-Control: no-store`. `fields` maps a dotted path to messages. The wrapper enforces the same-origin rule on anything but GET and HEAD and maps validation errors to 400, a missing database or storage to 503, and unexpected errors to 500. Length and number limits are worded in one place (`lib/http/field-errors.ts`), for example "Keep this to 254 characters or fewer."; a message a schema sets itself is kept. JSON bodies are limited to 1 MiB, and reading stops there.
 - Site settings are versioned per group. `GET /api/admin/settings` and `GET /api/admin/settings/texts` return `versions`, derived from each row's update time (no extra column). `PUT /api/admin/settings/[key]` takes an optional `baseVersion` and answers 409 `conflict` ("This tab was changed somewhere else since you opened it.") if the group was written since. Without `baseVersion` it overwrites.
@@ -138,6 +139,7 @@ Code: `lib/auth/`. Rules and lifetimes are listed in [Security](SECURITY.md).
 - Each section has a `loading.tsx` that draws an outline of its screen from `components/admin/ui/Skeletons.tsx` (exported through `components/admin/ui`); the real screen replaces it.
 - A `loading.tsx` covers everything below its folder. The route groups `(overview)/`, `portfolio/(list)/` and `downloads/(list)/` under `app/admin/(dashboard)/` exist to keep a list's outline off its editors; addresses are unchanged.
 - The sidebar prefetches a section's loading state when its link is hovered, focused or touched.
+- Dashboard screens are fetched fresh on every visit: Next.js 15 does not reuse a dynamic page from its client cache, so there is no setting for it.
 - An unknown section (`/admin/nope`) answers 404. An unknown id inside a section answers 200 with the dashboard's not-found screen, because streaming has started by the time the lookup fails. Signed-out requests are redirected to sign-in.
 
 ## How public pages get their data
@@ -149,6 +151,8 @@ Code: `lib/auth/`. Rules and lifetimes are listed in [Security](SECURITY.md).
 - A new build does not show content cached by an earlier one. `npm run build` and `vercel-build` delete `.next/cache/fetch-cache` first (`scripts/clear-data-cache.mjs`), and during `next build` the content cache uses keys of its own, so prerendered pages are made from the database and still carry the tag.
 - Download counts do not invalidate it, and neither do changes made directly in the database; both appear on the timed revalidation.
 - A public tab already open in the browser that made a dashboard change re-fetches itself (see the save flow above). Other visitors receive nothing and nothing polls.
+- A visitor moving around the site may see a page they already opened for up to five minutes before it is fetched again. A reload, a new visit and the open-tab refresh above show the current content.
+- Next.js 15 puts a numbered `stale-while-revalidate` on prerendered pages, which browsers obey: an open tab would be handed its old copy after a change. Outside Vercel, `next.config.mjs` sets `expireTime: 0`, so `/` and `/downloads` answer `Cache-Control: s-maxage=300` alone. On Vercel the setting is left at its default, because Vercel caches on its own terms; [check it after the first deploy](SETUP.md#after-the-first-deploy-six-checks).
 
 | Situation | Result |
 | --- | --- |
@@ -178,7 +182,7 @@ Stored settings are repaired on read (`lib/content/settings-repair.ts`): fields 
 - **Three.js loads only when the hero scene will run**: a wide screen with a fine pointer, motion allowed, data saver off, WebGL2 present, after the loading screen and an idle moment (`components/hero3d/Hero3D.tsx`).
 - **The viewer for cuts and the home page's download teaser are separate chunks**, loaded only when used.
 - **The dashboard has its own Tailwind build** (`tailwind.admin.config.ts`, `app/admin/admin.css`), so visitors do not download its styles. A component the dashboard renders from another folder must be listed there.
-- **Images** go through `next/image` with sizes per layout; the dashboard downscales pictures before uploading them.
+- **Images** go through `next/image` with sizes per layout; the dashboard downscales pictures before uploading them. `contentDispositionType: "inline"` is set so that opening an optimised image's address shows it instead of downloading it.
 - **The site is readable without JavaScript**: one `noscript` stylesheet (`components/NoScript.tsx`) undoes the states that scripts would otherwise reveal. New animations that start hidden need a rule there and in the `html:not([data-app])` rules of `app/globals.css`.
 
 ## Rate limiting

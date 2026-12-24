@@ -14,7 +14,7 @@ If you are the site's owner, read the [owner guide](docs/OWNER-GUIDE.md).
 
 ## Stack
 
-- Next.js 14.2 (App Router, plus `pages/500.tsx`), React 18, TypeScript in strict mode. `@/` is an alias for the repository root.
+- Next.js 15.5 (App Router, plus `pages/500.tsx`), React 19, TypeScript in strict mode. `@/` is an alias for the repository root.
 - Framer Motion, Lenis, Three.js and Tailwind CSS 3 for the interface.
 - Postgres 14 or newer (developed and tested on 16) through Drizzle ORM and `postgres` (postgres-js). Migrations are generated with `drizzle-kit`.
 - Cloudflare R2 through the AWS S3 SDK.
@@ -43,11 +43,11 @@ If you are the site's owner, read the [owner guide](docs/OWNER-GUIDE.md).
 | `scripts/` | Command line tools: migrate, seed, set the access code, apply CORS, generate brand assets, and clear cached content before a build. |
 | `tests/` | Unit, integration and HTTP test suites. |
 | `middleware.ts` | Turns away requests to `/admin` and `/api/admin` that carry no session cookie. |
-| `next.config.mjs` | Security headers, content security policy and image settings. |
+| `next.config.mjs` | Security headers, content security policy, image and page cache settings. |
 
 ## Running it locally
 
-Use Node.js 22. The project was developed and tested on it, and `package.json` declares no required version. The installed test runner (Vitest) needs 22.12 or newer on the 22 line (it also accepts 24, and 26 or newer); Next.js accepts 18.17 or newer.
+Use Node.js 22. The project was developed and tested on it, and `package.json` declares no required version. The installed test runner (Vitest) needs 22.12 or newer on the 22 line (it also accepts 24, and 26 or newer); Next.js itself accepts 18.18 or newer.
 
 Install the dependencies:
 
@@ -63,7 +63,7 @@ npm run dev
 
 ### Without a database
 
-No environment variables are needed. The public site shows its built-in content at `http://localhost:3000`, `/admin/login` shows "Not connected yet", and sending the contact form fails until `RESEND_API_KEY` is set (the API answers "Email service not configured."; the form shows its general "Could not send right now." message). The first run downloads the fonts from Google Fonts, so it needs network access.
+No environment variables are needed. The public site shows its built-in content at `http://localhost:3000`, `/admin/login` shows "Not connected yet", and sending the contact form fails until `RESEND_API_KEY` is set (the API answers "Email service not configured."; the form shows "Could not send right now. Please email me directly.", or "Could not send right now. Please try again later." when the site shows no email address). The first run downloads the fonts from Google Fonts, so it needs network access.
 
 ### Adding a database
 
