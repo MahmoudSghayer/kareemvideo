@@ -3,6 +3,9 @@
 
 export type Lang = "en" | "ar";
 
+/** A dash or a middle dot stays on the line of the word before it. */
+export const tieMarks = (text: string) => text.replace(/ (?=[—–·])/g, "\u00a0");
+
 export const en = {
   // nav
   nav_about: "About",
@@ -160,6 +163,17 @@ export const en = {
   // footer
   foot_top: "Back to top",
   foot_made: "EDITED, GRADED & DESIGNED IN CAIRO",
+  foot_owner: "KAREEM ANIS · VIDEO EDITOR",
+  foot_runtime: "RUNTIME",
+  foot_credit: "Website made by",
+  exp_scene: "SCENE",
+  // missing page
+  nf_h1: "Scene",
+  nf_h2: "missing",
+  nf_p: "This shot didn't make the final cut. The page you asked for isn't in the timeline.",
+  nf_home: "Back to home",
+  nf_downloads: "Browse all downloads",
+  nf_title: "Scene missing — Kareem Anis",
   // downloads
   dl_sec: "From the edit bay",
   dl_h1: "Tools, presets & scripts.",
@@ -354,6 +368,16 @@ export const ar: Partial<Record<I18nKey, string>> = {
   form_err_rate_noemail: "رسائل كثيرة خلال وقت قصير. حاول مرة أخرى لاحقًا.",
   foot_top: "العودة للأعلى",
   foot_made: "مونتاج وتصحيح وتصميم في القاهرة",
+  foot_owner: "كريم أنيس · محرر فيديو",
+  foot_runtime: "مدة العرض",
+  foot_credit: "الموقع من تصميم",
+  exp_scene: "المشهد",
+  nf_h1: "مشهد",
+  nf_h2: "مفقود",
+  nf_p: "هذه اللقطة لم تصل إلى النسخة النهائية. الصفحة التي طلبتها ليست على الخط الزمني.",
+  nf_home: "العودة إلى الرئيسية",
+  nf_downloads: "تصفّح كل التحميلات",
+  nf_title: "مشهد مفقود — كريم أنيس",
   dl_sec: "من غرفة المونتاج",
   dl_h1: "أدوات وإعدادات وسكربتات.",
   dl_h2: "مجانية للتحميل.",

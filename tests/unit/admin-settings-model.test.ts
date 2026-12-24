@@ -10,6 +10,12 @@ describe("experience scenes", () => {
     expect(scenes.map((s) => fromSceneForm(toSceneForm(s)))).toEqual(scenes);
   });
 
+  it("drops a cleared Arabic period, so the scene does not read as changed", () => {
+    const bare = fromSceneForm(toSceneForm({ ...scenes[1]!, periodAr: "  " }));
+    expect(bare).not.toHaveProperty("periodAr");
+    expect(fromSceneForm(toSceneForm(scenes[0]!)).periodAr).toBe(scenes[0]!.periodAr);
+  });
+
   it("joins the entries when a scene becomes a paragraph, and stays valid", () => {
     const scene = fromSceneForm(withLayout(toSceneForm(scenes[0]!), "paragraph"));
     expect(scene.body).toHaveLength(1);

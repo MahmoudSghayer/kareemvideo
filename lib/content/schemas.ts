@@ -257,6 +257,8 @@ const scene = z
   .object({
     id: slugSchema,
     period: requiredText(40),
+    // Absent or "" shows `period` in Arabic too.
+    periodAr: text(40).optional(),
     tone: z.enum(["orange", "teal", "grey"]),
     title: localized(140),
     subtitle: localized(200).nullable(),

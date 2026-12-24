@@ -51,14 +51,23 @@ export function SplitHeading({
       {parts.map((part, p) => (
         <Fragment key={p}>
           {part.br ? <br /> : p > 0 ? " " : null}
-          {(part.whole ? [part.text] : part.text.split(" ")).map((word, w) => (
-            <Fragment key={w}>
-              {w > 0 ? " " : null}
-              <span data-w>
-                <span data-whole={part.whole || undefined} style={{ ...part.style, transitionDelay: `${index++ * 70}ms` }}>{word}</span>
-              </span>
-            </Fragment>
-          ))}
+          {(part.whole ? [part.text] : part.text.split(" ")).map((chunk, c) => {
+            // Words tied by a no-break space (a dash to the word before it) may not part.
+            const words = (part.whole ? [chunk] : chunk.split("\u00a0")).map((word, w) => (
+              <Fragment key={w}>
+                {w > 0 ? "\u00a0" : null}
+                <span data-w>
+                  <span data-whole={part.whole || undefined} style={{ ...part.style, transitionDelay: `${index++ * 70}ms` }}>{word}</span>
+                </span>
+              </Fragment>
+            ));
+            return (
+              <Fragment key={c}>
+                {c > 0 ? " " : null}
+                {words.length > 1 ? <span style={{ whiteSpace: "nowrap" }}>{words}</span> : words}
+              </Fragment>
+            );
+          })}
         </Fragment>
       ))}
     </Tag>

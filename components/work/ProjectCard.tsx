@@ -6,7 +6,7 @@ import { Reveal } from "@/components/util/Reveal";
 import type { LaidOutCard } from "@/lib/content/layout";
 import { PALETTES } from "@/lib/content/palettes";
 import type { PublicPortfolioItem } from "@/lib/content/types";
-import type { I18nKey } from "@/lib/i18n";
+import { tieMarks, type I18nKey } from "@/lib/i18n";
 
 export type ProjectCardData = Pick<
   PublicPortfolioItem,
@@ -148,8 +148,8 @@ export function ProjectCard({
 
   const picture = item.cover?.url ?? (item.mediaType === "image" ? (item.media?.url ?? null) : null);
   const seconds = item.mediaType === "video" ? item.media?.durationSeconds : null;
-  const tags = item.tags.join(" · ");
-  const chip = item.badge || tags;
+  const tags = item.tags.join("\u00a0· ");
+  const chip = tieMarks(item.badge || tags);
   const lift = picture ? { textShadow: "0 2px 18px rgba(0,0,0,.55)" } : null;
 
   const inner = (
@@ -289,7 +289,8 @@ export function ProjectCard({
                   color: "#F2EFE8",
                 }}
               >
-                <span style={{ color: "#FF6A2C" }}>●</span> FEATURED · {item.badge || "SHOWREEL"}
+                <span style={{ color: "#FF6A2C" }}>●</span> FEATURED{"\u00a0· "}
+                {tieMarks(item.badge || "SHOWREEL")}
               </span>
               <span style={{ ...mono, fontSize: 11, letterSpacing: ".1em", color: "rgba(242,239,232,.7)" }}>
                 {indexLabel}
@@ -300,7 +301,7 @@ export function ProjectCard({
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16 }}>
                   {item.tags.map((tag, i) => (
                     <span key={`${i}-${tag}`} style={tagChip}>
-                      {tag}
+                      {tieMarks(tag)}
                     </span>
                   ))}
                   {seconds != null ? <Duration seconds={seconds} /> : null}
@@ -310,7 +311,7 @@ export function ProjectCard({
                 <div>
                   {item.metaLine ? (
                     <div style={{ ...mono, fontSize: 12, letterSpacing: ".14em", color: palette.accent, marginBottom: 8, ...lift }}>
-                      <bdi>{item.metaLine}</bdi>
+                      <bdi>{tieMarks(item.metaLine)}</bdi>
                     </div>
                   ) : null}
                   <h3
@@ -379,7 +380,7 @@ export function ProjectCard({
                     ...lift,
                   }}
                 >
-                  <bdi>{item.metaLine}</bdi>
+                  <bdi>{tieMarks(item.metaLine)}</bdi>
                 </div>
               ) : null}
               <h3

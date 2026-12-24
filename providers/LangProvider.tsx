@@ -11,7 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { ar, en, translate, type I18nKey, type Lang } from "@/lib/i18n";
+import { ar, en, tieMarks, translate, type I18nKey, type Lang } from "@/lib/i18n";
 import type { SiteSettings } from "@/lib/content/types";
 import { chosenLang, dropLangParam, PENDING, rememberLang } from "./lang-boot";
 
@@ -74,8 +74,8 @@ export function LangProvider({
   const t = useCallback(
     (key: I18nKey) => {
       const own = overrides[key];
-      if (lang === "ar") return own?.ar || ar[key] || own?.en || en[key];
-      return own?.en || en[key];
+      const text = lang === "ar" ? own?.ar || ar[key] || own?.en || en[key] : own?.en || en[key];
+      return tieMarks(text);
     },
     [lang, overrides]
   );

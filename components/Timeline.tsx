@@ -98,10 +98,10 @@ export function Timeline({ scenes }: { scenes: ExperienceScene[] }) {
           >
             <Dot color={TONES[scene.tone]} />
             <div data-scene-head>
-              <span dir="ltr" data-scene-period style={{ color: TONES[scene.tone] }}>
-                {scene.period}
+              <span data-scene-period style={{ color: TONES[scene.tone] }}>
+                {localized(lang, scene.period, scene.periodAr)}
               </span>
-              <span data-scene-num>SCENE {String(i + 1).padStart(2, "0")}</span>
+              <span data-scene-num>{t("exp_scene")} {String(i + 1).padStart(2, "0")}</span>
             </div>
             <h3>
               {text(scene.title)}

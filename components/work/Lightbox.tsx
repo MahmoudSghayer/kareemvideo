@@ -1,5 +1,6 @@
 "use client";
 
+import { tieMarks } from "@/lib/i18n";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -332,14 +333,14 @@ export function Lightbox({
           <div>
             {item.metaLine ? (
               <div data-lb-meta style={{ color: PALETTES[item.palette].accent }}>
-                <bdi>{item.metaLine}</bdi>
+                <bdi>{tieMarks(item.metaLine)}</bdi>
               </div>
             ) : null}
             <h2 id="lb-title">{inLang(item.title, lang)}</h2>
             {item.tags.length ? (
               <ul data-lb-tags>
                 {item.tags.map((tag, i) => (
-                  <li key={`${i}-${tag}`}>{tag}</li>
+                  <li key={`${i}-${tag}`}>{tieMarks(tag)}</li>
                 ))}
               </ul>
             ) : null}

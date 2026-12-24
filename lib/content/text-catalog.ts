@@ -4,6 +4,10 @@ import { ar, en, type I18nKey } from "../i18n";
 /** These are edited as structured content (services, crafts, experience) instead. */
 const STRUCTURED = /^(svc\d+_|craft_|exp\d+_)/;
 
+// The missing-page texts are fixed: the root 404 is drawn without the site's settings, so an
+// override could only apply to one of the two screens.
+const FIXED = /^nf_/;
+
 const GROUP_LABELS: Record<string, string> = {
   nav: "Navigation",
   cta: "Call to action",
@@ -32,7 +36,7 @@ export interface TextCatalogGroup {
 }
 
 export function isOverridableKey(key: string): boolean {
-  return Object.prototype.hasOwnProperty.call(en, key) && !STRUCTURED.test(key);
+  return Object.prototype.hasOwnProperty.call(en, key) && !STRUCTURED.test(key) && !FIXED.test(key);
 }
 
 export function getTextCatalog(): TextCatalogGroup[] {

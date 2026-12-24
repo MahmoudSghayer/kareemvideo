@@ -7,8 +7,8 @@ const CSS = `
 [data-hero-fx]{opacity:1!important}
 [data-meter]{width:var(--meter)!important}
 [data-panel]:has([data-eq]){display:none!important}
-[data-count]{font-size:0}
-[data-count]::after{content:attr(data-count);font-size:clamp(34px,5vw,54px)}
+bdi>[data-count]{font-size:0}
+bdi>[data-count]::after{content:attr(data-count);font-size:clamp(34px,5vw,54px)}
 @media (max-width:900px){
 [data-burger]{display:none!important}
 [data-nav]{flex-wrap:wrap;row-gap:8px}

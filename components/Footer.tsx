@@ -7,7 +7,8 @@ import { tc } from "@/lib/timecode";
 import { onScrollFrame } from "@/lib/motion/scroll";
 
 export function Footer() {
-  const { t } = useLang();
+  const { t, lang } = useLang();
+  const dir = lang === "ar" ? "rtl" : "ltr";
   const smooth = useSmoothScroll();
   const tcRef = useRef<HTMLSpanElement | null>(null);
   const year = new Date().getFullYear();
@@ -57,14 +58,14 @@ export function Footer() {
         <div
           data-foot-meta
         >
-          <span dir="ltr">© {year} KAREEM ANIS · VIDEO EDITOR</span>
+          <span dir={dir}>© {year} {t("foot_owner")}</span>
           <span>{t("foot_made")}</span>
-          <span dir="ltr">
-            RUNTIME <span ref={tcRef}>00:00:00:00</span>
+          <span dir={dir}>
+            {t("foot_runtime")} <span dir="ltr" data-foot-tc ref={tcRef}>00:00:00:00</span>
           </span>
         </div>
-        <div dir="ltr" data-foot-credit>
-          Website made by{" "}
+        <div dir={dir} data-foot-credit>
+          {t("foot_credit")}{" "}
           <a href="https://devora.design" target="_blank" rel="noopener noreferrer">
             Devora.design
           </a>

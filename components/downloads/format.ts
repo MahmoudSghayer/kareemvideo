@@ -47,10 +47,15 @@ export function formatDate(iso: string, lang: Lang): string {
 }
 
 export function countText(count: number, lang: Lang, t: Translate): string {
-  const compact = new Intl.NumberFormat(lang === "ar" ? AR_LOCALE : "en-US", {
-    notation: "compact",
-    maximumFractionDigits: 1,
-  }).format(count);
+  // Under 1000 the compact form is the digits themselves, and building the first formatter
+  // loads locale data: tens of milliseconds on a phone, in the middle of hydration.
+  const compact =
+    count < 1000
+      ? String(count)
+      : new Intl.NumberFormat(lang === "ar" ? AR_LOCALE : "en-US", {
+          notation: "compact",
+          maximumFractionDigits: 1,
+        }).format(count);
   return t(countKey(count, lang)).replace("{n}", compact);
 }
 
@@ -60,6 +65,6 @@ export const versionLabel = (version: string) => `v${version.replace(/^v(?=\d)/i
 export const dottedType = (label: string) => (/^[a-z0-9]{1,8}$/i.test(label) ? `.${label}` : label);
 
 export const metaLine = (version: NonNullable<PublicDownloadCard["currentVersion"]>, type: string) =>
-  `${versionLabel(version.version)} · ${formatBytes(version.totalSizeBytes)} · ${type}`;
+  `${versionLabel(version.version)}\u00a0· ${formatBytes(version.totalSizeBytes)}\u00a0· ${type}`;
 
 export const fileHref = (fileId: string) => `/api/downloads/file/${fileId}`;

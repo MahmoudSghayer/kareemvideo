@@ -1,3 +1,4 @@
+import { tieMarks } from "@/lib/i18n";
 import { inLang } from "@/components/util/inLang";
 import { useOptionalLang } from "@/providers/LangProvider";
 import { parseDescription, type Span } from "./description";
@@ -11,7 +12,7 @@ function Spans({ spans }: { spans: Span[] }) {
         {span.href}
       </a>
     ) : (
-      span.text
+      tieMarks(span.text)
     ),
   );
   return <>{inLang(words, lang, content)}</>;

@@ -195,3 +195,26 @@ describe("settings schemas", () => {
     ).toEqual({ hero_l1: { ar: "x" } });
   });
 });
+
+describe("a scene's Arabic period", () => {
+  const parse = (periodAr?: string) => {
+    const { periodAr: _, ...bare } = scene;
+    return s.settingsSchemas.experience.safeParse({ scenes: [{ ...bare, ...(periodAr === undefined ? {} : { periodAr }) }] });
+  };
+
+  it("may be left out, as in settings saved before it existed", () => {
+    const result = parse();
+    expect(result.success).toBe(true);
+    expect(result.data!.scenes[0]).not.toHaveProperty("periodAr");
+  });
+
+  it("may be empty, and is trimmed", () => {
+    expect(parse("").data!.scenes[0]!.periodAr).toBe("");
+    expect(parse("  مستمر ").data!.scenes[0]!.periodAr).toBe("مستمر");
+  });
+
+  it("holds 40 characters and no more", () => {
+    expect(parse("ا".repeat(40)).success).toBe(true);
+    expect(parse("ا".repeat(41)).success).toBe(false);
+  });
+});

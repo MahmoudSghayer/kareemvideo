@@ -144,10 +144,15 @@ export function ExperienceTab(props: TabProps) {
                 </span>
                 <RemoveButton label={`Remove scene ${scene.title.en || index + 1}`} onClick={() => setForm((list) => list.filter((s) => s.id !== scene.id))} />
               </div>
-              <div className="grid gap-3 md:grid-cols-3">
-                <Field label="Period" error={error(`${at}.period`)}>
-                  <Input value={scene.period} maxLength={40} placeholder="2024 — PRESENT" onChange={(e) => patch(scene.id, (s) => ({ ...s, period: e.target.value }))} />
-                </Field>
+              <Bilingual
+                label="Period"
+                value={{ en: scene.period, ar: scene.periodAr ?? "" }}
+                maxLength={40}
+                placeholder={{ en: "2024 — PRESENT", ar: "2024 — الآن" }}
+                errors={{ en: error(`${at}.period`), ar: error(`${at}.periodAr`) }}
+                onChange={({ en, ar }) => patch(scene.id, (s) => ({ ...s, period: en, periodAr: ar }))}
+              />
+              <div className="grid gap-3 md:grid-cols-2">
                 <Field label="Colour">
                   <Select
                     value={scene.tone}

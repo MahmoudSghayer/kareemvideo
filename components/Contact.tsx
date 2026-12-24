@@ -63,7 +63,10 @@ export function Contact({
   const [failure, setFailure] = useState<Failure | null>(null);
   const [length, setLength] = useState(0);
   const [atFault, setAtFault] = useState<string[]>([]);
-  const [sent, setSent] = useState(false);
+  // "focus": the sender's place was about to vanish with the button, so it moves to the message,
+  // which is then read once by being focused. "say": they have gone elsewhere; only announce it.
+  const [sent, setSent] = useState<"focus" | "say" | null>(null);
+  const doneRef = useRef<HTMLDivElement | null>(null);
   const busy = useRef(false);
 
   // After the message and aria-invalid are in the page, so both are read on arrival.
@@ -73,6 +76,11 @@ export function Contact({
     setAtFault(failure.fields ?? []);
     formRef.current?.querySelector<HTMLElement>(`[name=${first}]`)?.focus();
   }, [failure]);
+
+  useEffect(() => {
+    // No scrolling: it stands where the button was, and someone who scrolled on is left there.
+    if (sent === "focus") doneRef.current?.focus({ preventScroll: true });
+  }, [sent]);
 
   const fault = (name: string) =>
     atFault.includes(name) ? ({ "aria-invalid": true, "aria-describedby": "contact-error" } as const) : {};
@@ -132,8 +140,10 @@ export function Contact({
             f.style.transition = "opacity .4s, height .4s";
             f.style.opacity = ".4";
           });
+          const at = document.activeElement;
+          const stayed = !at || at === document.body || at === btn;
           if (btn) btn.style.display = "none";
-          setSent(true);
+          setSent(stayed ? "focus" : "say");
           return;
         }
         if (res.status === 429) answer = { key: "form_err_rate" };
@@ -160,6 +170,13 @@ export function Contact({
       form.removeEventListener("submit", onSubmit);
     };
   }, []);
+
+  const success = (
+    <div data-form-success ref={doneRef} tabIndex={-1}>
+      <span aria-hidden="true" style={{ fontSize: 18 }}>✓</span>
+      <span>{t("form_ok")}</span>
+    </div>
+  );
 
   return (
     <section id="contact">
@@ -262,15 +279,11 @@ export function Contact({
             </button>
             {/* In the page from the start, so that what appears in it is announced. */}
             <div role="status" data-form-status>
-              {sent ? (
-                <div data-form-success>
-                  <span aria-hidden="true" style={{ fontSize: 18 }}>✓</span>
-                  <span>{t("form_ok")}</span>
-                </div>
-              ) : null}
+              {sent === "say" ? success : null}
             </div>
+            {sent === "focus" ? success : null}
             <div data-form-error id="contact-error" role="alert">
-              {failure ? [t((!social.email && WITHOUT_EMAIL[failure.key]) || failure.key), failure.fields?.map((f) => t(FIELD_LABELS[f] ?? "form_msg")).join(" · ")].filter(Boolean).join(" ") : null}
+              {failure ? [t((!social.email && WITHOUT_EMAIL[failure.key]) || failure.key), failure.fields?.map((f) => t(FIELD_LABELS[f] ?? "form_msg")).join("\u00a0· ")].filter(Boolean).join(" ") : null}
             </div>
           </Reveal>
 
@@ -313,7 +326,7 @@ export function Contact({
                 {t("contact_city")}
                 {available ? (
                   <>
-                    {" · "}
+                    {"\u00a0· "}
                     <span data-remote>{t("contact_remote")}</span>
                   </>
                 ) : null}

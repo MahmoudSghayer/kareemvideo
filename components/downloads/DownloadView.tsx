@@ -49,7 +49,7 @@ function FileRow({ file }: { file: PublicDownloadFile }) {
       <span data-dlfiletext>
         <strong data-own>{inLang(fileName(file), lang)}</strong>
         <span dir="ltr">
-          {[file.platform, formatBytes(file.sizeBytes)].filter(Boolean).join(" · ")}
+          {[file.platform, formatBytes(file.sizeBytes)].filter(Boolean).join("\u00a0· ")}
         </span>
       </span>
       <DownloadButton fileId={file.id} variant="icon" ariaLabel={`${t("dl_download")} ${fileName(file)}`}>
@@ -85,7 +85,7 @@ export function DownloadView({ download }: { download: PublicDownloadDetail }) {
   const named = ext && fileTypeLabel.toUpperCase().split(/[^A-Z0-9]+/).includes(ext);
   const type = [dottedType(fileTypeLabel), named ? null : ext]
     .filter(Boolean)
-    .join(" · ");
+    .join("\u00a0· ");
   const facts: [I18nKey, React.ReactNode][] = currentVersion
     ? [
         ["dl_version", versionLabel(currentVersion.version)],
@@ -232,7 +232,8 @@ export function DownloadView({ download }: { download: PublicDownloadDetail }) {
           <span data-dlbartext>
             <strong data-own>{inLang(download.title, lang)}</strong>
             <span dir="ltr">
-              {versionLabel(currentVersion.version)} · {formatBytes(primary.sizeBytes)}
+              {versionLabel(currentVersion.version)}{"\u00a0· "}
+              {formatBytes(primary.sizeBytes)}
             </span>
           </span>
           <DownloadButton fileId={primary.id} variant="solid">

@@ -13,6 +13,7 @@ export type ExperienceScene = {
   /** Stable, slug-like, unique within the list. */
   id: string;
   period: string;
+  periodAr?: string;
   tone: "orange" | "teal" | "grey";
   title: Localized;
   subtitle: Localized | null;
@@ -215,6 +216,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
       {
         id: "freelance-editor",
         period: "2024 — PRESENT",
+        periodAr: "2024 — الآن",
         tone: "orange",
         title: localized("exp1_t"),
         subtitle: localized("exp1_s"),
@@ -233,6 +235,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
       {
         id: "courses-training",
         period: "ONGOING",
+        periodAr: "مستمر",
         tone: "grey",
         title: localized("exp3_t"),
         subtitle: null,

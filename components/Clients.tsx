@@ -1,5 +1,6 @@
 "use client";
 
+import { tieMarks } from "@/lib/i18n";
 import Image from "next/image";
 import { useLang } from "@/providers/LangProvider";
 import { Reveal } from "@/components/util/Reveal";
@@ -35,11 +36,11 @@ function CellInner({ c, row }: { c: PublicClient; row: number }) {
       </div>
       <div style={{ textAlign: "center" }}>
         <div style={{ fontWeight: 700, fontSize: 14, color: "#F2EFE8" }}>
-          <bdi>{c.name}</bdi>
+          <bdi>{tieMarks(c.name)}</bdi>
         </div>
         {c.industry ? (
           <div style={{ ...mono, fontSize: 10.5, letterSpacing: ".08em", color: "#8A8F98", marginTop: 6 }}>
-            <bdi>{c.industry}</bdi>
+            <bdi>{tieMarks(c.industry)}</bdi>
           </div>
         ) : null}
       </div>

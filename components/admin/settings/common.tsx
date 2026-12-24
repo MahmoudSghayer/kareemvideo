@@ -146,8 +146,10 @@ export function Bilingual({
   errors,
   maxLength,
   multiline,
+  placeholder,
 }: {
   label: string;
+  placeholder?: Localized;
   value: Localized;
   onChange: (value: Localized) => void;
   errors?: { en?: string; ar?: string };
@@ -158,13 +160,14 @@ export function Bilingual({
   return (
     <div className="grid min-w-0 flex-1 gap-3 md:grid-cols-2">
       <Field label={`${label} · English`} error={errors?.en}>
-        <Control value={value.en} maxLength={maxLength} onChange={(e: { target: { value: string } }) => onChange({ ...value, en: e.target.value })} />
+        <Control value={value.en} placeholder={placeholder?.en} maxLength={maxLength} onChange={(e: { target: { value: string } }) => onChange({ ...value, en: e.target.value })} />
       </Field>
       <Field label={`${label} · Arabic`} error={errors?.ar}>
         <Control
           dir="rtl"
           lang="ar"
           value={value.ar}
+          placeholder={placeholder?.ar}
           maxLength={maxLength}
           onChange={(e: { target: { value: string } }) => onChange({ ...value, ar: e.target.value })}
         />

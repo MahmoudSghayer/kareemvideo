@@ -362,6 +362,9 @@ a[data-contact-row="social"] { display: flex; align-items: center; gap: 10px; pa
   font-family: var(--font-archivo), sans-serif; font-size: 12.5px; letter-spacing: 0;
 }
 
+[dir="rtl"] :is([data-scene-period], [data-scene-num], [data-foot-meta], [data-foot-credit]) { font-family: var(--font-archivo), sans-serif; }
+[data-foot-tc], [data-scene-period] [lang="en"] { font-family: var(--font-mono), monospace; }
+
 /* panels: soft fill with a gradient hairline instead of a flat grey outline */
 [data-svc], [data-client], [data-contact-row], [data-panel] {
   position: relative;
@@ -707,6 +710,29 @@ html[data-hidden] *, html[data-hidden] *::before, html[data-hidden] *::after { a
   [data-proj]:hover [data-proj-pic] { transform: none; }
   [data-lb], [data-lb-stage] { animation: lbFade .2s ease both !important; animation-duration: .2s !important; }
 }
+
+/* the 404 screen (components/MissingView.tsx) */
+[data-nf] h1 { line-height: .9; }
+html[lang="ar"] [data-nf] h1 { line-height: 1.15; }
+html:not([lang="ar"]) [data-nf-lang="ar"], html[lang="ar"] [data-nf-lang="en"] { display: none; }
+
+/* If the app never takes over (its files blocked or lost on the way) the page must still appear.
+   Script cannot be relied on for that, so these fire by themselves unless the Loader has marked
+   <html data-app> first. Once fired they stay: a very late app must not hide the page again. */
+@keyframes kaStandDown { to { visibility: hidden; } }
+@keyframes kaShow { to { opacity: 1; } }
+@keyframes kaStill { to { transform: none; } }
+@keyframes kaFill { to { width: var(--meter); } }
+@keyframes kaHush { to { font-size: 0; } }
+@keyframes kaValue { to { font-size: clamp(34px, 5vw, 54px); } }
+html:not([data-app]) [data-loader] { animation: kaStandDown 0s 4.5s forwards; }
+html:not([data-app]) #site [data-reveal] { animation: kaShow 0s 4.5s forwards, kaStill 0s 4.5s forwards; }
+html:not([data-app]) #site [data-hero-fx] { animation: kaShow 0s 4.5s forwards; }
+html:not([data-app]) #site :is([data-w] > span, [data-hero-line]) { animation: kaStill 0s 4.5s forwards; }
+html:not([data-app]) #site [data-meter] { animation: kaFill 0s 4.5s forwards; }
+/* the About counters show their value instead of the zero they count up from */
+html:not([data-app]) #site bdi > [data-count] { animation: kaHush 0s 4.5s forwards; }
+html:not([data-app]) #site bdi > [data-count]::after { content: attr(data-count); font-size: 0; animation: kaValue 0s 4.5s forwards; }
 
 /* An Arabic visitor does not see the server's English while it is being swapped (lang-boot.ts). */
 html[data-lang-pending] #site > :not([data-loader]) {
