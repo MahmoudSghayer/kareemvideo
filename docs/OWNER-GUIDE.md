@@ -2,7 +2,7 @@
 
 How to change your website yourself. Everything happens in the **studio**, the private part of the site at `/admin` (for example `kareem.video/admin`). Words in **bold** are the words you will see on screen.
 
-Changes you save go to the public site straight away. If a page still looks old, wait a minute and reload it twice.
+Changes you save go to the public site straight away. A page of your site that is open in the same browser updates by itself a moment after you save. On another device or browser, reload the page.
 
 ## Signing in and locking
 
@@ -14,6 +14,8 @@ To leave, press **Lock** (at the bottom of the menu, or on the **Security** page
 If you are signed out while a screen is open, a **Session ended** box appears over it. Type your access code and press **Unlock studio**: what you typed is still there, and you save again. If an upload was interrupted, start it again. **Go to the sign-in page** leaves the screen instead, without what you typed.
 
 On a phone, the menu is behind the menu button at the top left. **View site** in the menu opens your public site.
+
+A screen may show its outline for a moment while it loads. There is nothing to do.
 
 ## The four words that tell you what visitors see
 
@@ -29,6 +31,8 @@ One thing to know: pictures and videos are stored at public addresses as soon as
 ## English and Arabic
 
 Visitors switch language on the site, and their browser remembers the choice. To send someone the Arabic version, add `?lang=ar` to the address, for example `kareem.video/?lang=ar` or `kareem.video/downloads?lang=ar`. `?lang=en` does the same for English.
+
+Where you leave an Arabic box empty for something you wrote, the Arabic page shows your English text, and it reads correctly there.
 
 ## The first page: Overview
 
@@ -124,6 +128,10 @@ Press **Save changes**, then **Publish**. If **Publish** is greyed out, the line
 
 The buttons above the list filter it: **All**, **Live**, **Drafts** and **Hidden**, plus **No files yet** when a published download has no file.
 
+### When a visitor cannot download
+
+The visitor stays on your Downloads page and reads why: **Too many downloads right now, try again in a minute**, **This file is no longer available** or **Downloads are unavailable right now**. If the last one keeps appearing, tell your developer.
+
 ## Files
 
 **Files** lists everything stored for your site, and where each thing is used. You cannot delete a file that is in use; change the cut, download or client that uses it.
@@ -139,17 +147,17 @@ Each tab saves on its own with **Save changes**; **Discard** throws away what yo
 
 If you have the studio open twice (two tabs, or a phone and a computer) and save the same tab in one of them, the other cannot save over it: it says **This tab was changed somewhere else since you opened it.** Press **Load the latest**, then make your change again; what you had typed there is replaced.
 
-To take a contact button or link off your site, empty its box and save. This works for the email address, WhatsApp, each social button and the Behance profile link.
+To take a contact button or link off your site, empty its box and save. This works for the email address, WhatsApp, each social button and the Behance profile link. With no email address shown, the contact form stops asking visitors to email you when something goes wrong.
 
 | Tab | What you change there |
 | --- | --- |
 | **General** | **Available for work** (the green badge and the availability notices, including the words after your location in the contact section), the **Behance profile link** behind the view-archive link, **Show download counts on the site**, and the **Search title** and **Search description** that search engines show. |
-| **Contact & social** | The email address, WhatsApp link and number, and the Behance, Instagram, TikTok and LinkedIn buttons. Changing the email here changes what the page shows, not where the contact form's messages arrive. To change that, ask your developer: it is a hosting setting (`CONTACT_INBOX`), with no code change. |
+| **Contact & social** | The email address, WhatsApp link and number, and the Behance, Instagram, TikTok and LinkedIn buttons. Changing the email here changes what the page shows, not where the contact form's messages arrive. To change that, ask your developer: it is a hosting setting (`CONTACT_INBOX`), with no code change. The project type in those messages is in English, even from an Arabic visitor. |
 | **Numbers** | The four counters in the About section. |
 | **Skills** | The skill bars (**Add a skill**) and the list of AI tools. |
 | **Crafts** | The craft chips (**Add a craft**), in English and Arabic. |
-| **Experience** | The timeline scenes (**Add a scene**): period, colour, layout, titles and text. |
-| **Site texts** | Almost every other word on the site, in English and Arabic. Search for the words you want to change, type your version, and save. **Reset** goes back to the original. An empty Arabic box shows your English if you wrote one, or else the original Arabic. |
+| **Experience** | The timeline scenes (**Add a scene**): period, colour, layout, titles and text. **Period** has an English and an Arabic box; an empty Arabic box shows the English period. Scenes you saved before the Arabic box existed show the English period until you type the Arabic one once and save. |
+| **Site texts** | Almost every other word on the site, in English and Arabic. Search for the words you want to change, type your version, and save. **Reset** goes back to the original. An empty Arabic box shows your English if you wrote one, or else the original Arabic. The words on the "Scene missing" page, shown for a wrong address, are fixed. |
 
 ## Security
 

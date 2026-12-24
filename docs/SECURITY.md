@@ -62,6 +62,8 @@ Otherwise the address is unknown, so that nobody can dodge a limit by writing th
 
 A signed download answers `Cache-Control: private, no-store`.
 
+A refused download answers 404, 429 or 503 as JSON. A browser following the link gets a 303 to the site's own download page instead, with one of three fixed reasons (`rate`, `gone`, `down`) in the address; the page address comes from the database, not from the request.
+
 The dashboard's **Allow uploads from this site** button and its API accept only `https://kareem.video` and the address the owner is on, so a session alone cannot open the buckets to another site. The `r2:cors` script accepts any origin.
 
 The R2 keys are server side only. The token should be limited to object read and write on these two buckets.
@@ -99,7 +101,7 @@ Every page also has a content security policy: everything from the site itself, 
 
 The middleware marks `/admin` and `/api/admin` responses `noindex`, and `robots.txt` asks crawlers to stay out of `/admin` and `/api/`.
 
-The contact form accepts only same-origin requests, limits the body to 64 KiB and each field's length, escapes the values in the message it sends, and has a hidden field that catches simple bots.
+The contact form accepts only same-origin requests, limits the body to 64 KiB and each field's length, escapes the values in the message it sends, and has a hidden field that catches simple bots. Its error messages suggest emailing only while the site shows an email address.
 
 ## Secrets and where they live
 

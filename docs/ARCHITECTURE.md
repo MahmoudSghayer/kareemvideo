@@ -67,7 +67,7 @@ A `ready` asset can also be **broken** (`broken_at`): its stored object no longe
 ### Cleaning up
 
 - **Replaced or removed files.** The content services mark an asset `deleting` in the same transaction that removes the last reference to it, then delete the object immediately after the commit. Anything that fails stays `deleting`. If the asset's single upload link could still be alive, a `storage_tombstones` row schedules a second delete.
-- **Housekeeping** (`lib/content/admin/housekeeping.ts`) retries old tombstones, discards uploads still `pending` after 24 hours, removes `ready` assets older than 48 hours that nothing references, performs due second deletes, looks once more at uploads whose link has died (a changed object is deleted and the asset marked broken) and prunes old log rows. It handles up to 25 files per step and runs at most once an hour. It does not run while a page is rendered: once the dashboard's Overview has loaded, the browser calls `POST /api/admin/system/housekeeping` (so it needs JavaScript) and reloads the figures if files were removed. `GET /api/admin/stats/overview` also runs it. Both routes allow 60 seconds.
+- **Housekeeping** (`lib/content/admin/housekeeping.ts`) retries old tombstones, discards uploads still `pending` after 24 hours, removes `ready` assets older than 48 hours that nothing references, performs due second deletes, looks once more at uploads whose link has died (a changed object is deleted and the asset marked broken) and prunes old log rows. It handles up to 25 files per step and runs at most once an hour. It does not run while a page is rendered: once the dashboard's Overview has loaded, the browser calls `POST /api/admin/system/housekeeping` (so it needs JavaScript) and reloads the figures if files were removed, or if a file has been marked broken since they were counted (by this or any other request; the route returns a marker the page compares). `GET /api/admin/stats/overview` also runs it. Both routes allow 60 seconds.
 - **Cleanup on other requests.** Any signed-in dashboard API request also runs the security part of this: due second deletes, another look at changed files, stale `pending` uploads and failed deletions, up to 10 per step. Each server instance asks at most once every 10 minutes, and the `_cleanup` marker lets one instance win each period, so with several instances the gap can approach 20 minutes. It holds the request for at most about 1.5 seconds; a file whose storage calls miss that limit is left for the next pass. Removing unused files and pruning old log rows are not part of it. **There is no scheduled job.**
 - **Public pages after a re-check.** When either kind of pass finds a changed file, it refreshes the cached public pages in the same request, so the file leaves them at once.
 - **Manual cleanup.** The Files page, or `POST /api/admin/assets/cleanup` with any of `unused`, `pending` and `deleting` set to `true`. Unused files completed within the last 60 minutes are kept, because a form may not have been saved yet.
@@ -80,6 +80,7 @@ A `ready` asset can also be **broken** (`broken_at`): its stored object no longe
 2. The route is wrapped in `adminRoute`: session, same origin, database configured. It validates the body with Zod and calls a service in `lib/content/admin/`, which writes in a transaction.
 3. The route calls `revalidateContent()`, which runs `revalidateTag("content")`.
 4. On success the browser waits 1.5 seconds (so several quick saves count once), then requests `/` and `/downloads`, plus the download's own page where known, without cookies. The page is rebuilt for this request, not for a visitor. Sign-in and upload calls do not trigger it.
+5. The browser also posts on a same-origin `BroadcastChannel("ka-content")` (`lib/admin/api.ts`). Public pages open in the same browser re-fetch their data (`components/ContentSync.tsx`), keeping scroll position, typed text and language; a hidden tab does so when it is looked at.
 
 ### An upload
 
@@ -99,14 +100,16 @@ All these calls require a session and a same-origin request. Code: `lib/storage/
 
 `GET /api/downloads/file/[fileId]`, public:
 
-1. Rate limit: 60 requests per minute per address and 600 across the site.
+1. Rate limit: 60 requests per minute per address and 600 across the site. `HEAD` spends its own budget and then looks at the `GET` budget without spending it (`peekRateLimit`), so a download that would be refused is refused before the browser leaves the page. A refusal answers 429 with `Retry-After`.
 2. Look up the file. It must be ready, not broken, and belong to a publicly visible download, otherwise 404.
 3. Ask storage for the object, with a 3 second limit. `HEAD` always asks; `GET` asks when an ETag is recorded for the file, which every file verified by this code has. No answer in time, a missing object or a different ETag answers 503 and is logged. This check does not mark the asset broken.
 4. Sign a GET URL for the private bucket, valid 5 minutes, which forces a download with the original file name and answers `Cache-Control: private, no-store`.
 5. Count it, at most once per hour for each address and file (every time if the address is unknown), unless it is a prefetch or preview or looks like a crawler. At most 600 downloads per minute are counted across the site.
 6. Redirect (302) to the signed URL.
 
-The button on the site is a plain link, so it works without JavaScript. With JavaScript it first sends `HEAD`, which does the same checks without counting and has its own budgets of the same size, so a refusal can be shown on the page (for a 503, the text `dl_err_down`). The dashboard fetches a file through `GET /api/admin/assets/[id]/download`.
+The button on the site is a plain link, so it works without JavaScript. With JavaScript it first sends `HEAD`, which does the same checks without counting and has its own budgets of the same size, so a refusal can be shown on the page (`dl_err_rate` for 429, `dl_err_gone` for 404, `dl_err_down` otherwise).
+
+A refused `GET` whose `Accept` includes `text/html` (a visitor following the link) is answered with 303 to `/downloads/<slug>?refused=rate|gone|down`, or `/downloads` when the file has no public page. `components/downloads/RefusedNotice.tsx` shows the reason in the visitor's language and removes the parameter; without JavaScript the visitor is back on the page with no message. Other clients get the JSON error. The dashboard fetches a file through `GET /api/admin/assets/[id]/download`.
 
 ## Sign-in and sessions
 
@@ -123,12 +126,19 @@ Code: `lib/auth/`. Rules and lifetimes are listed in [Security](SECURITY.md).
 ## Dashboard API conventions
 
 - Every handler under `app/api/admin/` is wrapped in `adminRoute` (or `publicAdminRoute` for sign-in, setup and session), exports `runtime = "nodejs"` and `dynamic = "force-dynamic"`, and calls `revalidateContent()` after a change visitors can see.
-- Responses are `{"ok":true,"data":...}` or `{"ok":false,"error":{"code","message","fields?"}}`, with `Cache-Control: no-store`. `fields` maps a dotted path to messages. The wrapper enforces the same-origin rule on anything but GET and HEAD and maps validation errors to 400, a missing database or storage to 503, and unexpected errors to 500. JSON bodies are limited to 1 MiB, and reading stops there.
+- Responses are `{"ok":true,"data":...}` or `{"ok":false,"error":{"code","message","fields?"}}`, with `Cache-Control: no-store`. `fields` maps a dotted path to messages. The wrapper enforces the same-origin rule on anything but GET and HEAD and maps validation errors to 400, a missing database or storage to 503, and unexpected errors to 500. Length and number limits are worded in one place (`lib/http/field-errors.ts`), for example "Keep this to 254 characters or fewer."; a message a schema sets itself is kept. JSON bodies are limited to 1 MiB, and reading stops there.
 - Site settings are versioned per group. `GET /api/admin/settings` and `GET /api/admin/settings/texts` return `versions`, derived from each row's update time (no extra column). `PUT /api/admin/settings/[key]` takes an optional `baseVersion` and answers 409 `conflict` ("This tab was changed somewhere else since you opened it.") if the group was written since. Without `baseVersion` it overwrites.
 - Two categories of the same scope cannot share a name (letter case and extra spaces ignored); the field error on `name` is "Another category already has this name." It is checked in the service under a transaction lock, not by an index, so pairs already stored stay editable while their names are unchanged.
 - Validation lives on the server, in Zod schemas: `lib/content/schemas.ts`, `lib/storage/schemas.ts`, and the plain modules `lib/storage/file-rules.ts` and `lib/auth/pin-policy.ts`, which the browser shares.
 - **Never import Zod, or a module that imports it, into a dashboard client component.** Zod probes `new Function` when loaded, which the dashboard's content security policy refuses, and it adds weight to the bundle. Send the request and show the field errors the server returns. Where a rule is needed before sending, copy it into a plain module (as `components/admin/downloads/model.ts` does). Types may be imported with `import type`.
-- The client side goes through `lib/admin/api.ts`, which turns error bodies into `ApiError`, reports an ended session to the dashboard (see Sign-in and sessions) and warms public pages after a change.
+- The client side goes through `lib/admin/api.ts`, which turns error bodies into `ApiError`, reports an ended session to the dashboard (see Sign-in and sessions), and after a change warms public pages and tells open public tabs.
+
+## How dashboard screens load
+
+- Each section has a `loading.tsx` that draws an outline of its screen from `components/admin/ui/Skeletons.tsx` (exported through `components/admin/ui`); the real screen replaces it.
+- A `loading.tsx` covers everything below its folder. The route groups `(overview)/`, `portfolio/(list)/` and `downloads/(list)/` under `app/admin/(dashboard)/` exist to keep a list's outline off its editors; addresses are unchanged.
+- The sidebar prefetches a section's loading state when its link is hovered, focused or touched.
+- An unknown section (`/admin/nope`) answers 404. An unknown id inside a section answers 200 with the dashboard's not-found screen, because streaming has started by the time the lookup fails. Signed-out requests are redirected to sign-in.
 
 ## How public pages get their data
 
@@ -138,6 +148,7 @@ Code: `lib/auth/`. Rules and lifetimes are listed in [Security](SECURITY.md).
 - `app/sitemap.ts` is built on each request from the cached query, so publishing and unpublishing show in it at once.
 - A new build does not show content cached by an earlier one. `npm run build` and `vercel-build` delete `.next/cache/fetch-cache` first (`scripts/clear-data-cache.mjs`), and during `next build` the content cache uses keys of its own, so prerendered pages are made from the database and still carry the tag.
 - Download counts do not invalidate it, and neither do changes made directly in the database; both appear on the timed revalidation.
+- A public tab already open in the browser that made a dashboard change re-fetches itself (see the save flow above). Other visitors receive nothing and nothing polls.
 
 | Situation | Result |
 | --- | --- |
@@ -145,7 +156,21 @@ Code: `lib/auth/`. Rules and lifetimes are listed in [Security](SECURITY.md).
 | A query fails during `next build` | Built-in default content, and a log line. (`vercel-build` runs migrations first, so an unreachable database already fails there.) |
 | A query fails at run time | The getter throws, so defaults never replace the owner's content. Next.js keeps serving the last good page where it has one; otherwise the visitor gets the "Dropped frame" screen (`pages/500.tsx`). |
 
-Stored settings are repaired on read (`lib/content/settings-repair.ts`): fields added since the row was written take their defaults.
+Stored settings are repaired on read (`lib/content/settings-repair.ts`): fields added since the row was written take their defaults. A timeline scene's Arabic period (`periodAr`) is optional inside the Experience setting; without it the English period shows on the Arabic page, including for scenes saved before the field existed.
+
+## Missing pages and failures on the public site
+
+- Both missing-page screens use `components/MissingView.tsx`, answer 404 and link to the home page and to all downloads.
+- An address that matches no route gets `app/not-found.tsx`, a server component with both languages in its markup and an inline script (`notFoundLangScript` in `providers/lang-boot.ts`) that applies and remembers the language before first paint. **Do not import a client component of the public site into it:** the dashboard shares the root layout, and every dashboard page would load that code.
+- A missing item inside the public site (for example `/downloads/<unknown>`) gets `app/(site)/not-found.tsx`, which renders `components/MissingScene.tsx` inside the site's layout. It is drawn in the browser, so with scripts off it is blank. With scripts off, the first screen is in English whatever language was chosen.
+- The `nf_` texts are fixed and not offered in Site texts, because the first screen is drawn without the site's settings.
+- If the site's scripts never arrive, CSS alone (the `html:not([data-app])` rules in `app/globals.css`) lifts the loading screen after 4.5 seconds and shows what scripts would have revealed. `components/Loader.tsx` sets `data-app` on `<html>` when the app wakes, and skips the intro if the screen has already been lifted.
+
+## Arabic and English text
+
+- On Arabic pages no text is letter-spaced (a rule on `html[lang="ar"]`; the two logotypes are exempt), because spacing pulls joined letters apart.
+- Owner-written text in the other language than the page is wrapped by `components/util/inLang.ts` as a run with its own `lang` and direction.
+- `tieMarks` (`lib/i18n.ts`) keeps a dash or middle dot from starting a line; `t()` applies it to fixed texts and `inLang` to owner-written ones.
 
 ## Performance decisions on the public site
 
@@ -154,7 +179,7 @@ Stored settings are repaired on read (`lib/content/settings-repair.ts`): fields 
 - **The viewer for cuts and the home page's download teaser are separate chunks**, loaded only when used.
 - **The dashboard has its own Tailwind build** (`tailwind.admin.config.ts`, `app/admin/admin.css`), so visitors do not download its styles. A component the dashboard renders from another folder must be listed there.
 - **Images** go through `next/image` with sizes per layout; the dashboard downscales pictures before uploading them.
-- **The site is readable without JavaScript**: one `noscript` stylesheet (`components/NoScript.tsx`) undoes the states that scripts would otherwise reveal. New animations that start hidden need a rule there.
+- **The site is readable without JavaScript**: one `noscript` stylesheet (`components/NoScript.tsx`) undoes the states that scripts would otherwise reveal. New animations that start hidden need a rule there and in the `html:not([data-app])` rules of `app/globals.css`.
 
 ## Rate limiting
 
@@ -162,14 +187,14 @@ Stored settings are repaired on read (`lib/content/settings-repair.ts`): fields 
 | --- | --- | --- |
 | Sign-in, setup and code change | `lib/auth/rate-limit.ts`, `login_attempts` | Lockout rules in [Security](SECURITY.md#lockout) |
 | Contact form | `lib/content/rate-limit.ts`, `rate_limit_events` | 5 per 10 minutes per address, 60 per hour in total |
-| Download links | same | 60 per minute per address and 600 in total, each separately for `GET` and `HEAD` |
+| Download links | same | 60 per minute per address and 600 in total, each separately for `GET` and `HEAD`; `HEAD` is also refused when the `GET` budget is full |
 | Download counting | same, and `lib/content/file-download.ts` | Once per hour per address and file; 600 per minute in total |
 
 All but the first fail open: without a database, or if the query fails, the request is allowed. The address is stored as a keyed hash that changes daily. When the address is unknown, per-address limits are skipped and only the totals apply.
 
 ## Conventions for contributors
 
-- **Public components** use inline `style` objects, with hover and responsive rules in `app/globals.css` keyed on `data-*` attributes. Animation uses Framer Motion's `LazyMotion` with `m` components. Respect `prefers-reduced-motion` and keep the Arabic right-to-left layout working. Visible words come from `lib/i18n.ts` (both languages), where the owner can override them.
+- **Public components** use inline `style` objects, with hover and responsive rules in `app/globals.css` keyed on `data-*` attributes. Animation uses Framer Motion's `LazyMotion` with `m` components. Respect `prefers-reduced-motion` and keep the Arabic right-to-left layout working. Visible words come from `lib/i18n.ts` (both languages). The owner can override them in Site texts, except the keys that `isOverridableKey` (`lib/content/text-catalog.ts`) leaves out.
 - **Dashboard code** uses Tailwind classes with the shared theme (`tailwind.theme.ts`) and the kit in `components/admin/ui/`.
 - **Server only.** Modules that touch secrets or the database import `server-only`. `lib/db/schema.ts` must not, and must not use `@/` imports, because `drizzle-kit` loads it.
 - **Environment variables** are read through `lib/env.ts` where possible. Add new ones to `.env.example`, the [README table](../README.md#environment-variables) and [Setup](SETUP.md).
@@ -204,6 +229,6 @@ On Vercel the next deploy applies it. Do not edit a migration that has already b
    - **add the new reference to both `findUsage` and `referenced` in `lib/content/admin/common.ts`**, and to the usage type and its label in the Files screen. Otherwise cleanup treats the files as abandoned and deletes them;
    - put a unique index on the asset column with a name ending `_asset_id_unique`;
    - claim assets with `claimAssets` and release them with `tombstoneUnused` then `purgeNow`.
-6. Add the dashboard screen: a page under `app/admin/(dashboard)/` that calls `requireAdmin()`, a component under `components/admin/`, and an entry in `components/admin/nav.ts`.
+6. Add the dashboard screen: a page under `app/admin/(dashboard)/` that calls `requireAdmin()`, a `loading.tsx` beside it, a component under `components/admin/`, and an entry in `components/admin/nav.ts`.
 7. If visitors see it: add the query and its cached getter to `lib/content/public.ts`, apply the visibility rule, render it under `app/(site)/`, and add its address to `app/sitemap.ts` and, if it is a new page, to the pages warmed in `lib/admin/api.ts`.
 8. Extend the statistics (`stats.ts`) and the seed (`lib/db/seed.ts`, `lib/content/defaults.ts`) if needed, and add tests.
