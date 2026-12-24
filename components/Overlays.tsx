@@ -34,12 +34,12 @@ export function Overlays() {
       />
       <div
         aria-hidden="true"
+        data-vignette
         style={{
           position: "fixed",
           inset: 0,
           zIndex: 9991,
           pointerEvents: "none",
-          boxShadow: "inset 0 0 220px 40px rgba(0,0,0,.85)",
         }}
       />
     </>
