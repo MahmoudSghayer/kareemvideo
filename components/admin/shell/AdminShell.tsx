@@ -11,6 +11,7 @@ import { Dot } from "../ui/Badge";
 import { Drawer } from "../ui/Dialog";
 import { IconButton } from "../ui/IconButton";
 import { BreadcrumbContext } from "./Breadcrumb";
+import { ReloadOnRestore } from "./ReloadOnRestore";
 import { SidebarContent } from "./Sidebar";
 
 const HOST = new URL(SITE_URL).host;
@@ -51,6 +52,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
 
   return (
     <BreadcrumbContext.Provider value={setLeaf}>
+      <ReloadOnRestore />
       <a href="#studio-content" className="sr-only z-50 rounded-full bg-ink px-4 py-2 text-[#08090C] focus:not-sr-only focus:fixed focus:left-4 focus:top-4">
         Skip to content
       </a>

@@ -100,11 +100,18 @@ export function changesPublicContent(method: string, path: string): boolean {
   return method !== "GET" && path.startsWith("/api/admin/") && !/^\/api\/admin\/(auth|uploads)([/?]|$)/.test(path);
 }
 
-/** Tells public pages open in this browser to fetch themselves again (components/ContentSync). */
+/** Tells this page load's messages from those of other tabs. */
+export const TAB_ID = Math.random().toString(36).slice(2);
+
+/**
+ * Tells the other listeners in this browser that something was saved: public pages fetch
+ * themselves again (components/ContentSync), and other dashboard tabs note that their history is
+ * out of date (components/admin/shell/ReloadOnRestore).
+ */
 function announceChange(): void {
   if (typeof BroadcastChannel === "undefined") return;
   const channel = new BroadcastChannel("ka-content");
-  channel.postMessage(null);
+  channel.postMessage(TAB_ID);
   channel.close();
 }
 
