@@ -80,7 +80,7 @@ A `ready` asset can also be **broken** (`broken_at`): its stored object no longe
 2. The route is wrapped in `adminRoute`: session, same origin, database configured. It validates the body with Zod and calls a service in `lib/content/admin/`, which writes in a transaction.
 3. The route calls `revalidateContent()`, which runs `revalidateTag("content")`.
 4. On success the browser waits 1.5 seconds (so several quick saves count once), then requests `/` and `/downloads`, plus the download's own page where known, without cookies. The page is rebuilt for this request, not for a visitor. Sign-in and upload calls do not trigger it.
-5. The browser also posts on a same-origin `BroadcastChannel("ka-content")` (`lib/admin/api.ts`). Public pages open in the same browser re-fetch their data (`components/ContentSync.tsx`), keeping scroll position, typed text and language; a hidden tab does so when it is looked at. The message carries the id of the page load that sent it. Public pages ignore it; another dashboard tab notes that its history is out of date and loads the screen from the server on the next Back or Forward (`components/admin/shell/ReloadOnRestore.tsx`).
+5. The browser also posts on a same-origin `BroadcastChannel("ka-content")` (`lib/admin/api.ts`). Public pages open in the same browser re-fetch their data (`components/ContentSync.tsx`), keeping scroll position, typed text and language; a hidden tab does so when it is looked at. The message carries the id of the page load that sent it. Public pages ignore it; another dashboard tab notes that its history is out of date and loads the screen from the server on the next Back or Forward that changes the path or the query (`components/admin/shell/ReloadOnRestore.tsx`). A change of the hash alone leaves the screen and its form as they are. The browser asks nothing before that reload, about an unsaved form or a Quick add upload, because the screen is already being left.
 
 ### An upload
 
@@ -139,7 +139,7 @@ Code: `lib/auth/`. Rules and lifetimes are listed in [Security](SECURITY.md).
 - Each section has a `loading.tsx` that draws an outline of its screen from `components/admin/ui/Skeletons.tsx` (exported through `components/admin/ui`); the real screen replaces it.
 - A `loading.tsx` covers everything below its folder. The route groups `(overview)/`, `portfolio/(list)/` and `downloads/(list)/` under `app/admin/(dashboard)/` exist to keep a list's outline off its editors; addresses are unchanged.
 - The sidebar prefetches a section's loading state when its link is hovered, focused or touched.
-- Dashboard screens are fetched fresh on every visit: Next.js 15 does not reuse a dynamic page from its client cache, so there is no setting for it.
+- Dashboard screens are fetched fresh on every visit: Next.js 15 does not reuse a dynamic page from its client cache, so there is no setting for it. Back and Forward are the exception: they restore the router's copy (see the save flow above).
 - An unknown section (`/admin/nope`) answers 404. An unknown id inside a section answers 200 with the dashboard's not-found screen, because streaming has started by the time the lookup fails. Signed-out requests are redirected to sign-in.
 
 ## How public pages get their data
@@ -203,7 +203,16 @@ All but the first fail open: without a database, or if the query fails, the requ
 - **Server only.** Modules that touch secrets or the database import `server-only`. `lib/db/schema.ts` must not, and must not use `@/` imports, because `drizzle-kit` loads it.
 - **Environment variables** are read through `lib/env.ts` where possible. Add new ones to `.env.example`, the [README table](../README.md#environment-variables) and [Setup](SETUP.md).
 - **Logging** of errors goes through `describeError`, which leaves out query parameters and row values.
-- **`router.refresh()` can be lost.** On Next.js 15 its answer is sometimes received and never drawn. Data that must appear is fetched into state, and recovery buttons reload the page.
+- **A route refresh may never be drawn.** See below.
+
+### Showing new data after an action
+
+On a production build of Next.js 15, a soft navigation (`router.refresh()`, and as reported upstream `router.push` or `router.replace` too) on a page with a `loading.tsx` or any Suspense boundary is sometimes answered by the server and never drawn. This is [vercel/next.js#86151](https://github.com/vercel/next.js/issues/86151), fixed upstream in Next.js 16.3.
+
+- Data that must appear after an action is fetched into state. The Overview (`LiveOverview.tsx`), the Security page's Devices and Attempts (`components/admin/security/changed.ts`), the storage summary on Files (`useResource`) and Categories all reload what they show; the other lists and the editors keep their own state.
+- "Try again" on a failed screen, in the dashboard and on the public site, reloads the page.
+- The `router.refresh()` calls stay, to keep the router's own copy of the screens current for Back and Forward. Do not build new behaviour on their answer being drawn.
+- Remove these work-arounds, and the comments that explain them, only after moving to Next.js 16.3 or later.
 
 ### Adding a migration
 

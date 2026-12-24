@@ -194,6 +194,7 @@ After any of these, check that `ADMIN_SETUP_TOKEN` is not set.
 - **No scheduled jobs.** Cleanup and pruning depend on activity.
 - **No backups** are made by the app.
 - **Known advisories left in place** (checked 24 December 2026). `npm audit` reports 6 findings (5 moderate, 1 high). `npm audit --omit=dev` reports 2 (1 moderate, 1 high): `next` and the `postcss` copy inside it, which is used to build the site. The other four are `drizzle-kit` and the `esbuild` packages under it; this project runs `drizzle-kit` only to generate migrations (`npm run db:generate`), and `scripts/migrate.ts` applies them without it. The only fix offered for either group is a breaking version change (`npm audit fix --force`: `next` 16, or a much older `drizzle-kit`), which was not taken. Run both commands again after changing dependencies.
+- **Recommended next step: move to Next.js 16.3 or later.** It is a major version change and has not been done here. It should clear the two findings in production packages, and it also carries the fix for [route refreshes that are never drawn](ARCHITECTURE.md#showing-new-data-after-an-action).
 - **New releases are held back for about a week.** A bad release is usually caught within days, so on 24 December 2026 every version in `package-lock.json` had been public for more than a week. `npm ci` installs exactly what that file says. When adding or updating a package, pass a date about a week back: `npm install <name> --before=YYYY-MM-DD`.
 
 ## What could not be tested
