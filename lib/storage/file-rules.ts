@@ -10,6 +10,7 @@ export const UPLOAD_PURPOSES = [
   "cover",
   "screenshot",
   "client-logo",
+  "hero-picture",
   "download-file",
 ] as const;
 export type UploadPurpose = (typeof UPLOAD_PURPOSES)[number];
@@ -176,6 +177,12 @@ export const PURPOSE_RULES: Record<UploadPurpose, PurposeRule> = {
     bucket: "public",
     folder: "clients",
     types: pick(IMAGES, ["png", "webp", "jpg", "jpeg", "avif"]),
+    limit: "imageBytes",
+  },
+  "hero-picture": {
+    bucket: "public",
+    folder: "hero",
+    types: pick(IMAGES, ["jpg", "jpeg", "png", "webp", "avif"]),
     limit: "imageBytes",
   },
   "download-file": {

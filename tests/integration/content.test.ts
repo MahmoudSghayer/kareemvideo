@@ -20,6 +20,7 @@ import * as downloadsSvc from "@/lib/content/admin/downloads";
 import { brokenFilesMarker, HOUSEKEEPING_KEY, runHousekeeping } from "@/lib/content/admin/housekeeping";
 import * as portfolioSvc from "@/lib/content/admin/portfolio";
 import * as servicesSvc from "@/lib/content/admin/services";
+import * as siteMediaSvc from "@/lib/content/admin/site-media";
 import { getStatsOverview } from "@/lib/content/admin/stats";
 import { DEFAULT_SETTINGS } from "@/lib/content/defaults";
 import {
@@ -1541,6 +1542,116 @@ describe.skipIf(!enabled)("content services", () => {
   });
 
   // Last: it repoints the database.
+  describe("hero picture", () => {
+    const publicHero = async () => (await getHomeContent()).hero;
+    const builtIn = { visual: "picture", picture: null };
+    const set = (assetId: string | null, visual: "picture" | "rings" = "picture", style: "cutout" | "framed" = "cutout") =>
+      siteMediaSvc.updateHero({ visual, style, assetId });
+    const assetUpdate = (id: string, values: Partial<typeof schema.mediaAssets.$inferInsert>) =>
+      getDb().update(schema.mediaAssets).set(values).where(eq(schema.mediaAssets.id, id));
+
+    it("starts as the built-in picture, without a row or a database", async () => {
+      expect(await siteMediaSvc.getHeroSettings()).toEqual({ visual: "picture", style: "cutout", asset: null, updatedAt: null });
+      expect(await publicHero()).toEqual(builtIn);
+      expect(defaultHomeContent().hero).toEqual(builtIn);
+    });
+
+    it("sets, restyles, replaces and removes without leaving files behind", async () => {
+      const first = await upload("hero-picture");
+      const saved = await set(first.id);
+      expect(saved.asset?.id).toBe(first.id);
+      expect(saved.updatedAt).not.toBeNull();
+      expect((await publicHero()).picture).toMatchObject({ width: 40, height: 30, style: "cutout" });
+      expect((await publicHero()).picture?.url).toContain("/hero/");
+
+      expect((await set(first.id, "picture", "framed")).asset?.id).toBe(first.id);
+      expect((await publicHero()).picture?.style).toBe("framed");
+      await set(first.id, "rings", "framed");
+      expect((await publicHero()).visual).toBe("rings");
+      await expectKept(first);
+
+      const second = await upload("hero-picture");
+      await set(second.id);
+      await expectGone(first);
+      await expectKept(second);
+
+      expect((await set(null, "rings")).asset).toBeNull();
+      await expectGone(second);
+      expect(await publicHero()).toEqual({ visual: "rings", picture: null });
+      await set(null);
+      expect(await publicHero()).toEqual(builtIn);
+    });
+
+    it("takes only a ready, whole, unused picture of its own purpose", async () => {
+      const wrong = await upload("cover");
+      await expect(set(wrong.id)).rejects.toEqual(rejection(422, "invalid_asset"));
+      const pending = await createUpload({ purpose: "hero-picture", filename: "p.png", contentType: "", size: 64 });
+      await expect(set(pending.asset.id)).rejects.toEqual(rejection(422, "invalid_asset"));
+      const file = await upload("hero-picture");
+      await assetUpdate(file.id, { brokenAt: new Date() });
+      await expect(set(file.id)).rejects.toEqual(rejection(422, "invalid_asset"));
+      await assetUpdate(file.id, { brokenAt: null, width: null });
+      await expect(set(file.id)).rejects.toEqual(rejection(422, "invalid_asset"));
+      await assetUpdate(file.id, { width: 40 });
+      const [client] = await getDb().insert(schema.clients).values({ name: "Holds it", logoAssetId: file.id }).returning();
+      await expect(set(file.id)).rejects.toEqual(rejection(409, "asset_in_use"));
+      await getDb().delete(schema.clients).where(eq(schema.clients.id, client!.id));
+      expect((await siteMediaSvc.getHeroSettings()).asset).toBeNull();
+      await assetsSvc.deleteAsset(file.id);
+      await assetsSvc.deleteAsset(wrong.id);
+      await assetsSvc.deleteAsset(pending.asset.id);
+    });
+
+    it("refuses a save from a copy that is out of date, deleting nothing", async () => {
+      const update = (assetId: string | null, baseUpdatedAt?: string | null) =>
+        siteMediaSvc.updateHero({ visual: "picture", style: "cutout", assetId, baseUpdatedAt });
+      await getDb().delete(schema.siteMedia);
+      const first = await update(null, null);
+      await expect(update(null, null)).rejects.toEqual(rejection(409, "conflict"));
+
+      const file = await upload("hero-picture");
+      const tabA = await update(file.id, first.updatedAt);
+      await expect(update(null, first.updatedAt)).rejects.toEqual(rejection(409, "conflict"));
+      await expectKept(file);
+      expect((await siteMediaSvc.getHeroSettings()).asset?.id).toBe(file.id);
+
+      await update(null, tabA.updatedAt);
+      await expectGone(file);
+      expect((await update(null)).asset).toBeNull();
+    });
+
+    it("counts a broken or unmeasured file in the slot as none, and still lets it be changed", async () => {
+      const file = await upload("hero-picture");
+      await set(file.id, "picture", "framed");
+      await assetUpdate(file.id, { width: null });
+      expect((await publicHero()).picture).toBeNull();
+      await assetUpdate(file.id, { width: 40, brokenAt: new Date() });
+      expect((await publicHero()).picture).toBeNull();
+      expect((await siteMediaSvc.getHeroSettings()).asset).toBeNull();
+      await set(file.id, "rings");
+      await set(null);
+      await expectGone(file);
+    });
+
+    it("is kept by housekeeping and clean-up, and refused by Files delete", async () => {
+      const file = await upload("hero-picture");
+      await set(file.id);
+      await backdate(file.id, 100);
+      await ageAllUploads();
+      await releaseSlot();
+      await runHousekeeping();
+      await assetsSvc.cleanupAssets({ unused: true, pending: false, deleting: false });
+      await expectKept(file);
+      expect((await assetsSvc.getAsset(file.id)).usage).toEqual([
+        { type: "site-hero", entityId: "hero", title: "Hero picture", adminPath: "/admin/settings?tab=hero" },
+      ]);
+      await expect(assetsSvc.deleteAsset(file.id)).rejects.toEqual(rejection(409, "asset_in_use"));
+      await expectKept(file);
+      await set(null);
+      await expectGone(file);
+    });
+  });
+
   describe("when the database is unreachable", () => {
     const getters = [
       getHomeContent,

@@ -135,13 +135,25 @@ export type AssetUsage = {
     | "client-logo"
     | "download-cover"
     | "download-file"
-    | "download-screenshot";
+    | "download-screenshot"
+    | "site-hero";
   entityId: string;
   title: string;
   adminPath: string;
 };
 
 export type AssetAdminDTO = AssetDTO & { usage: AssetUsage[] };
+
+export type HeroVisual = "picture" | "rings";
+export type HeroPictureStyle = "cutout" | "framed";
+
+/** The dashboard's view of the home page hero. `asset` null = the built-in picture. */
+export interface HeroSettingsDTO {
+  visual: HeroVisual;
+  style: HeroPictureStyle;
+  asset: AssetDTO | null;
+  updatedAt: string | null;
+}
 
 export type BulkResult = { updated: number; skipped: { id: string; reason: string }[] };
 
@@ -195,6 +207,19 @@ export type StatsOverview = {
 };
 
 // Public shapes: never drafts, private storage keys or ids of private objects.
+
+export interface PublicHeroPicture {
+  url: string;
+  width: number;
+  height: number;
+  style: HeroPictureStyle;
+}
+
+/** `picture` null = the built-in picture. */
+export interface PublicHero {
+  visual: HeroVisual;
+  picture: PublicHeroPicture | null;
+}
 
 export type PublicImage = {
   url: string;
@@ -303,4 +328,5 @@ export type HomeContent = {
   clients: { wall: PublicClient[]; marquee: PublicClient[] };
   featuredDownloads: PublicDownloadCard[];
   hasDownloads: boolean;
+  hero: PublicHero;
 };

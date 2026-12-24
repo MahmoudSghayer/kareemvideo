@@ -17,6 +17,7 @@ import {
   mediaAssets,
   portfolioItems,
   services,
+  siteMedia,
   type CategoryRow,
   type DownloadRow,
   type MediaAssetRow,
@@ -33,6 +34,7 @@ import {
   STATIC_LOGO_SIZES,
   type SiteSettings,
 } from "./defaults";
+import { DEFAULT_HERO_OPTIONS, heroOptions } from "./hero";
 import { DEFAULT_PALETTE, isPaletteKey } from "./palettes";
 import { CONTENT_TAG } from "./revalidate";
 import { getSiteSettings } from "./settings";
@@ -44,6 +46,7 @@ import type {
   PublicDownloadCard,
   PublicDownloadDetail,
   PublicDownloadFile,
+  PublicHero,
   PublicImage,
   PublicPortfolioItem,
   PublicService,
@@ -55,6 +58,7 @@ export type DownloadSlug = { slug: string; updatedAt: string };
 
 const REVALIDATE_SECONDS = 300;
 const FEATURED_DOWNLOADS = 3;
+const DEFAULT_HERO: PublicHero = { visual: DEFAULT_HERO_OPTIONS.visual, picture: null };
 
 const toCategory = (row: CategoryRow): PublicCategory => ({
   id: row.id,
@@ -246,6 +250,17 @@ async function queryDownloads(showCounts: boolean, slug?: string): Promise<Loade
   });
 }
 
+async function queryHero(): Promise<PublicHero> {
+  const [row] = await getDb().select().from(siteMedia).where(eq(siteMedia.slot, "hero"));
+  const { visual, style } = heroOptions(row);
+  const asset = row?.assetId ? (await assetMap([row.assetId])).get(row.assetId) : undefined;
+  const url = asset ? publicUrlFor(asset) : null;
+  return {
+    visual,
+    picture: url && asset?.width && asset.height ? { url, width: asset.width, height: asset.height, style } : null,
+  };
+}
+
 async function queryHomeContent(): Promise<HomeContent> {
   const db = getDb();
   const settings = await getSiteSettings();
@@ -304,6 +319,7 @@ async function queryHomeContent(): Promise<HomeContent> {
     },
     featuredDownloads: [...featured, ...newest].slice(0, FEATURED_DOWNLOADS),
     hasDownloads: cards.length > 0,
+    hero: await queryHero(),
   };
 }
 
@@ -398,6 +414,7 @@ export function defaultHomeContent(): HomeContent {
     },
     featuredDownloads: [],
     hasDownloads: false,
+    hero: DEFAULT_HERO,
   };
 }
 

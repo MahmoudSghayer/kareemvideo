@@ -176,6 +176,28 @@ describe.skipIf(!enabled)("content HTTP contract", () => {
     expect((await call("GET", "/api/admin/portfolio/nope")).status).toBe(404);
   });
 
+  it("hero picture", async () => {
+    const url = "/api/admin/site-media/hero";
+    for (const body of [{}, { visual: "rings", style: "cutout" }, { visual: "cube", style: "cutout", assetId: null }, { visual: "rings", style: "cutout", assetId: "nope" }]) {
+      expect((await call("PUT", url, body)).status).toBe(400);
+    }
+    const asset = await upload("hero-picture", "me.png");
+    await sql!`update media_assets set width = 40, height = 30 where id = ${asset.id}`;
+    const { hero } = await ok("PUT", url, { visual: "picture", style: "framed", assetId: asset.id });
+    expect([hero.visual, hero.style, hero.asset.id]).toEqual(["picture", "framed", asset.id]);
+    expect((await ok("GET", url)).hero).toEqual(hero);
+    expect((await call("DELETE", `/api/admin/assets/${asset.id}`)).status).toBe(409);
+    const stale = await call("PUT", url, { visual: "picture", style: "cutout", assetId: null, baseUpdatedAt: null });
+    expect([stale.status, stale.json.error]).toEqual([
+      409,
+      { code: "conflict", message: "This tab was changed somewhere else since you opened it." },
+    ]);
+    expect((await ok("GET", url)).hero).toEqual(hero);
+    const removal = { visual: "picture", style: "cutout", assetId: null, baseUpdatedAt: hero.updatedAt };
+    expect((await ok("PUT", url, removal)).hero.asset).toBeNull();
+    expect((await call("DELETE", `/api/admin/assets/${asset.id}`)).status).toBe(404);
+  });
+
   it("categories", async () => {
     const { category } = await ok("POST", "/api/admin/categories", {
       scope: "portfolio",
