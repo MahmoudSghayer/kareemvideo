@@ -65,7 +65,7 @@ export function SidebarContent({ onNavigate, header }: { onNavigate?: () => void
           <span
             aria-hidden="true"
             style={{ transform: `translateY(${indicator.top}px)`, height: indicator.height }}
-            className="absolute inset-x-0 top-0 rounded-xl bg-gradient-to-r from-orange/[.22] via-orange/[.08] to-transparent transition-[transform,height] duration-300 ease-cine"
+            className="pointer-events-none absolute inset-x-0 top-0 rounded-xl bg-gradient-to-r from-orange/[.22] via-orange/[.08] to-transparent transition-[transform,height] duration-300 ease-cine"
           >
             <span className="absolute bottom-[9px] left-0 top-[9px] w-[3px] rounded-full bg-orange shadow-[0_0_12px_#FF6A2C]" />
           </span>
