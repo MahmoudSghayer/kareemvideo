@@ -8,7 +8,8 @@ import { getAuthState } from "@/lib/admin/server/auth-state";
 export const metadata: Metadata = { title: "Sign in" };
 export const dynamic = "force-dynamic";
 
-export default async function LoginPage({ searchParams }: { searchParams: { next?: string | string[] } }) {
+export default async function LoginPage(props: { searchParams: Promise<{ next?: string | string[] }> }) {
+  const searchParams = await props.searchParams;
   const next = safeNextPath(searchParams.next);
   const state = await getAuthState();
   if (state.authenticated) redirect(next);

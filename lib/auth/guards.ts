@@ -9,12 +9,12 @@ import { findSession, type AdminSession } from "./session";
 export type { AdminSession };
 
 export async function getAdminSession(): Promise<AdminSession | null> {
-  const requestHeaders = headers();
+  const requestHeaders = await headers();
   const { name } = sessionCookieFor({
     forwardedProto: requestHeaders.get("x-forwarded-proto"),
     host: requestHeaders.get("host"),
   });
-  const token = cookies().get(name)?.value;
+  const token = (await cookies()).get(name)?.value;
   if (!token || !isDbConfigured()) return null;
   return findSession(token);
 }
@@ -22,6 +22,6 @@ export async function getAdminSession(): Promise<AdminSession | null> {
 /** For server components and server actions. */
 export async function requireAdmin(): Promise<AdminSession> {
   const session = await getAdminSession();
-  if (!session) redirect(loginPathFor(headers().get(PATH_HEADER)));
+  if (!session) redirect(loginPathFor((await headers()).get(PATH_HEADER)));
   return session;
 }

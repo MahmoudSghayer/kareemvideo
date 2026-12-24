@@ -39,6 +39,8 @@ export function DownloadCard({
               alt=""
               fill
               priority={priority}
+              // Next 15 no longer derives this from `priority`.
+              fetchPriority={priority ? "high" : undefined}
               sizes={wide ? "(min-width: 961px) 700px, 100vw" : "(min-width: 961px) 420px, (min-width: 621px) 50vw, 100vw"}
               placeholder={card.cover.blurDataUrl ? "blur" : "empty"}
               blurDataURL={card.cover.blurDataUrl ?? undefined}

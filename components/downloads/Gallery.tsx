@@ -50,6 +50,7 @@ export function Gallery({ download }: { download: PublicDownloadDetail }) {
           alt={alt(index)}
           fill
           priority={index === 0}
+          fetchPriority={index === 0 ? "high" : undefined}
           sizes="(min-width: 961px) 900px, 100vw"
           placeholder={current.blurDataUrl ? "blur" : "empty"}
           blurDataURL={current.blurDataUrl ?? undefined}

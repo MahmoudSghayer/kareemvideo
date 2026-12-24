@@ -52,9 +52,14 @@ const adminHeaders = [
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Next 15 gives stale-while-revalidate a number, which browsers obey: an open tab would be handed
+  // its old copy of a page after a change. Zero leaves it out. Vercel caches on its own terms.
+  ...(!process.env.VERCEL && { expireTime: 0 }),
   images: {
     formats: ["image/avif", "image/webp"],
     minimumCacheTTL: 31 * 24 * 60 * 60,
+    // Next 15 switched the default to "attachment"; opening an image address should still show it.
+    contentDispositionType: "inline",
     remotePatterns: publicBase
       ? [
           {

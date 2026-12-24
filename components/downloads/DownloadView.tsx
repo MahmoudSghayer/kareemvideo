@@ -20,7 +20,7 @@ const fileName = (file: PublicDownloadFile) => file.label || file.filename;
 const webLink = (href: string | null) => (href && /^https?:\/\//i.test(href) ? href : null);
 
 /** Sticks under the nav; a panel taller than the window sticks by its bottom edge instead. */
-function useStickyTop(ref: React.RefObject<HTMLElement>) {
+function useStickyTop(ref: React.RefObject<HTMLElement | null>) {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;

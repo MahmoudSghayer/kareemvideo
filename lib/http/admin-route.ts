@@ -25,7 +25,7 @@ export interface AdminRouteContext<P> extends PublicRouteContext<P> {
   session: AdminSession;
 }
 
-type RouteHandler<P> = (req: NextRequest, context: { params: P }) => Promise<Response>;
+type RouteHandler<P> = (req: NextRequest, context: { params: Promise<P> }) => Promise<Response>;
 
 export function ok<T>(data: T): NextResponse {
   return NextResponse.json({ ok: true, data: data ?? {} });
@@ -85,7 +85,7 @@ function wrap<P>(
           throw new HttpError(403, "bad_origin", "Cross-origin request refused.");
         }
       }
-      const result = await handler(req, context);
+      const result = await handler(req, { params: await context?.params });
       response = result instanceof Response ? result : ok(result);
     } catch (error) {
       if (isFrameworkSignal(error)) throw error;
@@ -114,7 +114,7 @@ export function adminRoute<P = Record<string, string>>(
     if (!session) throw new HttpError(401, "unauthenticated", "Sign in to continue.");
     // Here rather than in a layout, which does not run again on client-side navigation.
     await runDeferredCleanup();
-    return handler(req, { params: context?.params, session });
+    return handler(req, { params: context.params, session });
   });
 }
 

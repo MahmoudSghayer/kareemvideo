@@ -843,7 +843,7 @@ describe.skipIf(!enabled)("content services", () => {
       expect((await downloadsSvc.listDownloads({}))[0]!.publicState).toBe("no_files");
       expect((await getStatsOverview()).counts.downloadsLive).toBe(live - 1);
       const response = await fileRoute(new NextRequest("http://localhost/x"), {
-        params: { fileId },
+        params: Promise.resolve({ fileId }),
       });
       expect(response.status).toBe(404);
 
@@ -976,7 +976,7 @@ describe.skipIf(!enabled)("content services", () => {
     });
 
     const get = (ip: string, headers?: Record<string, string>, id = fileId) =>
-      fileRoute(request(ip, headers), { params: { fileId: id } });
+      fileRoute(request(ip, headers), { params: Promise.resolve({ fileId: id }) });
 
     it("404s a draft and unknown ids", async () => {
       expect((await get("10.0.0.1")).status).toBe(404);
@@ -995,7 +995,7 @@ describe.skipIf(!enabled)("content services", () => {
       expect(file.headers.get("content-disposition")).toContain("attachment;");
       expect(await events()).toBe(1);
 
-      const head = await fileHead(request("10.0.0.2", {}, "HEAD"), { params: { fileId } });
+      const head = await fileHead(request("10.0.0.2", {}, "HEAD"), { params: Promise.resolve({ fileId }) });
       expect(head.status).toBe(302);
       await get("10.0.0.2", { "sec-purpose": "prefetch" });
       await get("10.0.0.2", { "user-agent": "Googlebot/2.1" });
@@ -1028,7 +1028,7 @@ describe.skipIf(!enabled)("content services", () => {
     });
 
     const check = (ip: string) =>
-      fileHead(request(ip, {}, "HEAD"), { params: { fileId } });
+      fileHead(request(ip, {}, "HEAD"), { params: Promise.resolve({ fileId }) });
 
     const navigate = (ip: string, id = fileId) =>
       get(ip, { accept: "text/html,application/xhtml+xml,*/*;q=0.8" }, id);

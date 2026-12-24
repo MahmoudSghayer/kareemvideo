@@ -7,7 +7,8 @@ import { listDownloads } from "@/lib/content/admin/downloads";
 export const metadata: Metadata = { title: "Downloads" };
 export const dynamic = "force-dynamic";
 
-export default async function DownloadsPage({ searchParams }: { searchParams: { status?: string } }) {
+export default async function DownloadsPage(props: { searchParams: Promise<{ status?: string }> }) {
+  const searchParams = await props.searchParams;
   await requireAdmin();
   const [downloads, categories] = await Promise.all([listDownloads({}), listCategories("download")]);
   return <DownloadsManager initial={downloads} categories={categories} initialStatus={searchParams.status === "no_files" ? "no_files" : "all"} />;

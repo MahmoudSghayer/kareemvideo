@@ -39,7 +39,11 @@ export async function generateMetadata(_: object, parent: ResolvingMetadata): Pr
       images: images.openGraph?.images,
     },
     twitter: { card: "summary_large_image", title, description, images: images.twitter?.images },
-    other: social.email ? { "contact:email": social.email } : {},
+    // Replaces the root's `other` wholesale, so the Apple tag is repeated.
+    other: {
+      "apple-mobile-web-app-capable": "yes",
+      ...(social.email && { "contact:email": social.email }),
+    },
   };
 }
 

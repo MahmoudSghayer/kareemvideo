@@ -6,13 +6,14 @@ import { getCachedDownloadBySlug, getCachedPublishedDownloadSlugs } from "@/lib/
 export const revalidate = 300;
 export const dynamicParams = true;
 
-type Props = { params: { slug: string } };
+type Props = { params: Promise<{ slug: string }> };
 
 export async function generateStaticParams() {
   return (await getCachedPublishedDownloadSlugs()).map(({ slug }) => ({ slug }));
 }
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const params = await props.params;
   const download = await getCachedDownloadBySlug(params.slug);
   if (!download) return {};
   const title = `${download.title} — Kareem Anis`;
@@ -28,7 +29,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function DownloadPage({ params }: Props) {
+export default async function DownloadPage(props: Props) {
+  const params = await props.params;
   const download = await getCachedDownloadBySlug(params.slug);
   if (!download) notFound();
   return (

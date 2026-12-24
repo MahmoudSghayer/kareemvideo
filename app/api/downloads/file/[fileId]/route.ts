@@ -103,10 +103,12 @@ async function serve(req: NextRequest, rawId: string, count: boolean): Promise<R
   }
 }
 
-export function GET(req: NextRequest, { params }: { params: { fileId: string } }) {
+export async function GET(req: NextRequest, props: { params: Promise<{ fileId: string }> }) {
+  const params = await props.params;
   return serve(req, params.fileId, true);
 }
 
-export function HEAD(req: NextRequest, { params }: { params: { fileId: string } }) {
+export async function HEAD(req: NextRequest, props: { params: Promise<{ fileId: string }> }) {
+  const params = await props.params;
   return serve(req, params.fileId, false);
 }
