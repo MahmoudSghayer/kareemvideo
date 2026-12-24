@@ -279,6 +279,7 @@ export function Hero({ available, hero }: { available: boolean; hero: PublicHero
       {/* chrome corners */}
       <div
         data-hero-fx
+        data-hero-rec
         dir="ltr"
         style={{
           position: "absolute",

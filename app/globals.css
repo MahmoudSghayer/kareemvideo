@@ -797,12 +797,26 @@ html[dir="rtl"] [data-hero-visual] { right: auto; left: 0; }
   #home[data-picture] { padding-top: 122px !important; padding-bottom: 40px !important; }
   #home[data-picture] [data-hero-cue] { display: none !important; }
 }
+/* Upright tablets: the band takes what the words leave of the screen. Their height follows the width, through the headline. */
+@media (min-width: 641px) and (max-width: 1023px) {
+  [data-hero-visual] { --w: min(72vw, max(210px, 100svh - 180px - 70vw), 440px); }
+}
+/* Phones: the band starts under the nav, and the paragraph follows the buttons, so the first screen holds the picture, the headline and both buttons. */
 @media (max-width: 640px) {
+  [data-hero-visual] { --w: min(72vw, max(170px, 100svh - 420px), 440px); }
+  #home[data-picture] [data-hero-visual] { margin-bottom: 8px; }
+  #home[data-picture] { padding-top: 72px !important; }
+  #home[data-picture] [data-hero-rec] { display: none !important; }
+  #home[data-picture] [data-hero-row] p { order: 1; }
   #home[data-picture] [data-hero-intro] { gap: 10px !important; margin-bottom: 14px !important; }
   #home[data-picture] [data-hero-row] { gap: 16px !important; margin-top: 18px !important; }
   #home[data-picture] [data-hero-row] p { font-size: 14px !important; line-height: 1.55 !important; }
   #home[data-picture] [data-hero-row] [data-btn] { padding: 13px 18px !important; font-size: 14px !important; }
   #home[data-picture] [data-hero-row] > div { gap: 10px !important; }
+}
+/* Without scripts the nav shows its links on a second row, and the band starts below it. */
+@media (max-width: 640px) and (scripting: none) {
+  #home[data-picture] { padding-top: 100px !important; }
 }
 
 /* If the app never takes over (its files blocked or lost on the way) the page must still appear.
