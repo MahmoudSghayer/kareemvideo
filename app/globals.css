@@ -500,6 +500,10 @@ a[data-contact-row="social"] { display: flex; align-items: center; gap: 10px; pa
   --vg: clamp(30.9px, 8.6vw, 110px);
   box-shadow: inset 0 0 calc(var(--vg) * 2) calc(var(--vg) * 4 / 11) rgba(0,0,0,.85);
 }
+/* A phone held sideways takes the size from its height, so it has the same edge as upright. vh: it holds while the browser's bars slide. */
+@media (max-width: 1023px) and (orientation: landscape) and (max-height: 500px) {
+  [data-vignette] { --vg: clamp(30.9px, 8.6vh, 110px); }
+}
 
 /* ============================================================
    BUTTONS
@@ -825,7 +829,7 @@ html[dir="rtl"] [data-hero-visual] { right: auto; left: 0; }
   [dir="rtl"] #home[data-picture] h1 { font-size: min((90vw - var(--side)) / 6.6, 10svh) !important; }
   #home[data-picture] [data-hero-intro] { gap: 10px !important; margin-bottom: 8px !important; }
   #home[data-picture] [data-hero-row] { gap: 10px !important; margin-top: 10px !important; }
-  #home[data-picture] [data-hero-row] p { font-size: 13px !important; line-height: 1.5 !important; }
+  #home[data-picture] [data-hero-row] p { order: 1; font-size: 13px !important; line-height: 1.5 !important; }
   #home[data-picture] [data-hero-row] [data-btn] { padding: 11px 18px !important; font-size: 14px !important; }
   #home[data-picture] [data-hero-row] > div { gap: 10px !important; }
   #home[data-picture] :is([data-hero-cue], [data-hero-meta], [data-hero-rec]) { display: none !important; }

@@ -169,7 +169,7 @@ With `visual` `picture`, `components/Hero.tsx` draws `components/hero/HeroPortra
 Where the picture stands is decided in `app/globals.css` (`[data-hero-visual]` and `#home[data-picture]`, so the rings are untouched), on `data-hero-*` hooks from `Hero.tsx`:
 
 - from 1024px wide, and on a phone held sideways (narrower, landscape, at most 500px high): beside the headline;
-- otherwise a band above the words. On phones (to 640px) CSS `order` draws the intro paragraph after the buttons (the DOM order is unchanged), so that the first screen holds the picture, headline and both buttons.
+- otherwise a band above the words. On phones (to 640px, or held sideways) CSS `order` draws the intro paragraph after the buttons (the DOM order is unchanged), so that the first screen holds the picture, headline and both buttons.
 
 On the home page a picture that cannot be loaded gives way to the built-in cut-out (`HeroPortrait.tsx`); the preview does not, so that the Hero tab can say what is wrong. Nothing detects a file deleted directly in the bucket.
 
@@ -204,7 +204,7 @@ Stored settings are repaired on read (`lib/content/settings-repair.ts`): fields 
 - **The dashboard has its own Tailwind build** (`tailwind.admin.config.ts`, `app/admin/admin.css`), so visitors do not download its styles. A component the dashboard renders from another folder must be listed there.
 - **Images** go through `next/image` with sizes per layout; the dashboard downscales pictures before uploading them. `contentDispositionType: "inline"` is set so that opening an optimised image's address shows it instead of downloading it.
 - **The hero's picture is not held back**: it has `fetchPriority="high"`, and while an Arabic page waits for its words the picture is already shown, its ring animations held (`html[data-lang-pending]` in `app/globals.css`).
-- **The dark edge vignette** (`components/Overlays.tsx`, the VIGNETTE block in `app/globals.css`) is full size from 1280px wide and lighter in proportion below, so it does not dim content near a phone's edges. Keep its size tied to the width.
+- **The dark edge vignette** (`components/Overlays.tsx`, the VIGNETTE block in `app/globals.css`) is full size from 1280px wide and lighter in proportion below, so it does not dim content near a phone's edges. Keep its size tied to the width, or to the height on a phone held sideways.
 - **The site is readable without JavaScript**: one `noscript` stylesheet (`components/NoScript.tsx`) undoes the states that scripts would otherwise reveal. New animations that start hidden need a rule there and in the `html:not([data-app])` rules of `app/globals.css`.
 
 ## Rate limiting
