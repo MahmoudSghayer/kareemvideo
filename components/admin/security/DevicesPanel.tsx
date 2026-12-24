@@ -12,11 +12,13 @@ import { RelativeTime } from "../ui/Data";
 import { ErrorNote } from "../ui/Feedback";
 import { Panel } from "../ui/Panel";
 import { useToast } from "../ui/Toast";
+import { useSecurityChanged } from "./changed";
 
 const ICONS = { phone: "phone", tablet: "phone", laptop: "laptop", desktop: "desktop" } as const;
 
 export function DevicesPanel({ initial }: { initial: SessionDTO[] }) {
   const sessions = useResource<SessionDTO[]>("/api/admin/auth/sessions", { initialData: initial });
+  useSecurityChanged(sessions.reload);
   const confirm = useConfirm();
   const toast = useToast();
   const list = sessions.data ?? [];

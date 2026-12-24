@@ -5,6 +5,9 @@
 //   const list = useResource<Item[]>("/api/admin/items", { initialData: props.items });
 //   list.mutate((items) => items.filter((i) => i.id !== id));  // optimistic
 //   await list.reload();
+//
+// Data that must appear after an action is reloaded here. A router.refresh() alone is not enough:
+// Next 15 may never draw its answer (vercel/next.js#86151).
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, isAbortError, type ApiError } from "./api";

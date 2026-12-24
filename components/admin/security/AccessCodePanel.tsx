@@ -11,6 +11,7 @@ import { Field } from "../ui/Field";
 import { PasswordInput } from "../ui/Input";
 import { Panel } from "../ui/Panel";
 import { useToast } from "../ui/Toast";
+import { securityChanged } from "./changed";
 
 type Errors = { current?: string; next?: string; confirm?: string; form?: string };
 
@@ -39,6 +40,7 @@ export function AccessCodePanel() {
       setNext("");
       setConfirm("");
       toast.success("Access code changed", "Every other device was signed out.");
+      securityChanged();
       router.refresh();
     } catch (cause) {
       const failure = isApiError(cause) ? cause : null;
@@ -50,7 +52,10 @@ export function AccessCodePanel() {
       else if (failure?.fields?.newPin) setErrors({ next: failure.fields.newPin[0] });
       else setErrors({ form: failure?.message ?? "Something went wrong. Try again." });
       // A locked or refused attempt still wrote to the log.
-      if (!sessionHasEnded()) router.refresh();
+      if (!sessionHasEnded()) {
+        securityChanged();
+        router.refresh();
+      }
     } finally {
       setBusy(false);
     }
