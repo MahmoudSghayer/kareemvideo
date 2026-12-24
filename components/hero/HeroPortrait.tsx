@@ -1,5 +1,7 @@
+"use client";
+
 import Image from "next/image";
-import { useId } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { PublicHeroPicture } from "@/lib/content/types";
 import builtIn from "@/public/assets/kareem-cut.webp";
 
@@ -12,7 +14,16 @@ import builtIn from "@/public/assets/kareem-cut.webp";
 export function HeroPortrait({ picture, alt, variant }: { picture: PublicHeroPicture | null; alt: string; variant: "hero" | "preview" }) {
   const light = useId();
   const hero = variant === "hero";
-  const style = picture?.style ?? "cutout";
+  // On the home page a file that cannot be loaded gives way to the built-in picture. The dashboard says so itself.
+  const img = useRef<HTMLImageElement>(null);
+  const [broken, setBroken] = useState<string | null>(null);
+  const url = picture?.url;
+  const shown = hero && url === broken ? null : picture;
+  const style = shown?.style ?? "cutout";
+  // The request may have failed before React was there to hear it.
+  useEffect(() => {
+    if (hero && url && img.current?.complete && img.current.naturalWidth === 0) setBroken(url);
+  }, [hero, url]);
   // In the hero the light arrives with the words. The picture does not wait, so it is painted early.
   const arrives = hero ? { "data-hero-fx": true, style: { opacity: 0 } } : null;
 
@@ -38,13 +49,15 @@ export function HeroPortrait({ picture, alt, variant }: { picture: PublicHeroPic
       </svg>
       <div data-hp-photo>
         <Image
-          src={picture?.url ?? builtIn}
+          ref={img}
+          onError={hero && shown ? () => setBroken(shown.url) : undefined}
+          src={shown?.url ?? builtIn}
           alt={alt}
           fill
           priority={hero}
           // `priority` preloads but no longer says how urgent it is (Next 15).
           fetchPriority={hero ? "high" : undefined}
-          unoptimized={/^(blob|data):/.test(picture?.url ?? "")}
+          unoptimized={/^(blob|data):/.test(shown?.url ?? "")}
           sizes={hero ? "(min-width: 1024px) 600px, 72vw" : "420px"}
         />
         {style === "framed" ? <span data-hp-grade aria-hidden="true" /> : null}
