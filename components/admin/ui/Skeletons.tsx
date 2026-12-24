@@ -423,7 +423,7 @@ export function SettingsSkeleton() {
       <Header title="w-40 lg:w-80" />
       <div className="flex min-w-0 flex-col gap-5">
         <div className="flex h-[45px] items-center gap-6 overflow-hidden border-b border-white/[.08]">
-          {["w-14", "w-24", "w-14", "w-9", "w-10", "w-16", "w-14"].map((width, i) => (
+          {["w-14", "w-9", "w-24", "w-14", "w-9", "w-10", "w-16", "w-14"].map((width, i) => (
             <Skeleton key={i} className={cx("h-2.5 flex-none", width, i === 0 && "ka-load-cta")} />
           ))}
         </div>

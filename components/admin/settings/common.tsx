@@ -88,7 +88,7 @@ export function SaveBar({
   state,
   children,
 }: {
-  state: { dirty: boolean; busy: boolean; loading: boolean; save: () => void; discard: () => void; loadLatest: () => void; failure: ApiError | null };
+  state: { dirty: boolean; /** Not ready to save yet, e.g. a file still on its way. */ blocked?: boolean; busy: boolean; loading: boolean; save: () => void; discard: () => void; loadLatest: () => void; failure: ApiError | null };
   children?: ReactNode;
 }) {
   const conflict = state.failure?.code === "conflict";
@@ -130,7 +130,7 @@ export function SaveBar({
             Discard
           </Button>
         )}
-        <Button onClick={state.save} loading={state.busy} disabled={!state.dirty}>
+        <Button onClick={state.save} loading={state.busy} disabled={!state.dirty || state.blocked}>
           Save changes
         </Button>
       </div>

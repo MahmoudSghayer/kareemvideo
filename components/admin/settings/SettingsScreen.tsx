@@ -1,17 +1,19 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
-import { PageHeader, Tabs, useUnsavedChangesGuard } from "@/components/admin/ui";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { PageHeader, Tabs, useSessionUploads, useUnsavedChangesGuard } from "@/components/admin/ui";
 import type { SettingsVersions } from "@/lib/content/settings";
 import type { TextCatalogGroup } from "@/lib/content/text-catalog";
 import type { SiteSettings } from "@/lib/content/types";
 import type { TabProps } from "./common";
 import { ContactTab, GeneralTab, NumbersTab } from "./GeneralTabs";
+import { HeroTab } from "./HeroTab";
 import { CraftsTab, ExperienceTab, SkillsTab } from "./ListTabs";
 import { TextsTab } from "./TextsTab";
 
 const TABS = [
   { id: "general", label: "General" },
+  { id: "hero", label: "Hero" },
   { id: "contact", label: "Contact & social" },
   { id: "numbers", label: "Numbers" },
   { id: "skills", label: "Skills" },
@@ -21,12 +23,27 @@ const TABS = [
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
-export function SettingsScreen({ settings, versions, catalog }: { settings: SiteSettings; versions: SettingsVersions; catalog: TextCatalogGroup[] }) {
-  const [current, setCurrent] = useState<TabId>("general");
+export function SettingsScreen({
+  settings,
+  versions,
+  catalog,
+  initialTab,
+}: {
+  settings: SiteSettings;
+  versions: SettingsVersions;
+  catalog: TextCatalogGroup[];
+  /** From `?tab=`; anything unknown opens General. */
+  initialTab?: string;
+}) {
+  const first = TABS.find((tab) => tab.id === initialTab)?.id ?? "general";
+  const [current, setCurrent] = useState<TabId>(first);
   // A tab is built on first visit (text boxes size themselves only when visible) and then kept.
-  const [visited, setVisited] = useState<TabId[]>(["general"]);
+  const [visited, setVisited] = useState<TabId[]>([first]);
   const [dirty, setDirty] = useState<Partial<Record<TabId, boolean>>>({});
-  useUnsavedChangesGuard(Object.values(dirty).some(Boolean));
+  // Files uploaded and not yet saved, deleted when the owner leaves without saving.
+  const uploads = useSessionUploads();
+  useUnsavedChangesGuard(Object.values(dirty).some(Boolean), { onDiscard: () => uploads.discardAll() });
+  useEffect(() => () => void uploads.discardAll(), [uploads]);
 
   const report = useMemo(
     () =>
@@ -45,6 +62,8 @@ export function SettingsScreen({ settings, versions, catalog }: { settings: Site
     switch (id) {
       case "general":
         return <GeneralTab {...props} />;
+      case "hero":
+        return <HeroTab onDirty={report.hero} uploads={uploads} />;
       case "contact":
         return <ContactTab {...props} />;
       case "numbers":
