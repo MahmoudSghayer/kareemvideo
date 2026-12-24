@@ -31,6 +31,7 @@ export const stayed = () => void (leaving = false);
 
 /** For a page load after which the screen is gone whatever is answered: the browser does not ask. */
 export const leaveWithoutAsking = () => void (leaving = true);
+export const isLeaving = () => leaving;
 
 export function useUnsavedChangesGuard(dirty: boolean, { onDiscard }: { onDiscard?: () => unknown } = {}) {
   const confirm = useConfirm();

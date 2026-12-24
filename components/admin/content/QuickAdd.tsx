@@ -3,6 +3,7 @@
 // Footage to draft card in one drop: upload each file, grab a frame for videos, create the cut.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isLeaving } from "@/components/admin/ui/use-unsaved-changes";
 import { Button, Icon, ProgressBar, useToast, useUploadLimits } from "@/components/admin/ui";
 import { api } from "@/lib/admin/api";
 import { cx } from "@/lib/admin/cx";
@@ -135,6 +136,7 @@ export function useQuickAdd({ only, onCreated }: { only?: Kind; onCreated: (item
   useEffect(() => {
     if (!busy) return;
     const warn = (event: BeforeUnloadEvent) => {
+      if (isLeaving()) return;
       event.preventDefault();
       event.returnValue = "";
     };
