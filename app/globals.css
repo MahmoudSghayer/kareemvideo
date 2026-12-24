@@ -753,8 +753,10 @@ html:not([lang="ar"]) [data-nf-lang="ar"], html[lang="ar"] [data-nf-lang="en"] {
 @media (prefers-reduced-motion: reduce) { [data-hp-photo], [data-hp-turn], [data-hp-run] { animation: none; } }
 
 /* ---------- the hero laid out around the picture ---------- */
-[data-hero-visual] { --w: min(600px, 42vw, 74svh); position: absolute; z-index: 1; right: 0; bottom: 0; width: var(--w); }
-[dir="rtl"] [data-hero-visual] { right: auto; left: 0; }
+/* Painted before the Arabic text is in, so nothing about its place may depend on that text: its side
+   comes from <html>, which is right from the start, and it hangs from the top. */
+[data-hero-visual] { --w: min(600px, 42vw, 74svh); position: absolute; z-index: 1; right: 0; top: calc(100svh - var(--w) * 16 / 13); width: var(--w); }
+html[dir="rtl"] [data-hero-visual] { right: auto; left: 0; }
 /* nothing to press stands on the picture: the buttons go under the words */
 #home[data-picture] [data-hero-row] { flex-direction: column; align-items: flex-start !important; gap: 26px !important; margin-top: 28px !important; }
 @media (min-width: 1024px) {
@@ -767,9 +769,12 @@ html:not([lang="ar"]) [data-nf-lang="ar"], html[lang="ar"] [data-nf-lang="en"] {
 @media (max-width: 1023px) {
   [data-hero-visual] {
     --w: min(72vw, max(210px, 100svh - 590px), 440px);
-    position: relative; right: auto; bottom: auto; align-self: flex-end; flex: none; margin-bottom: 14px;
+    position: relative; right: auto; top: auto; flex: none; margin: 0 0 14px auto;
   }
-  [dir="rtl"] [data-hero-visual] { left: auto; }
+  html[dir="rtl"] [data-hero-visual] { left: auto; margin: 0 auto 14px 0; }
+  /* the band stays at the top; the words take the middle of what is left */
+  #home[data-picture] { justify-content: flex-start !important; }
+  #home[data-picture] [data-hero-visual] + div { margin-block: auto !important; }
   [data-hero-visual] [data-hp] { aspect-ratio: 1; }
   [data-hero-visual] [data-hp="cutout"] img {
     object-fit: cover; object-position: 50% 0;
@@ -811,3 +816,11 @@ html:not([data-app]) #site bdi > [data-count]::after { content: attr(data-count)
 html[data-lang-pending] #site > :not([data-loader]) {
   opacity: 0 !important;
 }
+/* The hero's picture has no words in it, so it is painted at once: the two boxes around it stay, and
+   everything beside it is hidden. Spelled out, not :has(), which is re-checked on every change to the
+   page and held the Arabic text back. With the rings, the whole of <main> stays hidden. */
+html[data-lang-pending] #site > main:not([data-loader]) { opacity: 1 !important; } /* :not() to outweigh the rule above */
+html[data-lang-pending] #site > main > :not(#home[data-picture]),
+html[data-lang-pending] #home[data-picture] > :not([data-hero-visual]) { opacity: 0 !important; }
+/* the rings are not lit yet, and turning them costs the main thread the Arabic text is waiting for */
+html[data-lang-pending] :is([data-hp-turn], [data-hp-run]) { animation: none; }

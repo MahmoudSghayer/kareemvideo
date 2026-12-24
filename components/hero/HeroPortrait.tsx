@@ -42,6 +42,8 @@ export function HeroPortrait({ picture, alt, variant }: { picture: PublicHeroPic
           alt={alt}
           fill
           priority={hero}
+          // `priority` preloads but no longer says how urgent it is (Next 15).
+          fetchPriority={hero ? "high" : undefined}
           unoptimized={/^(blob|data):/.test(picture?.url ?? "")}
           sizes={hero ? "(min-width: 1024px) 600px, 72vw" : "420px"}
         />
