@@ -160,7 +160,10 @@ export function CutsSkeleton() {
         <Primary className="h-[46px] w-[166px] max-lg:hidden" />
       </div>
       <div className="flex flex-col gap-3.5">
-        <SectionRule />
+        {/* The section labels are hidden below the desktop layout. */}
+        <div className="max-lg:hidden">
+          <SectionRule />
+        </div>
         {times(4, (i) => (
           <Card key={i} className="h-[200px] justify-end gap-4 p-3 lg:h-[194px] lg:flex-row lg:items-center lg:justify-start lg:gap-6 lg:p-4">
             <Skeleton className="ka-load-soft hidden h-full w-[195px] !rounded-2xl lg:block" />
@@ -251,7 +254,7 @@ export function MediaSkeleton() {
         <div className="min-w-[200px] flex-1">
           <Pill className="h-12 w-full" />
         </div>
-        <Segments className="max-lg:w-full lg:w-[331px]" />
+        <Segments className="max-sm:w-full lg:w-[331px]" />
         <Pill className="h-12 w-[189px] lg:w-[182px]" />
         <Pill className="h-11 w-[111px]" />
       </div>

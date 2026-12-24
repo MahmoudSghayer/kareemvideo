@@ -22,14 +22,14 @@ export function PageHeader({ title, number, eyebrow, description, actions, back,
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end justify-between gap-5">
-        <div className="flex min-w-0 flex-col gap-2.5 max-lg:-mt-[72px] max-lg:min-h-11 max-lg:w-full max-lg:flex-col-reverse max-lg:items-center max-lg:justify-center max-lg:gap-1 max-lg:px-14 max-lg:text-center">
+        <div className="flex min-w-0 flex-col gap-2.5 max-lg:-mt-[72px] max-lg:min-h-11 max-lg:w-full max-lg:flex-col-reverse max-lg:items-center max-lg:justify-center max-lg:gap-1 max-lg:px-12 max-lg:text-center">
           {back && (
             <Link href={back.href} className="inline-flex min-h-9 w-fit items-center gap-2.5 text-[13.5px] text-body hover:text-ink max-lg:hidden">
               <Icon name="arrowLeft" size={16} />
               {back.label}
             </Link>
           )}
-          <span className="font-mono text-[11px] font-medium uppercase tracking-[.2em] text-mono max-lg:text-[10px]">
+          <span className="font-mono text-[11px] font-medium uppercase tracking-[.2em] text-mono max-lg:text-[10px] max-lg:tracking-[.1em]">
             {number && (
               <span className="max-lg:hidden">
                 <span className="text-orange">{number}</span> ——{" "}
