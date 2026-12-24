@@ -193,11 +193,14 @@ After any of these, check that `ADMIN_SETUP_TOKEN` is not set.
 - **No malware scanning** of uploaded files.
 - **No scheduled jobs.** Cleanup and pruning depend on activity.
 - **No backups** are made by the app.
-- **A known advisory in a build tool.** At the upgrade to Next.js 15.5 (checked 24 December 2026), `npm audit --omit=dev` reported only the `postcss` copy bundled inside `next`, which is used to build the site. The full `npm audit` also reports packages used for development. Run it again after changing dependencies.
+- **Known advisories left in place** (checked 24 December 2026). `npm audit` reports 6 findings (5 moderate, 1 high). `npm audit --omit=dev` reports 2 (1 moderate, 1 high): `next` and the `postcss` copy inside it, which is used to build the site. The other four are `drizzle-kit` and the `esbuild` packages under it; this project runs `drizzle-kit` only to generate migrations (`npm run db:generate`), and `scripts/migrate.ts` applies them without it. The only fix offered for either group is a breaking version change (`npm audit fix --force`: `next` 16, or a much older `drizzle-kit`), which was not taken. Run both commands again after changing dependencies.
+- **New releases are held back for about a week.** A bad release is usually caught within days, so on 24 December 2026 every version in `package-lock.json` had been public for more than a week. `npm ci` installs exactly what that file says. When adding or updating a package, pass a date about a week back: `npm install <name> --before=YYYY-MM-DD`.
 
 ## What could not be tested
 
 Nothing has been run against the real R2 service, a hosted database (including Supabase), Resend, Cloudflare or the production host. In particular these are untested there: that R2 honours the single-use upload condition and the signed headers, its CORS behaviour, a provider's certificate chain, the visitor address headers on Vercel, and mail delivery. The test suites use a local Postgres and a local S3 compatible server. The checks in [Setup](SETUP.md#after-the-first-deploy-six-checks) cover the main ones by hand.
+
+The registry signatures and provenance of the installed packages have not been checked either: `npm audit signatures` needs a host that could not be reached where the project was built. Run it once on your own machine after `npm ci`.
 
 To check again on the real services:
 

@@ -55,6 +55,8 @@ Install the dependencies:
 npm ci
 ```
 
+This installs exactly what `package-lock.json` says. When adding or updating a package, pass a date about a week back, `npm install <name> --before=YYYY-MM-DD`, so that very new releases are left out ([why](docs/SECURITY.md#limits-accepted-on-purpose)).
+
 Start the development server:
 
 ```bash
