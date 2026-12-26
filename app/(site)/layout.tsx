@@ -9,6 +9,7 @@ import { PointerFx } from "@/components/PointerFx";
 import { Parallax } from "@/components/Parallax";
 import { Cursor } from "@/components/Cursor";
 import { Loader } from "@/components/Loader";
+import { ContentSync } from "@/components/ContentSync";
 import { Nav } from "@/components/Nav";
 import { Footer } from "@/components/Footer";
 import { NoScript } from "@/components/NoScript";
@@ -38,7 +39,11 @@ export async function generateMetadata(_: object, parent: ResolvingMetadata): Pr
       images: images.openGraph?.images,
     },
     twitter: { card: "summary_large_image", title, description, images: images.twitter?.images },
-    other: social.email ? { "contact:email": social.email } : {},
+    // Replaces the root's `other` wholesale, so the Apple tag is repeated.
+    other: {
+      "apple-mobile-web-app-capable": "yes",
+      ...(social.email && { "contact:email": social.email }),
+    },
   };
 }
 
@@ -65,6 +70,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
                 <Parallax />
                 <Cursor />
                 <Loader />
+                <ContentSync />
                 <Nav hasDownloads={downloads.length > 0} />
                 {children}
                 <Footer />

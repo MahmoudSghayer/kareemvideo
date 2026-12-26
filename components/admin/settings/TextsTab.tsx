@@ -10,8 +10,8 @@ import { cleanOverrides, overrideCount, type Overrides } from "./model";
 
 const same = (value: Overrides) => value;
 
-export function TextsTab({ settings, onDirty, catalog }: TabProps & { catalog: TextCatalogGroup[] }) {
-  const state = useSettingsForm("textOverrides", settings.textOverrides, same, cleanOverrides, onDirty);
+export function TextsTab({ catalog, ...props }: TabProps & { catalog: TextCatalogGroup[] }) {
+  const state = useSettingsForm("textOverrides", props, same, cleanOverrides);
   const { form, setForm, error } = state;
   const [query, setQuery] = useState("");
   const [opened, setOpened] = useState<string[]>([]);

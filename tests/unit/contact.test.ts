@@ -2,6 +2,14 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { POST } from "@/app/api/contact/route";
 import { social } from "@/lib/site";
 
+const site = vi.hoisted(() => ({ email: "owner@example.test", full: false }));
+vi.mock("@/lib/content/rate-limit", () => ({
+  takeRateLimit: async () => ({ allowed: !site.full, retryAfterSeconds: site.full ? 60 : 0 }),
+}));
+vi.mock("@/lib/content/public", () => ({
+  getPublicSettings: async () => ({ social: { email: site.email } }),
+}));
+
 const sent: { subject: string; to: string[] }[] = [];
 
 beforeAll(() => {
@@ -183,5 +191,46 @@ describe("contact recipient", () => {
     expect(logged).toContain("You can only send");
     expect(logged).not.toContain("@");
     expect(JSON.stringify(result)).not.toContain("@");
+  });
+});
+
+describe("contact errors and the public address", () => {
+  afterEach(() => {
+    site.email = "owner@example.test";
+    site.full = false;
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      sent.push(JSON.parse(String(init.body)));
+      return new Response("{}");
+    });
+    vi.restoreAllMocks();
+  });
+  const failures = [
+    [502, async () => new Response("no", { status: 422 })],
+    [500, async () => Promise.reject(new Error("offline"))],
+  ] as const;
+
+  it.each(failures)("answers %i according to whether there is an address", async (status, send) => {
+    vi.stubGlobal("fetch", send);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await json(brief)).toEqual({
+      status,
+      json: { ok: false, error: "Could not send right now. Please email me directly." },
+    });
+    site.email = "";
+    expect(await json(brief)).toEqual({
+      status,
+      json: { ok: false, error: "Could not send right now. Please try again later." },
+    });
+  });
+
+  it("does the same when there have been too many messages", async () => {
+    site.full = true;
+    expect(await json(brief)).toEqual({
+      status: 429,
+      json: { ok: false, error: "Too many messages just now. Please try again later, or email me directly." },
+    });
+    site.email = "";
+    expect((await json(brief)).json.error).toBe("Too many messages just now. Please try again later.");
   });
 });

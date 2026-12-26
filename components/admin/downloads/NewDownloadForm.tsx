@@ -7,11 +7,13 @@ import { ErrorNote } from "@/components/admin/ui/Feedback";
 import { Field } from "@/components/admin/ui/Field";
 import { Input, Select } from "@/components/admin/ui/Input";
 import { Panel } from "@/components/admin/ui/Panel";
+import { useToast } from "@/components/admin/ui/Toast";
 import { api, isApiError, type ApiError } from "@/lib/admin/api";
 import type { CategoryDTO, DownloadDetailDTO } from "@/lib/content/types";
 
 export function NewDownloadForm({ categories }: { categories: CategoryDTO[] }) {
   const router = useRouter();
+  const toast = useToast();
   const [title, setTitle] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [error, setError] = useState<ApiError | null>(null);
@@ -28,6 +30,7 @@ export function NewDownloadForm({ categories }: { categories: CategoryDTO[] }) {
         title,
         categoryId: categoryId || null,
       });
+      toast.success("Draft created", download.title);
       router.push(`/admin/downloads/${download.id}`);
     } catch (cause) {
       setError(isApiError(cause) ? cause : null);

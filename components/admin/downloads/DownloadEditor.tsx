@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Icon } from "@/components/admin/icons";
+import { ActionBar } from "@/components/admin/ui/ActionBar";
 import { StateBadge } from "@/components/admin/ui/StateBadge";
 import { Breadcrumb } from "@/components/admin/shell/Breadcrumb";
 import {
@@ -147,6 +148,34 @@ export function DownloadEditor({ initial, categories: initialCategories }: { ini
   const blockers = publishBlockers(download);
   const refused = error?.code === "not_publishable" ? ((error.details.details as { reasons?: string[] } | undefined)?.reasons ?? error.details.reasons) : undefined;
   const category = categories.find((c) => c.id === download.categoryId);
+  // In the side panel on a wide screen, in the fixed bar below that. Arranged as in the cut editor:
+  // the main action comes last (Save once live, Publish on a draft).
+  const saveButton = (
+    <Button variant={published ? undefined : "secondary"} onClick={() => save()} loading={busy === "save"} disabled={!dirty || coverBusy || busy !== null}>
+      Save changes
+    </Button>
+  );
+  const publishButton = (
+    <Button
+      variant={published ? "secondary" : undefined}
+      onClick={() => save(published ? "draft" : "published")}
+      loading={busy === "publish"}
+      disabled={busy !== null || coverBusy || (!published && blockers.length > 0)}
+    >
+      {published ? "Unpublish" : "Publish"}
+    </Button>
+  );
+  const actions = published ? (
+    <>
+      {publishButton}
+      {saveButton}
+    </>
+  ) : (
+    <>
+      {saveButton}
+      {publishButton}
+    </>
+  );
   return (
     <>
       <Breadcrumb label={download.title} />
@@ -164,9 +193,14 @@ export function DownloadEditor({ initial, categories: initialCategories }: { ini
       />
 
       <EditorLayout
+        bar={
+          <ActionBar state={<StateBadge state={download.publicState} />} note={!published && blockers.length > 0 ? "Not ready to publish" : dirty ? "Unsaved changes" : undefined}>
+            {actions}
+          </ActionBar>
+        }
         side={
           <>
-            <Panel className="!gap-4 !p-5 sm:!p-6">
+            <Panel className="!gap-4 !p-5 sm:!p-6 max-xl:order-last">
               <div className="flex items-center justify-between gap-3">
                 <span className="font-mono text-[11px] font-medium uppercase tracking-[.2em] text-mono">Publish</span>
                 <span data-state={download.publicState} className="inline-flex">
@@ -216,17 +250,7 @@ export function DownloadEditor({ initial, categories: initialCategories }: { ini
               <p aria-live="polite" className="m-0 min-h-5 text-[12.5px] text-[#FFC15C]">
                 {dirty ? "Unsaved changes" : ""}
               </p>
-              <Button size="lg" onClick={() => save()} loading={busy === "save"} disabled={!dirty || coverBusy || busy !== null}>
-                Save changes
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={() => save(published ? "draft" : "published")}
-                loading={busy === "publish"}
-                disabled={busy !== null || coverBusy || (!published && blockers.length > 0)}
-              >
-                {published ? "Unpublish" : "Publish"}
-              </Button>
+              <div className="flex flex-wrap gap-2.5 max-xl:hidden [&>button]:flex-1">{actions}</div>
               {error && !error.fields && <ErrorNote error={Array.isArray(refused) ? { message: refused.join(" ") } : error} />}
               {error?.fields && <p role="alert" className="m-0 text-[13px] text-danger">Some fields need attention.</p>}
             </Panel>

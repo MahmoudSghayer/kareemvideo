@@ -51,6 +51,20 @@ export async function findPublicFile(fileId: string): Promise<PublicFile | null>
   return { fileId, downloadId: row.downloadId, asset: row.asset };
 }
 
+/** The public page a file is offered on, even when the file itself can no longer be served. */
+export async function findDownloadPageSlug(fileId: string): Promise<string | null> {
+  const [row] = await getDb()
+    .select({ slug: downloads.slug, status: downloads.status, categoryVisible: categories.isVisible })
+    .from(downloadFiles)
+    .innerJoin(downloadVersions, eq(downloadVersions.id, downloadFiles.versionId))
+    .innerJoin(downloads, eq(downloads.id, downloadVersions.downloadId))
+    .leftJoin(categories, eq(categories.id, downloads.categoryId))
+    .where(eq(downloadFiles.id, fileId));
+  if (!row) return null;
+  const category = row.categoryVisible === null ? null : { isVisible: row.categoryVisible };
+  return isPubliclyVisible(row.status, category) ? row.slug : null;
+}
+
 /** Statistics only: never lets a failure stop the download. */
 export async function recordDownload({ fileId, downloadId }: PublicFile): Promise<void> {
   try {

@@ -33,6 +33,16 @@ export function Loader() {
     const pctEl = pctRef.current;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+    // So slow that the stylesheet's failsafe has already uncovered the page (globals.css): keep it
+    // as it is rather than covering it again.
+    if (loader && getComputedStyle(loader).visibility === "hidden") {
+      loader.style.display = "none";
+      loaderSignal.fire();
+      return;
+    }
+    // The app is in charge from here; this calls the failsafe off.
+    document.documentElement.setAttribute("data-app", "");
+
     const done = () => {
       if (loader) {
         loader.style.transition =
@@ -103,12 +113,13 @@ export function Loader() {
           ...mono,
           fontSize: 11,
           letterSpacing: ".18em",
-          color: "#6B7079",
+          color: "#7A7F89",
         }}
       >
         <span style={{ color: "#FF6A2C" }}>●</span> REC &nbsp;·&nbsp; INGESTING FOOTAGE
       </div>
       <div
+        dir="ltr"
         style={{
           position: "absolute",
           top: 26,
@@ -116,7 +127,7 @@ export function Loader() {
           ...mono,
           fontSize: 11,
           letterSpacing: ".18em",
-          color: "#6B7079",
+          color: "#7A7F89",
         }}
       >
         24.00 FPS

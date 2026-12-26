@@ -48,7 +48,7 @@ export function ScreenshotsPanel({ download, uploads, mutate }: { download: Down
       }
     >
       <MultiUploadField
-        label="The first one leads the gallery on the download page."
+        label="Shown on the download page in this order, after the cover if there is one."
         purpose="screenshot"
         value={shots}
         onChange={change}

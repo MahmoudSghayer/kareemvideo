@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { localized } from "@/components/util/inLang";
 import { useLang } from "@/providers/LangProvider";
 import { Reveal } from "@/components/util/Reveal";
 import { SectionTag } from "@/components/util/SectionTag";
@@ -39,7 +40,7 @@ export function Work({
   const chips = categories
     .map((c) => ({
       id: c.id,
-      name: (lang === "ar" && c.nameAr) || c.name,
+      name: localized(lang, c.name, c.nameAr),
       count: items.filter((i) => i.categoryId === c.id).length,
     }))
     .filter((c) => c.count > 0);
@@ -181,7 +182,7 @@ export function Work({
                 onClick={() => setFilter(c.id)}
               >
                 {c.name}
-                <span>{c.count}</span>
+                <span data-count>{c.count}</span>
               </button>
             ))}
           </div>

@@ -91,6 +91,20 @@ const idList = (max: number) =>
 
 export const reorderSchema = z.object({ ids: idList(MAX_REORDER_IDS) });
 
+// Site media
+/** What `site_media.options` holds for the hero slot. */
+export const heroOptionsSchema = z.object({
+  visual: z.enum(["picture", "rings"]),
+  style: z.enum(["cutout", "framed"]),
+});
+/** States the whole slot. `baseUpdatedAt` is the `updatedAt` the sender loaded, null before any save. */
+export const heroUpdateSchema = heroOptionsSchema.extend({
+  assetId: id.nullable(),
+  baseUpdatedAt: z.string().max(40).nullable().optional(),
+});
+export type HeroOptions = z.output<typeof heroOptionsSchema>;
+export type HeroUpdate = z.output<typeof heroUpdateSchema>;
+
 // Categories
 export const categoryCreateSchema = z.object({
   scope,
@@ -257,6 +271,8 @@ const scene = z
   .object({
     id: slugSchema,
     period: requiredText(40),
+    // Absent or "" shows `period` in Arabic too.
+    periodAr: text(40).optional(),
     tone: z.enum(["orange", "teal", "grey"]),
     title: localized(140),
     subtitle: localized(200).nullable(),

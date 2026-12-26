@@ -116,3 +116,9 @@ describe("database TLS", () => {
     expect(received).toEqual([]);
   });
 });
+
+describe("database client", () => {
+  it("never pipelines, which Supabase's transaction pooler cannot take", () => {
+    expect(connectionOptions("postgres://u:p@db.example.com/x").max_pipeline).toBe(1);
+  });
+});

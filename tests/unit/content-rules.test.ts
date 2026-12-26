@@ -85,12 +85,19 @@ describe("subset reorder", () => {
 describe("text catalogue", () => {
   const keys = getTextCatalog().flatMap((g) => g.keys.map((k) => k.key));
 
-  it("lists every dictionary key except the structured ones, once", () => {
-    const expected = Object.keys(en).filter((k) => !/^(svc\d+_|craft_|exp\d+_)/.test(k));
+  it("lists every dictionary key except the structured and fixed ones, once", () => {
+    const expected = Object.keys(en).filter((k) => !/^(svc\d+_|craft_|exp\d+_|nf_)/.test(k));
     expect([...keys].sort()).toEqual(expected.sort());
     expect(keys).toContain("exp_h");
     expect(keys).not.toContain("exp1_t");
     expect(keys).not.toContain("craft_1");
+  });
+
+  it("leaves the missing-page texts out of what the owner can override", () => {
+    expect(isOverridableKey("nf_h1")).toBe(false);
+    expect(repairSetting("textOverrides", { nf_p: { en: "Mine" }, hero_l1: { en: "A" } })).toEqual({
+      hero_l1: { en: "A" },
+    });
   });
 
   it("groups with labels, unknown prefixes under Other", () => {

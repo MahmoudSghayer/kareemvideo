@@ -10,6 +10,7 @@ import { StorageNotConfiguredError } from "@/lib/storage/errors";
 import { readLimitedText } from "./body";
 import { describeError } from "./describe-error";
 import { HttpError } from "./errors";
+import { fieldErrors } from "./field-errors";
 import { isSameOrigin } from "./request";
 
 export { HttpError };
@@ -24,7 +25,7 @@ export interface AdminRouteContext<P> extends PublicRouteContext<P> {
   session: AdminSession;
 }
 
-type RouteHandler<P> = (req: NextRequest, context: { params: P }) => Promise<Response>;
+type RouteHandler<P> = (req: NextRequest, context: { params: Promise<P> }) => Promise<Response>;
 
 export function ok<T>(data: T): NextResponse {
   return NextResponse.json({ ok: true, data: data ?? {} });
@@ -43,15 +44,6 @@ function errorResponse(error: HttpError): NextResponse {
     },
     { status: error.status, headers: error.options.headers },
   );
-}
-
-function fieldErrors(error: ZodError): Record<string, string[]> {
-  const fields: Record<string, string[]> = {};
-  for (const issue of error.issues) {
-    const key = issue.path.map(String).join(".") || "_";
-    (fields[key] ??= []).push(issue.message);
-  }
-  return fields;
 }
 
 function toHttpError(error: unknown): HttpError {
@@ -93,7 +85,7 @@ function wrap<P>(
           throw new HttpError(403, "bad_origin", "Cross-origin request refused.");
         }
       }
-      const result = await handler(req, context);
+      const result = await handler(req, { params: await context?.params });
       response = result instanceof Response ? result : ok(result);
     } catch (error) {
       if (isFrameworkSignal(error)) throw error;
@@ -122,7 +114,7 @@ export function adminRoute<P = Record<string, string>>(
     if (!session) throw new HttpError(401, "unauthenticated", "Sign in to continue.");
     // Here rather than in a layout, which does not run again on client-side navigation.
     await runDeferredCleanup();
-    return handler(req, { params: context?.params, session });
+    return handler(req, { params: context.params, session });
   });
 }
 

@@ -164,6 +164,21 @@ export function PortfolioManager({
     { label: "Upload files", icon: "upload" as const, onSelect: quick.browse },
   ];
 
+  // The phone's nudge towards a missing preview. It follows the first group of cuts rather than
+  // leading it: the loading outline cannot know whether it will be there.
+  const nudge = missing[0] && !filtered && (
+    <div className="flex items-center gap-3.5 rounded-[26px] bg-gradient-to-r from-orange/[.18] via-orange/[.06] to-teal/[.08] p-2.5 pr-3 lg:hidden">
+      <Thumb item={missing[0]} className="h-[54px] w-[54px] rounded-2xl" />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-[14.5px] font-semibold text-ink">{missing[0].title}</span>
+        <span className="text-[13px] text-body">{missing.length > 1 ? `No preview image · ${missing.length - 1} more` : "No preview image yet"}</span>
+      </span>
+      <Button size="sm" onClick={() => cover.pick(missing[0]!)} loading={cover.busy[missing[0].id] !== undefined}>
+        Add image
+      </Button>
+    </div>
+  );
+
   return (
     <>
       <PageHeader
@@ -272,19 +287,6 @@ export function PortfolioManager({
         <>
           {filtered && shown.length > 1 && <p className="m-0 -mb-3 text-[13px] text-mono">Filtered view: dragging changes the order among the cuts shown.</p>}
 
-          {missing[0] && !filtered && (
-            <div className="flex items-center gap-3.5 rounded-[26px] bg-gradient-to-r from-orange/[.18] via-orange/[.06] to-teal/[.08] p-2.5 pr-3 lg:hidden">
-              <Thumb item={missing[0]} className="h-[54px] w-[54px] rounded-2xl" />
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate text-[14.5px] font-semibold text-ink">{missing[0].title}</span>
-                <span className="text-[13px] text-body">{missing.length > 1 ? `No preview image · ${missing.length - 1} more` : "No preview image yet"}</span>
-              </span>
-              <Button size="sm" onClick={() => cover.pick(missing[0]!)} loading={cover.busy[missing[0].id] !== undefined}>
-                Add image
-              </Button>
-            </div>
-          )}
-
           {featured.length > 0 && (
             <section aria-label="Featured cuts" className="flex flex-col gap-3.5">
               <SectionLabel className="max-lg:hidden">Featured — shown first, full width</SectionLabel>
@@ -297,6 +299,8 @@ export function PortfolioManager({
               />
             </section>
           )}
+
+          {featured.length > 0 && nudge}
 
           {rest.length > 0 && (
             <section aria-label="Other cuts" className="flex flex-col gap-3.5">
@@ -317,6 +321,8 @@ export function PortfolioManager({
               </div>
             </section>
           )}
+
+          {featured.length === 0 && nudge}
         </>
       )}
 

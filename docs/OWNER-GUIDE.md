@@ -2,7 +2,7 @@
 
 How to change your website yourself. Everything happens in the **studio**, the private part of the site at `/admin` (for example `kareem.video/admin`). Words in **bold** are the words you will see on screen.
 
-Changes you save go to the public site straight away. If a page still looks old, wait a minute and reload it twice.
+Changes you save go to the public site straight away. A page of your site that is open in the same browser updates by itself a moment after you save. On another device or browser, reload the page.
 
 ## Signing in and locking
 
@@ -11,7 +11,11 @@ Changes you save go to the public site straight away. If a page still looks old,
 
 To leave, press **Lock** (at the bottom of the menu, or on the **Security** page). Do this on any computer that is not yours. You are also signed out after 24 hours without using the studio, and after 7 days in any case. If a form has unsaved changes, the studio asks before throwing them away.
 
+If you are signed out while a screen is open, a **Session ended** box appears over it. Type your access code and press **Unlock studio**: what you typed is still there, and you save again. If an upload was interrupted, start it again. **Go to the sign-in page** leaves the screen instead, without what you typed.
+
 On a phone, the menu is behind the menu button at the top left. **View site** in the menu opens your public site.
+
+A screen may show its outline for a moment while it loads. There is nothing to do.
 
 ## The four words that tell you what visitors see
 
@@ -28,11 +32,13 @@ One thing to know: pictures and videos are stored at public addresses as soon as
 
 Visitors switch language on the site, and their browser remembers the choice. To send someone the Arabic version, add `?lang=ar` to the address, for example `kareem.video/?lang=ar` or `kareem.video/downloads?lang=ar`. `?lang=en` does the same for English.
 
+Where you leave an Arabic box empty for something you wrote, the Arabic page shows your English text, and it reads correctly there.
+
 ## The first page: Overview
 
-**Overview** shows how many cuts, downloads and files you have, what was edited and uploaded lately, and how often things were downloaded. If something is wrong with the database or file storage it says so, with **Check in Security**. If cuts are missing a preview image it offers **Add it** or **Add them**.
+**Overview** shows how many cuts, downloads and files you have, what was edited and uploaded lately, and how often things were downloaded. If something is wrong with the database or file storage it says so, with **Check in Security**. If cuts are missing a preview image it offers **Add it** or **Add them**. If published downloads have no files, it says so, and **Show it** or **Show them** lists exactly those.
 
-The buttons at the top are **New cut**, **New download** and **Upload media**.
+The buttons at the top are **New cut**, **New download** and **Upload video**.
 
 ## Adding a cut
 
@@ -56,6 +62,8 @@ By hand: press **New cut**.
 
 For a cut that is already live, press **Save changes**. **Unpublish** takes it off the site without deleting it.
 
+On a phone or tablet, the state of the cut or download you are editing and its two main buttons stay in a bar at the bottom of the screen. On a touch screen the bar moves out of the way while you type.
+
 Videos can be MP4, WEBM, MOV or M4V, up to 2 GB; MP4 plays in the most browsers. Pictures can be JPG, PNG, WEBP, AVIF or GIF, up to 25 MB. Keep the page open until uploads finish.
 
 **Delete this cut** removes the card and deletes its video or picture. This cannot be undone.
@@ -75,7 +83,7 @@ The **Videos** and **Images** pages show the same cuts by their files. There you
 
 **Categories** has two lists: **Featured Cuts** and **Downloads**. Visitors use them as filter buttons. A category's button shows only when something in it is on the site, and the buttons for cuts appear when at least two categories have something.
 
-- **New category**: give it a **Name**, and if you like an **Arabic name**, then **Create category**.
+- **New category**: give it a **Name**, and if you like an **Arabic name**, then **Create category**. Two categories for cuts, or two for downloads, cannot have the same name.
 - Drag categories to set the order of the buttons.
 - Open a category to **Add cuts…** or **Add downloads…**, or **Remove from category**. An item has one category.
 - **Shown on site** switched off hides the category and everything published in it. Those items read **Hidden**. Switch it on to bring them back.
@@ -109,9 +117,9 @@ Press **New version**, check the **Version** number, write **What changed**, and
 ### Cover, screenshots, words and links
 
 - **Picture on the card** is the cover. Without one the site draws a poster from the file type.
-- **Screenshots**: up to 12; the first one leads. Drag to reorder. Changes to screenshots are saved at once.
+- **Screenshots**: up to 12, shown on the download page in your order, after the cover if there is one. Drag to reorder. Changes to screenshots are saved at once.
 - **Title**, **File type**, **Short summary**, **Description** and **Tags** describe it.
-- Under **Links**, **Docs** and **GitHub** add buttons to other pages. Use full addresses starting with `https://`.
+- Under **Links**, **Docs** and **GitHub** add buttons to other pages. Use full addresses starting with `https://`. Empty a box to remove its button.
 - **Featured** gives it a wide card at the top of the Downloads page. The home page shows up to three downloads as soon as any is live: featured ones first, then the newest.
 
 Press **Save changes**, then **Publish**. If **Publish** is greyed out, the line **Before you can publish:** says why. **View page** opens the live page.
@@ -120,9 +128,13 @@ Press **Save changes**, then **Publish**. If **Publish** is greyed out, the line
 
 The buttons above the list filter it: **All**, **Live**, **Drafts** and **Hidden**, plus **No files yet** when a published download has no file.
 
+### When a visitor cannot download
+
+The visitor stays on your Downloads page and reads why: **Too many downloads right now, try again in a minute**, **This file is no longer available** or **Downloads are unavailable right now**. If the last one keeps appearing, tell your developer.
+
 ## Files
 
-**Files** lists everything stored for your site, and where each thing is used. You cannot delete a file that is in use; change the cut, download or client that uses it.
+**Files** lists everything stored for your site, and where each thing is used. You cannot delete a file that is in use; change the cut, download, client or **Hero** tab that uses it (the hero's picture is listed as used by **Hero picture**).
 
 - **Unused** means nothing on the site uses it, for example an upload you did not save. **Delete unused** removes them (files uploaded in the last hour are kept). Unused files are also removed by themselves after two days, when you next open the Overview.
 - **Broken** means the stored file no longer matches what you uploaded, so it has been taken off the site. You will see **This file changed after it was uploaded and was taken off the site. Upload it again.** Press **Replace** and upload it again. If this happens and you did nothing, tell your developer.
@@ -133,22 +145,45 @@ The buttons above the list filter it: **All**, **Live**, **Drafts** and **Hidden
 
 Each tab saves on its own with **Save changes**; **Discard** throws away what you have not saved.
 
+If you have the studio open twice (two tabs, or a phone and a computer) and save the same tab in one of them, the other cannot save over it: it says **This tab was changed somewhere else since you opened it.** Press **Load the latest**, then make your change again; what you had typed there is replaced.
+
+After you save in one tab, Back or Forward in the other loads the screen again, so that its list is current. That once, the page starts at the top.
+
+To take a contact button or link off your site, empty its box and save. This works for the email address, WhatsApp, each social button and the Behance profile link. With no email address shown, the contact form stops asking visitors to email you when something goes wrong.
+
 | Tab | What you change there |
 | --- | --- |
 | **General** | **Available for work** (the green badge and the availability notices, including the words after your location in the contact section), the **Behance profile link** behind the view-archive link, **Show download counts on the site**, and the **Search title** and **Search description** that search engines show. |
-| **Contact & social** | The email address, WhatsApp link and number, and the Behance, Instagram, TikTok and LinkedIn buttons. Changing the email here changes what the page shows, not where the contact form's messages arrive. To change that, ask your developer: it is a hosting setting (`CONTACT_INBOX`), with no code change. |
+| **Hero** | The picture of you, or the 3D rings, for the top of the home page. See below. |
+| **Contact & social** | The email address, WhatsApp link and number, and the Behance, Instagram, TikTok and LinkedIn buttons. Changing the email here changes what the page shows, not where the contact form's messages arrive. To change that, ask your developer: it is a hosting setting (`CONTACT_INBOX`), with no code change. The project type in those messages is in English, even from an Arabic visitor. |
 | **Numbers** | The four counters in the About section. |
 | **Skills** | The skill bars (**Add a skill**) and the list of AI tools. |
 | **Crafts** | The craft chips (**Add a craft**), in English and Arabic. |
-| **Experience** | The timeline scenes (**Add a scene**): period, colour, layout, titles and text. |
-| **Site texts** | Almost every other word on the site, in English and Arabic. Search for the words you want to change, type your version, and save. **Reset** goes back to the original. An empty Arabic box shows your English if you wrote one, or else the original Arabic. |
+| **Experience** | The timeline scenes (**Add a scene**): period, colour, layout, titles and text. **Period** has an English and an Arabic box; an empty Arabic box shows the English period. Scenes you saved before the Arabic box existed show the English period until you type the Arabic one once and save. |
+| **Site texts** | Almost every other word on the site, in English and Arabic. Search for the words you want to change, type your version, and save. **Reset** goes back to the original. An empty Arabic box shows your English if you wrote one, or else the original Arabic. The words on the "Scene missing" page, shown for a wrong address, are fixed. |
+
+### The Hero tab
+
+**What the hero shows** is either **Your picture** or **3D rings**. To start with it is your picture: a built-in one that came with the site.
+
+Visitors see you standing in the page's light, with thin rings behind you. On a computer, and on a phone held sideways, the picture is beside the headline; on upright phones and tablets it is a band above it, showing your head and chest, and on phones your introduction then comes after the two buttons. **3D rings** shows the moving 3D object in its place.
+
+- **Upload your own** with **Upload image**, or drop or paste it (JPG, PNG, WebP or AVIF). Best is a cut-out of you on a transparent background, PNG or WebP, at least 1600 px tall. An ordinary photo works too, with the **Framed** look; take one from the chest up, because a full-length photo leaves you small, mostly on phones.
+- The studio tells you, before you save, when a picture is **small** (longer side under 800 px: it will look soft), **wide** (wider than tall by more than a quarter: it will show small or cropped), or has a solid background under **Cut-out**. You can still save it. A picture under 200 px on its longer side is refused.
+- **The look** is for your own picture. **Cut-out** is for a transparent background: you stand free in the light. **Framed** puts an ordinary photo in a soft-edged shape in the page's colours. The studio picks one from the file you choose; you can change it. If you choose Cut-out for a picture with a solid background, it may tell you so. The built-in picture is always a cut-out.
+- **Preview** draws your picture the same way the home page does, before you save. It is a small scene, so the placing on the page differs.
+- **Replace** puts another picture in its place; **Remove** goes back to the built-in one. Either takes effect when you press **Save changes**, and the old file is then deleted.
+- If the preview says your picture could not be loaded and reloading the page does not help, its file is no longer in storage. Upload it again with **Replace**, or press **Remove**, then **Save changes**. Meanwhile the home page shows the built-in picture.
+- Choosing **3D rings** deletes nothing: your picture is kept for when you switch back.
+
+If the tab was saved somewhere else since you opened it, the save is refused, as in the other tabs: press **Load the latest** and make your change again.
 
 ## Security
 
 - **Change access code**: enter **Current code**, **New code** and **Confirm new code**, then **Update access code**. A code needs at least 8 characters, or 10 if it is only numbers. A sentence you can remember is best. Every other device is signed out.
 - **Signed-in devices**: each browser that is signed in. **Revoke** signs one out. **Sign out everywhere else** keeps only this one. Use it if you left the studio open somewhere.
 - **Sign-in attempts**: who tried, when and from which address. **Wrong code** entries you do not recognise mean someone is guessing; a long code keeps you safe.
-- **System status**: **All good** means the database and file storage answer. If it says **Needs attention**, send your developer a picture of that card. **Setup token** should read **Closed**.
+- **System status**: **All good** means the database and file storage answer and the site can tell visitors apart. If it says **Needs attention**, send your developer a picture of that card. **Setup token** should read **Closed**.
 
 ## When you are locked out
 

@@ -56,7 +56,7 @@ export async function loadHealth(): Promise<HealthDTO> {
     db,
     storage,
     setupTokenPresent: getSetupToken() !== null,
-    clientAddress: clientIp(headers()) === UNKNOWN_ADDRESS ? "unknown" : "seen",
+    clientAddress: clientIp(await headers()) === UNKNOWN_ADDRESS ? "unknown" : "seen",
     uploadLimits: getUploadLimits(),
   };
 }

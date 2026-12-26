@@ -103,6 +103,7 @@ const DEFAULTS: Partial<Record<UploadPurpose, DownscaleOptions>> = {
   cover: { maxEdge: 2560 },
   screenshot: { maxEdge: 2560 },
   "client-logo": { maxEdge: 800 },
+  "hero-picture": { maxEdge: 2560 },
   "portfolio-image": { maxEdge: 3840, quality: 0.9 },
 };
 

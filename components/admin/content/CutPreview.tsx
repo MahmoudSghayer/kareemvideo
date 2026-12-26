@@ -3,7 +3,7 @@
 // The public card, drawn by the public component from the form's unsaved values. It is laid out at
 // the width it has on the site and scaled down to the column, so type, wrapping and crop all match.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon, Panel } from "@/components/admin/ui";
 import { ProjectCard, type ProjectCardData } from "@/components/work/ProjectCard";
 import { cx } from "@/lib/admin/cx";
@@ -38,7 +38,9 @@ function Scaled({ card }: { card: LaidOutCard<ProjectCardData> }) {
   const featured = card.variant === "feature";
   const [size, setSize] = useState({ width: 0, scale: 1, height: 0 });
 
-  useEffect(() => {
+  // Before paint: unmeasured, the card is drawn at full size over the column for a frame.
+  // (Client only, as the editor loads this file with ssr: false.)
+  useLayoutEffect(() => {
     const measure = () => {
       const available = frame.current?.clientWidth ?? 0;
       if (!available) return;

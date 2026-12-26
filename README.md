@@ -7,16 +7,16 @@ The website of Kareem Anis, a video editor and colorist, at `https://kareem.vide
 | Part | Address | What it does |
 | --- | --- | --- |
 | Portfolio | `/` | The animated one-page site in English and Arabic (the visitor's choice is remembered, and `?lang=ar` or `?lang=en` on a public address selects one): featured cuts that open in a viewer (a cut's own address is `/#cut=<slug>`), services, clients and a contact form. It is drawn from the database, and from built-in content when there is no database. |
-| Downloads | `/downloads`, `/downloads/<slug>` | Tools, presets and packs with versions, several files per version and screenshots. Files are handed out through `/api/downloads/file/<fileId>`, which redirects to a short-lived signed link. The home page shows up to three of them, featured first and then newest, once any is public. |
+| Downloads | `/downloads`, `/downloads/<slug>` | Tools, presets and packs with versions, several files per version and screenshots. Files are handed out through `/api/downloads/file/<fileId>`, which redirects to a short-lived signed link; a visitor whose download is refused is sent back to the page, which says why. The home page shows up to three of them, featured first and then newest, once any is public. |
 | Owner dashboard | `/admin` | One owner, one access code, no email sign-in. Sections: Overview, Portfolio, Videos, Images, Categories, Services, Clients, Downloads, Files, Site settings, Security. |
 
 If you are the site's owner, read the [owner guide](docs/OWNER-GUIDE.md).
 
 ## Stack
 
-- Next.js 14.2 (App Router, plus `pages/500.tsx`), React 18, TypeScript in strict mode. `@/` is an alias for the repository root.
+- Next.js 15.5 (App Router, plus `pages/500.tsx`), React 19, TypeScript in strict mode. `@/` is an alias for the repository root.
 - Framer Motion, Lenis, Three.js and Tailwind CSS 3 for the interface.
-- Postgres through Drizzle ORM and `postgres` (postgres-js). Migrations are generated with `drizzle-kit`.
+- Postgres 14 or newer (developed and tested on 16) through Drizzle ORM and `postgres` (postgres-js). Migrations are generated with `drizzle-kit`.
 - Cloudflare R2 through the AWS S3 SDK.
 - Zod for input validation, Vitest for tests.
 - Resend's HTTP API for the contact form.
@@ -26,8 +26,9 @@ If you are the site's owner, read the [owner guide](docs/OWNER-GUIDE.md).
 
 | Path | Contents |
 | --- | --- |
-| `app/(site)/` | The public pages. |
-| `app/admin/` | The dashboard screens, sign-in and first-time setup. |
+| `app/(site)/` | The public pages, including the screen for a missing item. |
+| `app/not-found.tsx` | The screen for an address that matches no page. |
+| `app/admin/` | The dashboard screens, sign-in and first-time setup. `app/admin/(dashboard)/` holds one folder per section, each with a `loading.tsx`; the Overview is in `(overview)/`, and the two lists with editors under them are in `portfolio/(list)/` and `downloads/(list)/`. |
 | `app/api/admin/` | The dashboard API. |
 | `app/api/downloads/`, `app/api/contact/` | The public API routes. |
 | `pages/500.tsx` | The "Dropped frame" screen shown when a server render fails. |
@@ -42,17 +43,19 @@ If you are the site's owner, read the [owner guide](docs/OWNER-GUIDE.md).
 | `scripts/` | Command line tools: migrate, seed, set the access code, apply CORS, generate brand assets, and clear cached content before a build. |
 | `tests/` | Unit, integration and HTTP test suites. |
 | `middleware.ts` | Turns away requests to `/admin` and `/api/admin` that carry no session cookie. |
-| `next.config.mjs` | Security headers, content security policy and image settings. |
+| `next.config.mjs` | Security headers, content security policy, image and page cache settings. |
 
 ## Running it locally
 
-Use Node.js 22. The project was developed and tested on it, and `package.json` declares no required version. The installed test runner (Vitest) needs 22.12 or newer on the 22 line (it also accepts 24, and 26 or newer); Next.js accepts 18.17 or newer.
+Use Node.js 22. The project was developed and tested on it, and `package.json` declares no required version. The installed test runner (Vitest) needs 22.12 or newer on the 22 line (it also accepts 24, and 26 or newer); Next.js itself accepts 18.18 or newer.
 
 Install the dependencies:
 
 ```bash
 npm ci
 ```
+
+This installs exactly what `package-lock.json` says. When adding or updating a package, pass a date about a week back, `npm install <name> --before=YYYY-MM-DD`, so that very new releases are left out ([why](docs/SECURITY.md#limits-accepted-on-purpose)).
 
 Start the development server:
 
@@ -62,11 +65,11 @@ npm run dev
 
 ### Without a database
 
-No environment variables are needed. The public site shows its built-in content at `http://localhost:3000`, `/admin/login` shows "Not connected yet", and the contact form answers "Email service not configured." until `RESEND_API_KEY` is set. The first run downloads the fonts from Google Fonts, so it needs network access.
+No environment variables are needed. The public site shows its built-in content at `http://localhost:3000`, `/admin/login` shows "Not connected yet", and sending the contact form fails until `RESEND_API_KEY` is set (the API answers "Email service not configured."; the form shows "Could not send right now. Please email me directly.", or "Could not send right now. Please try again later." when the site shows no email address). The first run downloads the fonts from Google Fonts, so it needs network access.
 
 ### Adding a database
 
-1. Create an empty Postgres database on your machine.
+1. Create an empty Postgres database (version 14 or newer) on your machine.
 2. Copy the example environment file:
 
 ```bash
@@ -110,7 +113,7 @@ This replaces the CORS rules on both buckets, so do not point it at production b
 
 Set them in the host's settings for production and in `.env.local` for local work. [.env.example](.env.example) lists them all with comments. [docs/SETUP.md](docs/SETUP.md#4-set-the-variables-in-vercel) says where each value comes from.
 
-"Storage" below means the group that switches file storage on. If any one of its required values is missing, storage is off: uploads are refused, download links answer "Downloads are not available right now." and uploaded media is not served.
+"Storage" below means the group that switches file storage on. If any one of its required values is missing, storage is off: uploads are refused, downloads are refused (the API answers "Downloads are not available right now."; a visitor's page says "Downloads are unavailable right now") and uploaded media is not served.
 
 | Name | Required | What it is for | Without it |
 | --- | --- | --- | --- |
@@ -131,7 +134,7 @@ Set them in the host's settings for production and in `.env.local` for local wor
 | `UPLOAD_MAX_VIDEO_MB` | Optional | Largest portfolio video. | 2048. |
 | `UPLOAD_MAX_DOWNLOAD_MB` | Optional | Largest download file. | 5120. |
 | `TRUST_PROXY_HEADERS` | Only when self-hosting behind a proxy | `1` reads visitor addresses from proxy headers. | Off Vercel, visitor addresses are unknown: per-address limits are skipped and only the site-wide ones apply ([Security](docs/SECURITY.md#lockout)). |
-| `RESEND_API_KEY` | For the contact form | Sends the form's messages through Resend. | The form answers "Email service not configured." |
+| `RESEND_API_KEY` | For the contact form | Sends the form's messages through Resend. | Messages cannot be sent: the API answers "Email service not configured." and the form says it could not send. |
 | `CONTACT_INBOX` | Optional | One email address that receives contact form messages. It does not change the email shown on the site. Until the sending domain is verified in Resend it must be the Resend account's own address. | The inbox written in `lib/site.ts`. A malformed value is ignored the same way, with a warning in the server log. |
 
 The code also reads `NODE_ENV`, `NEXT_PHASE`, `VERCEL` and `VERCEL_ENV`. Next.js and Vercel set these; do not set them yourself. On Vercel, "Automatically expose System Environment Variables" must be on, or `VERCEL` and `VERCEL_ENV` are missing.

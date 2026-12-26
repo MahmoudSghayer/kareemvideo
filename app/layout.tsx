@@ -58,6 +58,8 @@ export const metadata: Metadata = {
     title: "Kareem Anis — Video Editor & Colorist",
     description,
   },
+  // Next 15 renders appleWebApp.capable as "mobile-web-app-capable" only; older iOS reads this name.
+  other: { "apple-mobile-web-app-capable": "yes" },
 };
 
 export const viewport: Viewport = {

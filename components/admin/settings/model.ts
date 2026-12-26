@@ -28,7 +28,9 @@ export const toSceneForm = (scene: ExperienceScene): SceneForm => ({
 
 export function fromSceneForm(scene: SceneForm): ExperienceScene {
   const subtitle = scene.subtitle.en.trim() || scene.subtitle.ar.trim() ? scene.subtitle : null;
-  return { ...scene, subtitle, body: unkeyed(scene.body) };
+  const { periodAr, ...rest } = scene;
+  // A cleared Arabic period is no Arabic period, or an untouched scene would read as changed.
+  return { ...rest, ...(periodAr?.trim() ? { periodAr } : {}), subtitle, body: unkeyed(scene.body) };
 }
 
 /** A paragraph has exactly one entry, so the others are joined into it rather than lost. */

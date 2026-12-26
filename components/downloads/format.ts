@@ -3,6 +3,22 @@ import type { PublicDownloadCard } from "@/lib/content/types";
 
 export type Translate = (key: I18nKey) => string;
 
+// Western digits in Arabic too, as sizes and version numbers already are.
+const AR_LOCALE = "ar-EG-u-nu-latn";
+const arabicPlurals = new Intl.PluralRules("ar");
+const ARABIC_COUNT: Partial<Record<Intl.LDMLPluralRule, I18nKey>> = {
+  one: "dl_count_one",
+  two: "dl_count_two",
+  few: "dl_count_few",
+  many: "dl_count_many",
+};
+
+export function countKey(count: number, lang: Lang): I18nKey {
+  if (lang !== "ar") return count === 1 ? "dl_count_one" : "dl_count";
+  // From 1000 the number reads "1.2 thousand", and the noun follows the thousand.
+  return (count < 1000 && ARABIC_COUNT[arabicPlurals.select(count)]) || "dl_count";
+}
+
 export function formatBytes(bytes: number): string {
   const units = ["KB", "MB", "GB"];
   let value = bytes / 1024;
@@ -19,7 +35,7 @@ export function formatBytes(bytes: number): string {
 export function formatDate(iso: string, lang: Lang): string {
   const date = new Date(iso);
   if (lang === "ar") {
-    return new Intl.DateTimeFormat("ar-EG", {
+    return new Intl.DateTimeFormat(AR_LOCALE, {
       day: "numeric",
       month: "long",
       year: "numeric",
@@ -31,12 +47,16 @@ export function formatDate(iso: string, lang: Lang): string {
 }
 
 export function countText(count: number, lang: Lang, t: Translate): string {
-  if (count === 1) return t("dl_count_one");
-  const compact = new Intl.NumberFormat(lang === "ar" ? "ar-EG" : "en-US", {
-    notation: "compact",
-    maximumFractionDigits: 1,
-  }).format(count);
-  return t("dl_count").replace("{n}", compact);
+  // Under 1000 the compact form is the digits themselves, and building the first formatter
+  // loads locale data: tens of milliseconds on a phone, in the middle of hydration.
+  const compact =
+    count < 1000
+      ? String(count)
+      : new Intl.NumberFormat(lang === "ar" ? AR_LOCALE : "en-US", {
+          notation: "compact",
+          maximumFractionDigits: 1,
+        }).format(count);
+  return t(countKey(count, lang)).replace("{n}", compact);
 }
 
 export const versionLabel = (version: string) => `v${version.replace(/^v(?=\d)/i, "")}`;
@@ -45,6 +65,6 @@ export const versionLabel = (version: string) => `v${version.replace(/^v(?=\d)/i
 export const dottedType = (label: string) => (/^[a-z0-9]{1,8}$/i.test(label) ? `.${label}` : label);
 
 export const metaLine = (version: NonNullable<PublicDownloadCard["currentVersion"]>, type: string) =>
-  `${versionLabel(version.version)} · ${formatBytes(version.totalSizeBytes)} · ${type}`;
+  `${versionLabel(version.version)}\u00a0· ${formatBytes(version.totalSizeBytes)}\u00a0· ${type}`;
 
 export const fileHref = (fileId: string) => `/api/downloads/file/${fileId}`;

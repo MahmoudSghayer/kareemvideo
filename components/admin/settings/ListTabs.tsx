@@ -11,8 +11,8 @@ type Meter = Keyed<SiteSettings["skills"]["meters"][number]>;
 const toSkills = (skills: SiteSettings["skills"]) => ({ meters: keyed(skills.meters, "meter"), aiTools: skills.aiTools });
 const fromSkills = (form: ReturnType<typeof toSkills>) => ({ meters: unkeyed(form.meters), aiTools: form.aiTools });
 
-export function SkillsTab({ settings, onDirty }: TabProps) {
-  const state = useSettingsForm("skills", settings.skills, toSkills, fromSkills, onDirty);
+export function SkillsTab(props: TabProps) {
+  const state = useSettingsForm("skills", props, toSkills, fromSkills);
   const { form, setForm, error } = state;
   const setMeters = (change: (meters: Meter[]) => Meter[]) => setForm((f) => ({ ...f, meters: change(f.meters) }));
   const patch = (id: string, change: Partial<Meter>) => setMeters((list) => list.map((m) => (m.id === id ? { ...m, ...change } : m)));
@@ -67,8 +67,8 @@ export function SkillsTab({ settings, onDirty }: TabProps) {
 
 const toCrafts = (crafts: SiteSettings["crafts"]) => keyed(crafts, "craft");
 
-export function CraftsTab({ settings, onDirty }: TabProps) {
-  const state = useSettingsForm("crafts", settings.crafts, toCrafts, unkeyed, onDirty);
+export function CraftsTab(props: TabProps) {
+  const state = useSettingsForm("crafts", props, toCrafts, unkeyed);
   const { form, setForm, error } = state;
   return (
     <div className="flex flex-col gap-6">
@@ -107,8 +107,8 @@ export function CraftsTab({ settings, onDirty }: TabProps) {
 const toScenes = (experience: SiteSettings["experience"]) => experience.scenes.map(toSceneForm);
 const fromScenes = (scenes: SceneForm[]) => ({ scenes: scenes.map(fromSceneForm) });
 
-export function ExperienceTab({ settings, onDirty }: TabProps) {
-  const state = useSettingsForm("experience", settings.experience, toScenes, fromScenes, onDirty);
+export function ExperienceTab(props: TabProps) {
+  const state = useSettingsForm("experience", props, toScenes, fromScenes);
   const { form, setForm, error } = state;
   const patch = (id: string, change: (scene: SceneForm) => SceneForm) => setForm((list) => list.map((s) => (s.id === id ? change(s) : s)));
   const add = () =>
@@ -144,10 +144,15 @@ export function ExperienceTab({ settings, onDirty }: TabProps) {
                 </span>
                 <RemoveButton label={`Remove scene ${scene.title.en || index + 1}`} onClick={() => setForm((list) => list.filter((s) => s.id !== scene.id))} />
               </div>
-              <div className="grid gap-3 md:grid-cols-3">
-                <Field label="Period" error={error(`${at}.period`)}>
-                  <Input value={scene.period} maxLength={40} placeholder="2024 — PRESENT" onChange={(e) => patch(scene.id, (s) => ({ ...s, period: e.target.value }))} />
-                </Field>
+              <Bilingual
+                label="Period"
+                value={{ en: scene.period, ar: scene.periodAr ?? "" }}
+                maxLength={40}
+                placeholder={{ en: "2024 — PRESENT", ar: "2024 — الآن" }}
+                errors={{ en: error(`${at}.period`), ar: error(`${at}.periodAr`) }}
+                onChange={({ en, ar }) => patch(scene.id, (s) => ({ ...s, period: en, periodAr: ar }))}
+              />
+              <div className="grid gap-3 md:grid-cols-2">
                 <Field label="Colour">
                   <Select
                     value={scene.tone}

@@ -411,7 +411,7 @@ describe.skipIf(!enabled)("integration", () => {
           },
           body: JSON.stringify(body),
         }),
-        { params: {} },
+        { params: Promise.resolve({}) },
       );
       expect(response.status).toBe(200);
       const next = response.headers
@@ -448,7 +448,7 @@ describe.skipIf(!enabled)("integration", () => {
           },
           body: JSON.stringify(body),
         }),
-        { params: {} },
+        { params: Promise.resolve({}) },
       );
       const token = response.headers.getSetCookie()[0]!.split(";")[0]!.split("=")[1]!;
       const after = (await findSession(token))!.expiresAt.getTime();
@@ -466,7 +466,7 @@ describe.skipIf(!enabled)("integration", () => {
           new NextRequest("http://localhost/api/admin/auth/session", {
             headers: { host: "localhost", "x-forwarded-for": ip, ...(cookie ? { cookie } : {}) },
           }),
-          { params: {} },
+          { params: Promise.resolve({}) },
         );
         return (await response.json()).data;
       };
@@ -626,7 +626,7 @@ describe.skipIf(!enabled)("integration", () => {
           },
           body: "{}",
         }),
-        { params: {} },
+        { params: Promise.resolve({}) },
       );
       send.mockRestore();
       expect(response.status).toBe(502);
@@ -645,7 +645,7 @@ describe.skipIf(!enabled)("integration", () => {
           headers: { host: "localhost", origin: "http://localhost", cookie: `ka_session=${token}` },
           body: JSON.stringify({ origins }),
         }),
-        { params: {} },
+        { params: Promise.resolve({}) },
       );
       const sent = [...send.mock.calls];
       send.mockRestore();
@@ -875,7 +875,7 @@ describe.skipIf(!enabled)("integration", () => {
     }
     const visit = (fileId: string) =>
       downloadRoute(new NextRequest(`http://localhost/api/downloads/file/${fileId}`), {
-        params: { fileId },
+        params: Promise.resolve({ fileId }),
       });
 
     it("signs create-once into single upload links", async () => {
@@ -1071,7 +1071,7 @@ describe.skipIf(!enabled)("integration", () => {
             method,
             headers: { "x-forwarded-for": ip, "user-agent": "Mozilla/5.0" },
           }),
-          { params: { fileId } },
+          { params: Promise.resolve({ fileId }) },
         );
       const count = async () =>
         (
@@ -1103,7 +1103,7 @@ describe.skipIf(!enabled)("integration", () => {
           new NextRequest(`http://localhost/api/downloads/file/${fileId}`, {
             headers: { "user-agent": "Mozilla/5.0" },
           }),
-          { params: { fileId } },
+          { params: Promise.resolve({ fileId }) },
         );
       for (let i = 0; i < 70; i++) expect((await request()).status).toBe(302);
       const [row] = await getDb()
@@ -1136,7 +1136,7 @@ describe.skipIf(!enabled)("integration", () => {
             "x-forwarded-for": "203.0.113.9",
           },
         }),
-        { params: {} },
+        { params: Promise.resolve({}) },
       );
       expect((await response.json()).data.clientAddress).toBe(expected);
       vi.stubEnv("TRUST_PROXY_HEADERS", "1");
@@ -1190,7 +1190,7 @@ describe.skipIf(!enabled)("integration", () => {
         new NextRequest("http://localhost/api/admin/auth/sessions", {
           headers: { host: "localhost", ...(cookie ? { cookie } : {}) },
         }),
-        { params: {} },
+        { params: Promise.resolve({}) },
       );
     async function recreatedAfterDelete() {
       const { asset, upload } = await single(64);

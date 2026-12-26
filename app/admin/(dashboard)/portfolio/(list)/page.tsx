@@ -10,11 +10,12 @@ export const dynamic = "force-dynamic";
 
 const STATUSES: StatusFilter[] = ["all", "published", "draft", "hidden"];
 
-export default async function PortfolioPage({
-  searchParams,
-}: {
-  searchParams: { status?: string; category?: string; missing?: string };
-}) {
+export default async function PortfolioPage(
+  props: {
+    searchParams: Promise<{ status?: string; category?: string; missing?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   await requireAdmin();
   const [items, categories] = await Promise.all([listPortfolio({}), listCategories("portfolio")]);
   const { status, category, missing } = searchParams;

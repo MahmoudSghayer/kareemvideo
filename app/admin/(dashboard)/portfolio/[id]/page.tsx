@@ -8,7 +8,8 @@ import { listPortfolio } from "@/lib/content/admin/portfolio";
 export const metadata: Metadata = { title: "Edit cut" };
 export const dynamic = "force-dynamic";
 
-export default async function EditCutPage({ params }: { params: { id: string } }) {
+export default async function EditCutPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   await requireAdmin();
   const [items, categories] = await Promise.all([listPortfolio({}), listCategories("portfolio")]);
   // Public order, so the position reads the same as on the manager.

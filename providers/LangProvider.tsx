@@ -11,7 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { ar, en, translate, type I18nKey, type Lang } from "@/lib/i18n";
+import { ar, en, tieMarks, translate, type I18nKey, type Lang } from "@/lib/i18n";
 import type { SiteSettings } from "@/lib/content/types";
 import { chosenLang, dropLangParam, PENDING, rememberLang } from "./lang-boot";
 
@@ -40,6 +40,7 @@ export function LangProvider({
   useLayoutEffect(() => {
     if (chosenLang() !== "ar") return;
     restoring.current = true;
+    window.kaLangNet?.takeOver();
     // A transition lets parts still waiting for their code hydrate first, without an error.
     startTransition(() => setLang("ar"));
   }, []);
@@ -54,6 +55,7 @@ export function LangProvider({
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
     document.documentElement.removeAttribute(PENDING);
+    window.kaLangNet?.done();
   }, [lang]);
 
   // Leaving the public site (e.g. to /admin) must not keep Arabic/RTL on <html>.
@@ -74,8 +76,8 @@ export function LangProvider({
   const t = useCallback(
     (key: I18nKey) => {
       const own = overrides[key];
-      if (lang === "ar") return own?.ar || ar[key] || own?.en || en[key];
-      return own?.en || en[key];
+      const text = lang === "ar" ? own?.ar || ar[key] || own?.en || en[key] : own?.en || en[key];
+      return tieMarks(text);
     },
     [lang, overrides]
   );

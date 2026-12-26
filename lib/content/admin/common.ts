@@ -13,6 +13,7 @@ import {
   downloadVersions,
   mediaAssets,
   portfolioItems,
+  siteMedia,
   type MediaAssetRow,
 } from "@/lib/db/schema";
 import { describeError } from "@/lib/http/describe-error";
@@ -128,7 +129,9 @@ export async function findUsage(db: Db | Tx, ids: string[]): Promise<Map<string,
     const adminPath =
       type === "client-logo"
         ? "/admin/clients"
-        : `/admin/${type.startsWith("portfolio") ? "portfolio" : "downloads"}/${id}`;
+        : type === "site-hero"
+          ? "/admin/settings?tab=hero"
+          : `/admin/${type.startsWith("portfolio") ? "portfolio" : "downloads"}/${id}`;
     const list = usage.get(assetId) ?? [];
     list.push({ type, entityId: id, title, adminPath });
     usage.set(assetId, list);
@@ -177,6 +180,12 @@ export async function findUsage(db: Db | Tx, ids: string[]): Promise<Map<string,
     .where(inArray(downloadScreenshots.assetId, ids))) {
     add(row.asset, "download-screenshot", row.id, row.title);
   }
+  for (const row of await db
+    .select({ id: siteMedia.slot, asset: siteMedia.assetId })
+    .from(siteMedia)
+    .where(inArray(siteMedia.assetId, ids))) {
+    add(row.asset, "site-hero", row.id, "Hero picture");
+  }
   return usage;
 }
 
@@ -188,6 +197,7 @@ export const referenced: SQL = sql`(
   or exists (select 1 from downloads d where d.cover_asset_id = media_assets.id)
   or exists (select 1 from download_files f where f.asset_id = media_assets.id)
   or exists (select 1 from download_screenshots s where s.asset_id = media_assets.id)
+  or exists (select 1 from site_media m where m.asset_id = media_assets.id)
 )`;
 
 export interface AssetClaim {

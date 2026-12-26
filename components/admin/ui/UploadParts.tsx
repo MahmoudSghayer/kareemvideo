@@ -38,16 +38,18 @@ export function useObjectUrl(file: Blob | null): string | null {
   return url;
 }
 
-/** Picture, video still, or a file-type chip. */
+/** Picture, video still, or a file-type chip. A logo is shown whole, on the dark of the site's logo wall. */
 export function AssetPreview({
   src,
   kind,
   ext,
+  purpose,
   className,
 }: {
   src: string | null;
   kind: AssetDTO["kind"];
   ext: string;
+  purpose?: string;
   className?: string;
 }) {
   const [broken, setBroken] = useState(false);
@@ -55,8 +57,8 @@ export function AssetPreview({
   const box = cx("relative block overflow-hidden bg-white/[.04]", className);
   if (src && !broken && kind === "image") {
     return (
-      <span className={box}>
-        <img src={src} alt="" className="h-full w-full object-cover" onError={() => setBroken(true)} draggable={false} />
+      <span className={cx(box, purpose === "client-logo" && "!bg-[#08090C] !bg-none")}>
+        <img src={src} alt="" className={cx("h-full w-full", purpose === "client-logo" ? "object-contain p-[8%]" : "object-cover")} onError={() => setBroken(true)} draggable={false} />
       </span>
     );
   }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Button,
   Checkbox,
@@ -20,8 +20,9 @@ import {
 } from "@/components/admin/ui";
 import { api } from "@/lib/admin/api";
 import { cx } from "@/lib/admin/cx";
-import type { CategoryDTO, CategoryScope, PaletteKey, PublicState } from "@/lib/content/types";
+import type { CategoryDTO, CategoryScope, DownloadDTO, PaletteKey, PortfolioItemDTO, PublicState } from "@/lib/content/types";
 import { CategoryDialog } from "./CategoryDialog";
+import { categoryItems } from "./category-items";
 import { errorMessage } from "./cut-actions";
 import { applyOrder, paletteBackground, plural } from "./model";
 import { StateBadge } from "@/components/admin/ui/StateBadge";
@@ -130,6 +131,23 @@ export function CategoriesScreen({ categories: initialCategories, items: initial
   const [items, setItems] = useState(initialItems);
   useEffect(() => setCategories(initialCategories), [initialCategories]);
   useEffect(() => setItems(initialItems), [initialItems]);
+  // Counts, loose items and publication states all move with a write; only the newest answer counts.
+  const latest = useRef(0);
+  const reload = async () => {
+    const mine = ++latest.current;
+    try {
+      const [c, cuts, downloads] = await Promise.all([
+        api.get<{ categories: CategoryDTO[] }>("/api/admin/categories"),
+        api.get<{ items: PortfolioItemDTO[] }>("/api/admin/portfolio"),
+        api.get<{ downloads: DownloadDTO[] }>("/api/admin/downloads"),
+      ]);
+      if (mine !== latest.current) return;
+      setCategories(c.categories);
+      setItems(categoryItems(cuts.items, downloads.downloads));
+    } catch {
+      // The write itself succeeded; the screen keeps its own optimistic copy.
+    }
+  };
   const [scope, setScope] = useState<CategoryScope>("portfolio");
   const [open, setOpen] = useState<string | null>(null);
   const [editing, setEditing] = useState<CategoryDTO | "new" | null>(null);
@@ -166,6 +184,7 @@ export function CategoriesScreen({ categories: initialCategories, items: initial
     apply(isVisible);
     try {
       await api.patch(`/api/admin/categories/${category.id}`, { isVisible });
+      void reload();
       router.refresh();
       toast.success(isVisible ? "Shown on the site" : "Hidden from the site", category.name);
     } catch (error) {
@@ -186,6 +205,7 @@ export function CategoriesScreen({ categories: initialCategories, items: initial
     try {
       const result = await api.delete<{ affectedItems: number; unpublishedItems: number }>(`/api/admin/categories/${category.id}`);
       setCategories((list) => list.filter((c) => c.id !== category.id));
+      void reload();
       router.refresh();
       const parts = [
         result.affectedItems ? `${plural(result.affectedItems, noun)} now uncategorised` : null,
@@ -202,6 +222,7 @@ export function CategoriesScreen({ categories: initialCategories, items: initial
     setItems((list) => list.map((i) => (ids.includes(i.id) ? { ...i, categoryId } : i)));
     try {
       const result = await api.post<{ updated: number; skipped: unknown[] }>(bulkPath, { ids, action: "set-category", categoryId });
+      void reload();
       router.refresh();
       const skipped = result.skipped.length ? ` · ${result.skipped.length} skipped — no longer there` : "";
       toast.success(categoryId ? `${plural(result.updated, word)} added${skipped}` : `${plural(result.updated, word)} removed from the category${skipped}`);

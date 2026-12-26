@@ -21,7 +21,8 @@ async function load(id: string) {
   }
 }
 
-export default async function EditDownloadPage({ params }: { params: { id: string } }) {
+export default async function EditDownloadPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   await requireAdmin();
   const [download, categories] = await Promise.all([load(params.id), listCategories("download")]);
   return <DownloadEditor key={download.id} initial={download} categories={categories} />;

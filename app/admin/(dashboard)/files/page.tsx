@@ -11,5 +11,5 @@ export const dynamic = "force-dynamic";
 export default async function FilesPage() {
   await requireAdmin();
   const [first, stats] = await Promise.all([listAssets({ limit: PAGE }), getStatsOverview()]);
-  return <FilesLibrary first={first} storage={{ ...stats.storage, files: stats.counts.files }} />;
+  return <FilesLibrary first={first} stats={{ storage: stats.storage, counts: stats.counts }} />;
 }

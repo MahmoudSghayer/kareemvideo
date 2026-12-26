@@ -1,6 +1,8 @@
 "use client";
 
+import { tieMarks } from "@/lib/i18n";
 import { useEffect, useRef } from "react";
+import { localized } from "@/components/util/inLang";
 import { useLang } from "@/providers/LangProvider";
 import { Reveal } from "@/components/util/Reveal";
 import { SectionTag } from "@/components/util/SectionTag";
@@ -116,7 +118,7 @@ export function Skills({
               {meters.map((m, i) => (
                 <Reveal key={`${i}-${m.name}`} delay={i * 60}>
                   <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 9 }}>
-                    <span style={{ fontWeight: 600, fontSize: 15 }}>{m.name}</span>
+                    <span style={{ fontWeight: 600, fontSize: 15 }}>{tieMarks(m.name)}</span>
                     <span style={{ ...mono, fontSize: 12, color: "#8A8F98" }}>{m.value}</span>
                   </div>
                   <div style={{ height: 5, background: "rgba(255,255,255,.08)", borderRadius: 100, overflow: "hidden" }}>
@@ -159,7 +161,7 @@ export function Skills({
                     background: "#0E1015",
                   }}
                 >
-                  {(lang === "ar" && c.ar) || c.en}
+                  {localized(lang, c.en, c.ar)}
                 </span>
               ))}
             </div>
@@ -182,7 +184,7 @@ export function Skills({
                   ...mono,
                   fontSize: 10,
                   letterSpacing: ".14em",
-                  color: "#6B7079",
+                  color: "#7A7F89",
                   writingMode: "vertical-rl",
                   transform: "rotate(180deg)",
                 }}
@@ -221,7 +223,7 @@ export function Skills({
                   }}
                 >
                   <span style={{ width: 6, height: 6, borderRadius: 100, background: "#FF6A2C" }} />
-                  {a}
+                  {tieMarks(a)}
                 </span>
               ))}
             </div>

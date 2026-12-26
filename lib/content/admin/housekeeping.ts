@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import {
   adminSessions,
@@ -92,6 +92,17 @@ function within<T>(deadline: number, work: Promise<T>): Promise<T> {
     );
     work.then(resolve, reject).finally(() => clearTimeout(timer));
   });
+}
+
+/** Changes when a file is taken off the site, or a broken one is removed. */
+export async function brokenFilesMarker(): Promise<string> {
+  const [row] = await getDb()
+    .select({
+      marker: sql<string>`count(*) || ':' || coalesce(extract(epoch from max(${mediaAssets.brokenAt}))::text, '')`,
+    })
+    .from(mediaAssets)
+    .where(isNotNull(mediaAssets.brokenAt));
+  return row?.marker ?? "";
 }
 
 /**

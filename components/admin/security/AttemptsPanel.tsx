@@ -8,6 +8,7 @@ import { Button } from "../ui/Button";
 import { RelativeTime } from "../ui/Data";
 import { EmptyState, ErrorNote } from "../ui/Feedback";
 import { Panel } from "../ui/Panel";
+import { useSecurityChanged } from "./changed";
 
 const SHOWN = 8;
 
@@ -19,6 +20,7 @@ const LABELS: Record<AttemptDTO["kind"], [ok: string, failed: string]> = {
 
 export function AttemptsPanel({ initial }: { initial: AttemptDTO[] }) {
   const attempts = useResource<AttemptDTO[]>("/api/admin/auth/attempts", { initialData: initial });
+  useSecurityChanged(attempts.reload);
   const [all, setAll] = useState(false);
   const list = attempts.data ?? [];
   return (

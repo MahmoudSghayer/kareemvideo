@@ -28,7 +28,7 @@ import {
   useConfirm,
   useToast,
 } from "@/components/admin/ui";
-import { api } from "@/lib/admin/api";
+import { api, sessionHasEnded } from "@/lib/admin/api";
 import { cx } from "@/lib/admin/cx";
 import { formatBytes } from "@/lib/admin/format";
 import { useResource } from "@/lib/admin/use-resource";
@@ -48,7 +48,7 @@ function RowThumb({ item }: { item: DownloadDTO }) {
   return <CoverThumb cover={item.cover} label={label} seed={item.slug} className="h-14 w-[84px] sm:h-[78px] sm:w-[124px]" />;
 }
 
-export function DownloadsManager({ initial, categories }: { initial: DownloadDTO[]; categories: CategoryDTO[] }) {
+export function DownloadsManager({ initial, categories, initialStatus = "all" }: { initial: DownloadDTO[]; categories: CategoryDTO[]; initialStatus?: "all" | "no_files" }) {
   const router = useRouter();
   const toast = useToast();
   const confirm = useConfirm();
@@ -57,7 +57,7 @@ export function DownloadsManager({ initial, categories }: { initial: DownloadDTO
   const list = useResource<{ downloads: DownloadDTO[] }>("/api/admin/downloads", { initialData: seed });
   const items = list.data?.downloads ?? [];
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<StatusFilter>("all");
+  const [status, setStatus] = useState<StatusFilter>(initialStatus);
   const [category, setCategory] = useState("all");
   const [selected, setSelected] = useState<string[]>([]);
   const [moving, setMoving] = useState(false);
@@ -90,7 +90,7 @@ export function DownloadsManager({ initial, categories }: { initial: DownloadDTO
       toast.error("Could not save", errorMessage(error));
     }
     await list.reload();
-    router.refresh();
+    if (!sessionHasEnded()) router.refresh();
   };
 
   const togglePublish = (item: DownloadDTO) =>
@@ -108,7 +108,7 @@ export function DownloadsManager({ initial, categories }: { initial: DownloadDTO
       toast.error("Could not delete", errorMessage(error));
     }
     await list.reload();
-    router.refresh();
+    if (!sessionHasEnded()) router.refresh();
   };
 
   const bulk = async (action: "publish" | "unpublish" | "delete" | "set-category", categoryId?: string | null) => {
@@ -135,7 +135,7 @@ export function DownloadsManager({ initial, categories }: { initial: DownloadDTO
       toast.error("Could not finish", errorMessage(error));
     }
     await list.reload();
-    router.refresh();
+    if (!sessionHasEnded()) router.refresh();
   };
 
   const reorder = async (ids: string[]) => {
@@ -183,8 +183,9 @@ export function DownloadsManager({ initial, categories }: { initial: DownloadDTO
           <RowThumb item={item} />
         </Link>
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <Link href={`/admin/downloads/${item.id}`} className="truncate py-3 font-anton text-[20px] uppercase leading-none lg:py-0 tracking-[.01em] text-ink hover:text-orange-light sm:text-[22px]">
-            {item.title}
+          <Link href={`/admin/downloads/${item.id}`} className="w-fit max-w-full break-words font-anton text-[19px] uppercase leading-tight tracking-[.01em] text-ink hover:text-orange-light max-lg:-my-2.5 max-lg:py-2.5 lg:truncate lg:text-[22px]">
+            {/* Clamped inside the link: on the link itself a third line would show in its padding. */}
+            <span className="max-lg:line-clamp-2">{item.title}</span>
           </Link>
           {item.cover?.broken && (
             <BrokenNote

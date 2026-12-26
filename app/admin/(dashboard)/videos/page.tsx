@@ -7,7 +7,8 @@ import { listPortfolio } from "@/lib/content/admin/portfolio";
 export const metadata: Metadata = { title: "Videos" };
 export const dynamic = "force-dynamic";
 
-export default async function VideosPage({ searchParams }: { searchParams: { upload?: string } }) {
+export default async function VideosPage(props: { searchParams: Promise<{ upload?: string }> }) {
+  const searchParams = await props.searchParams;
   await requireAdmin();
   const [items, categories] = await Promise.all([listPortfolio({}), listCategories("portfolio")]);
   return <MediaLibrary kind="video" items={items} categories={categories} openUpload={searchParams.upload === "1"} />;

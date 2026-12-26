@@ -36,7 +36,7 @@ function lockScroll() {
 }
 
 /** Focus trap, Escape, scroll lock and focus return for dialogs and drawers. */
-export function useModal(ref: RefObject<HTMLElement>, open: boolean, onClose: () => void) {
+export function useModal(ref: RefObject<HTMLElement | null>, open: boolean, onClose: () => void) {
   const close = useRef(onClose);
   close.current = onClose;
 

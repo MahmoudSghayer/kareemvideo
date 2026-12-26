@@ -338,6 +338,22 @@ export const siteSettings = pgTable("site_settings", {
   updatedAt: updatedAt(),
 });
 
+// One row per named place on the site that holds a picture. A later place needs no new table.
+export const siteMedia = pgTable(
+  "site_media",
+  {
+    slot: text("slot", { enum: ["hero"] }).primaryKey(),
+    assetId: uuid("asset_id").references(() => mediaAssets.id, { onDelete: "set null" }),
+    options: jsonb("options").notNull().default(sql`'{}'::jsonb`),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check("site_media_slot_check", sql`${t.slot} IN ('hero')`),
+    uniqueIndex("site_media_asset_id_unique").on(t.assetId),
+  ],
+);
+
+export type SiteMediaRow = typeof siteMedia.$inferSelect;
 export type AdminSessionRow = typeof adminSessions.$inferSelect;
 export type CategoryRow = typeof categories.$inferSelect;
 export type MediaAssetRow = typeof mediaAssets.$inferSelect;

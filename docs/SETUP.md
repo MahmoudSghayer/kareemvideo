@@ -11,7 +11,7 @@ Throughout, `example.com` stands for your site's domain and `cdn.example.com` fo
 You need:
 
 - A Vercel project connected to this repository.
-- A Postgres database.
+- A Postgres database, version 14 or newer.
 - A Cloudflare account with R2 enabled and the domain added to it.
 - A Resend account, for the contact form.
 - For the optional command line steps, a local copy of the repository with Node.js 22 (22.12 or newer; the project was developed and tested on 22, and `package.json` declares no required version). `npm ci` installs the dependencies.
@@ -20,12 +20,12 @@ Some values are written into the code, not configured. `lib/site.ts` holds the s
 
 ## 1. Database
 
-Any Postgres will do. Create an empty database and copy its connection string.
+Any hosted or self-run Postgres of version 14 or newer will do; the app was developed and tested on 16. Create an empty database and copy its connection string.
 
 - `DATABASE_URL` is what the running site uses. Migrations and the seed use it too, unless the next variable is set.
 - `DIRECT_DATABASE_URL` is optional. Set it when `DATABASE_URL` points at a connection pooler that cannot run schema changes. Only migrate and seed read it. `npm run admin:set-pin` and the site itself always use `DATABASE_URL`.
 
-The app turns prepared statements off and opens at most five connections per server instance. The database role must be able to create tables in `public` and to create a schema named `drizzle`, where the list of applied migrations is kept.
+The app turns prepared statements off, opens at most five connections per server instance and sends one query at a time on each connection. The database role must be able to create tables in `public` and to create a schema named `drizzle`, where the list of applied migrations is kept.
 
 ### Certificates
 
@@ -39,11 +39,17 @@ base64 -w0 provider-ca.crt
 
 On macOS use `base64 -i provider-ca.crt`.
 
+On Windows no command is needed: paste the whole text of the certificate file into the variable, which takes PEM text as well as base64. For the base64 form in Windows PowerShell:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("provider-ca.crt"))
+```
+
 ### If you use Supabase
 
 This section is written from general knowledge of the service and has not been tested against it, so check each point against Supabase's own documentation.
 
-- Use the **transaction pooler** string for `DATABASE_URL`. It suits serverless hosts, and the app already disables prepared statements.
+- Use the **transaction pooler** string for `DATABASE_URL`. It suits serverless hosts. The app already disables prepared statements and sends one query at a time on each connection, which this pooler needs.
 - Use the **session pooler** or **direct connection** string for `DIRECT_DATABASE_URL`, so migrations run over a connection that supports schema changes. A direct connection may only be reachable over IPv6; if the build cannot connect, use the session pooler.
 - Both the direct and the pooled endpoints use Supabase's own certificate authority, so set `DATABASE_CA_CERT` to the certificate offered in the project's database settings.
 - Close the Data API for these tables. Supabase can expose tables in `public` through an HTTP API. This app never uses it, and the tables hold the access code hash, session token hashes and visitor addresses. After the first deploy has created them, run this in the SQL editor:
@@ -65,6 +71,7 @@ ALTER TABLE public.download_screenshots ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.download_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.rate_limit_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.site_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.site_media ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.storage_tombstones ENABLE ROW LEVEL SECURITY;
 ```
 
@@ -84,7 +91,7 @@ The full proof comes at the first deploy.
 
 | Bucket | Holds | Access |
 | --- | --- | --- |
-| Public (`R2_PUBLIC_BUCKET`) | Portfolio videos and images, preview images, screenshots, client logos | Readable by anyone through its public address |
+| Public (`R2_PUBLIC_BUCKET`) | Portfolio videos and images, preview images, screenshots, client logos, the hero picture | Readable by anyone through its public address |
 | Private (`R2_PRIVATE_BUCKET`) | Files offered for download | No public address at all |
 
 They are separate because R2 public access is a setting of a whole bucket. The private bucket must never get a custom domain or a development address: the app hands out download files only through links that expire after five minutes, after checking that the download is published. A public address would bypass both.
@@ -113,7 +120,7 @@ The address is read at build time as well as at run time (`next.config.mjs` uses
 
 Create an API key in Resend. The form sends from an address at `kareem.video`, which works once that domain is verified in Resend; if that fails it retries from Resend's shared sender, which can deliver only to the Resend account's own address. Both deliver to `CONTACT_INBOX` if it is set, and otherwise to the inbox in `lib/site.ts`. So while the domain is not verified, set `CONTACT_INBOX` to the Resend account's own address unless the built-in inbox already is that address.
 
-**See that it worked:** the key is shown once; keep it for step 4. The first of the [five checks](#after-the-first-deploy-five-checks) that sends mail is number 5.
+**See that it worked:** the key is shown once; keep it for step 4. The first of the [six checks](#after-the-first-deploy-six-checks) that sends mail is number 5.
 
 ## 4. Set the variables in Vercel
 
@@ -139,6 +146,12 @@ The setup token must be at least 24 characters; shorter counts as unset. To make
 
 ```bash
 openssl rand -base64 32
+```
+
+In Windows PowerShell:
+
+```powershell
+$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
 ```
 
 Also turn on **Automatically expose System Environment Variables** in the project settings. The app relies on `VERCEL` to trust visitor addresses and on `VERCEL_ENV` to keep preview builds from migrating your database.
@@ -167,7 +180,7 @@ It applies pending migrations from `drizzle/`, seeds the default content once (c
 2. Paste the setup token and choose the access code. It needs at least 8 characters, or 10 if it is only digits, and must not be a repeated character, a straight run such as `123456`, or a common code. A long passphrase is best.
 3. Press **Set access code**. You land on the Overview.
 
-**See that it worked:** the Overview shows your content, and no warning about file storage or the database. Open **Security**: in **System status**, **Upload self-test** reads **Passed** and the public and private storage rows read **Online**. If they do not, fix that before going on.
+**See that it worked:** the Overview shows your content, and no warning about file storage or the database. Open **Security**: in **System status**, **Upload self-test** reads **Passed**, the public and private storage rows read **Online** and **Visitor addresses** reads **Seen**. If they do not, fix that before going on.
 
 Now remove `ADMIN_SETUP_TOKEN` from Vercel and redeploy. While it is configured, anyone who has it can replace the access code.
 
@@ -219,13 +232,26 @@ Large files are uploaded in parts, and an interrupted upload leaves parts in the
 
 **See that it worked:** check 5 below.
 
-## After the first deploy: five checks
+## After the first deploy: six checks
 
 1. **Upload a small image and a file over 64 MiB.** For the image: **Portfolio**, **New cut**, choose **Image**, upload a picture. For the large file: **Downloads**, **New download**, give it a title, **Create draft**, then drop a file over 64 MiB on **Drop files to start version 1.0**. Both must finish. (Above 64 MiB the upload uses parts, which is a different path.) This also shows that R2 stores the headers the app asked for. Drafts are not visible to visitors.
 2. **Download a file from the public page.** Press **Publish** on that download, open `https://example.com/downloads`, open it and download the file. It should arrive under its original name, and in the browser's network panel the response from storage should carry `Cache-Control: private, no-store`. `https://example.com/sitemap.xml` should list the download's page straight away. Then delete the test download and the test cut: the home page and the sitemap should drop them at once. After your next redeploy, check that the pages still show your current content.
-3. **Try a wrong code.** In a private window, open `/admin/login` and enter a wrong code once. In your own window, **Security**, **Sign-in attempts** shows **Wrong code** with your real public address. If it says `From unknown`, the app is not receiving visitor addresses. If it shows an address that is not yours and not `unknown` (for example one belonging to a CDN), a proxy sits in front of the host, such as a proxied Cloudflare DNS record in front of Vercel: set that record to DNS only, or accept that visitors behind the proxy share limits. While signed in you can also open `https://example.com/api/admin/system/health`, which should show `"clientAddress":"seen"`; that says an address arrived, not that it is the right one.
-4. **System status is all green.** The label at the top of the card reads **All good**, and **Setup token** reads **Closed**.
+3. **Try a wrong code.** In a private window, open `/admin/login` and enter a wrong code once. In your own window, **Security**, **Sign-in attempts** shows **Wrong code** with your real public address. If it says `From unknown`, the app is not receiving visitor addresses. If it shows an address that is not yours and not `unknown` (for example one belonging to a CDN), a proxy sits in front of the host, such as a proxied Cloudflare DNS record in front of Vercel: set that record to DNS only, or accept that visitors behind the proxy share limits. On the same page, **System status**, **Visitor addresses** should read **Seen** (`"clientAddress":"seen"` in `/api/admin/system/health`); that says an address arrived, not that it is the right one.
+4. **System status is all green.** The label at the top of the card reads **All good** (the database and storage answer and visitor addresses are seen), and **Setup token** reads **Closed**.
 5. **Send the contact form** from the public site. The page confirms, and the message arrives in the inbox (`CONTACT_INBOX` if set). If the message comes from Resend's shared sender, the domain is not verified in Resend yet, and it can be delivered only if the inbox is the Resend account's own address.
+6. **Browsers must not keep old pages.** Run this against your address:
+
+   ```bash
+   curl -I https://example.com/
+   ```
+
+   In Windows PowerShell `curl` is a different command, so use:
+
+   ```powershell
+   curl.exe -I https://example.com/
+   ```
+
+   The `Cache-Control` line must not contain `stale-while-revalidate`. Then keep the home page open in one tab, save a visible change in the dashboard in another tab of the same browser, and go back: the page should follow within a couple of seconds. Undo the change.
 
 ## Troubleshooting
 
@@ -245,6 +271,7 @@ Server messages appear in the Vercel function logs or the build log, mostly pref
 | **File storage is not connected yet. ...** | A required R2 variable is missing. | Set all of them and redeploy. |
 | **Storage refused the file (HTTP 403).** | Wrong keys, a token without access to the bucket, a wrong endpoint, or the computer's clock is far off. | Check **System status**. |
 | **That file is too large. The limit is ...** | Above `UPLOAD_MAX_*_MB`. | Raise the variable and redeploy. |
+| **Your session ended before this finished. Sign in, then try again.** | The session ended while the file was uploading. | Enter the access code in the **Session ended** dialog, then retry the upload. |
 | **That file type is not allowed here. ...** | The extension is not accepted for that place (`lib/storage/file-rules.ts`). | Use an accepted type. |
 | **This file changed after it was uploaded and was taken off the site. Upload it again.** | The stored object no longer matches what was verified. | Upload it again, and find out what wrote to the bucket. |
 
@@ -276,17 +303,15 @@ Server messages appear in the Vercel function logs or the build log, mostly pref
 
 | What you see | Cause | Fix |
 | --- | --- | --- |
-| Attempts read `From unknown`; the health check shows `"clientAddress":"unknown"` | The app trusts proxy address headers only on Vercel (`VERCEL` present) or with `TRUST_PROXY_HEADERS=1`. Without an address, per-address limits are skipped: only the site-wide ones apply, browsers that have never signed in lock only at 20 failures in total, and every download is counted rather than once per hour. | On Vercel, turn on the system environment variables. Elsewhere, see [Self-hosting](#self-hosting). |
+| **System status** reads **Needs attention** and **Visitor addresses** reads **Unknown**; attempts read `From unknown`; the health check shows `"clientAddress":"unknown"` | The app trusts proxy address headers only on Vercel (`VERCEL` present) or with `TRUST_PROXY_HEADERS=1`. Without an address, per-address limits are skipped: only the site-wide ones apply, browsers that have never signed in lock only at 20 failures in total, and every download is counted rather than once per hour. | On Vercel, turn on the system environment variables. Elsewhere, see [Self-hosting](#self-hosting). |
 | Attempts show an address that is not the person's own (a CDN's, say), and unrelated people hit lockouts or limits together | A proxy in front of the host, such as a proxied Cloudflare DNS record in front of Vercel. | Set the site's DNS record to DNS only, or accept the coarser limits. |
-| **Too many downloads right now** | More than 60 requests a minute from one address, or 600 a minute across the site. | Wait. |
-| A change is not showing on the site | Pages are cached for up to five minutes. Saving in the dashboard refreshes them; editing the database or bucket by hand does not. The first visit after expiry can still get the old copy. | Reload twice after a minute. Save anything in the dashboard. Check the item is **Live**, not **Draft** or **Hidden**. |
+| **Too many downloads right now, try again in a minute** | More than 60 requests a minute from one address, or 600 a minute across the site. | Wait. |
+| A change is not showing on the site | Pages are cached for up to five minutes. Saving in the dashboard refreshes them, and public pages open in the same browser update by themselves; editing the database or bucket by hand does neither. The first visit after expiry can still get the old copy. A visitor moving around the site may also see a page they already opened for up to five minutes. | After a save, reload the page on other devices and browsers. After a change made by hand, reload twice after five minutes, or save anything in the dashboard. Check the item is **Live**, not **Draft** or **Hidden**. |
 | Images fail through `/_next/image`, or the console reports a content security policy violation | `R2_PUBLIC_BASE_URL` or the endpoint changed after the last build. | Redeploy. |
-| **Downloads are not available right now.** | Database or storage is missing or failing, or the stored file changed. | Read the logs. |
-| **This file is no longer available** | The download is a draft, its category is hidden, or the file was removed. | Publish it, or add the file again. |
-| Contact form: **Email service not configured.** | `RESEND_API_KEY` is missing. | Set it and redeploy. |
-| Contact form: **Could not send right now. Please email me directly.** | Resend refused the message. | The `Resend error` log line has the status. |
+| **Downloads are unavailable right now** (the API says **Downloads are not available right now.**) | Database or storage is missing or failing, storage did not answer within 3 seconds, or the stored file is gone or has changed. | Read the logs. |
+| **This file is no longer available** | The download is a draft, its category is hidden, or the file was removed or marked broken. | Publish it, or add the file again. |
+| Contact form: **Could not send right now. Please email me directly.** (or **... Please try again later.** when the site shows no email address) | `RESEND_API_KEY` is missing, Resend refused the message, or the request's `Origin` did not match its host. The browser's network panel shows which: the API answers **Email service not configured.** (500), **Please send the form from kareem.video.** (403), or the same sentence as the form (502 when Resend refused). | Set the key and redeploy; read the `Resend error` log line, which has the status; or pass `Host` through unchanged in any proxy. |
 | Contact form: **Too many messages just now. ...** | 5 per ten minutes per address, or 60 per hour in total. | Wait. |
-| Contact form: **Please send the form from kareem.video.** | The request's `Origin` did not match its host. | Pass `Host` through unchanged in any proxy. |
 
 ## Self-hosting
 
@@ -311,7 +336,9 @@ Seed once with `npm run db:seed` if you want the default content. Put a reverse 
 - Pass the `Host` header through unchanged, with the value the visitor used. The CORS button trusts an `Origin` that matches `Host`.
 - The `.next/cache` directory may be kept between deployments to speed up builds. `npm run build` deletes `.next/cache/fetch-cache` first, so content cached by an earlier build is not reused; running `next build` directly skips that.
 
-**See that it worked:** check 3 above shows your real address.
+Outside Vercel, the home and downloads pages answer `Cache-Control: s-maxage=300` with no `stale-while-revalidate`. A shared cache in front of the app may keep them for five minutes; a save does not clear it.
+
+**See that it worked:** check 3 above shows your real address, and **Visitor addresses** reads **Seen**.
 
 ## Changing or recovering the access code
 

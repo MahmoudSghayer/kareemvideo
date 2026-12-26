@@ -25,7 +25,8 @@ import {
 } from "@/components/admin/ui";
 import { BrokenNote } from "@/components/admin/ui/Broken";
 import { AssetPreview } from "@/components/admin/ui/UploadParts";
-import { api, isAbortError, type ApiError } from "@/lib/admin/api";
+import { api, isAbortError, type ApiError, sessionHasEnded } from "@/lib/admin/api";
+import { useResource } from "@/lib/admin/use-resource";
 import { cx } from "@/lib/admin/cx";
 import { formatBytes, formatDateTime } from "@/lib/admin/format";
 import type { AssetAdminDTO, StatsOverview } from "@/lib/content/types";
@@ -34,6 +35,7 @@ import { assetsPath, facts, findBroken, measure, NO_FILTERS, USAGE_LABEL, usedIn
 
 type Page = { assets: AssetAdminDTO[]; nextCursor: string | null };
 type Storage = StatsOverview["storage"] & { files: number };
+type Stats = Pick<StatsOverview, "storage" | "counts">;
 
 const KINDS: { value: Filters["kind"]; label: string }[] = [
   { value: "", label: "All kinds" },
@@ -156,10 +158,13 @@ const Where = ({ asset }: { asset: AssetAdminDTO }) => (
   <Badge tone={asset.bucket === "public" ? "teal" : "orange"}>{asset.bucket === "public" ? "Public" : "Private"}</Badge>
 );
 
-export function FilesLibrary({ first, storage }: { first: Page; storage: Storage }) {
+export function FilesLibrary({ first, stats }: { first: Page; stats: Stats }) {
   const router = useRouter();
   const toast = useToast();
   const confirm = useConfirm();
+  const totals = useResource<Stats>("/api/admin/stats/overview", { initialData: stats });
+  const { storage: bytes, counts } = totals.data ?? stats;
+  const storage: Storage = { ...bytes, files: counts.files };
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [view, setView] = useState<"grid" | "list">("grid");
   const [assets, setAssets] = useState(first.assets);
@@ -209,7 +214,7 @@ export function FilesLibrary({ first, storage }: { first: Page; storage: Storage
     return () => {
       live = false;
     };
-  }, [storage]);
+  }, [totals.data]);
 
   const set = (change: Partial<Filters>) => setFilters((f) => ({ ...f, ...change }));
 
@@ -224,7 +229,10 @@ export function FilesLibrary({ first, storage }: { first: Page; storage: Storage
       toast.error("Could not delete", errorMessage(cause));
       void load(filters);
     }
-    router.refresh();
+    if (!sessionHasEnded()) {
+      void totals.reload();
+      router.refresh();
+    }
   };
 
   const actions = (asset: AssetAdminDTO) => (
@@ -274,6 +282,7 @@ export function FilesLibrary({ first, storage }: { first: Page; storage: Storage
         src={asset.kind === "image" ? asset.url : null}
         kind={asset.kind}
         ext={asset.ext}
+        purpose={asset.purpose}
         className="h-full w-full rounded-2xl bg-gradient-to-br from-white/[.07] via-white/[.02] to-teal/[.1] [&_img]:[content-visibility:auto]"
       />
     </button>
@@ -293,6 +302,7 @@ export function FilesLibrary({ first, storage }: { first: Page; storage: Storage
           storage={storage}
           onDone={() => {
             void load(filters);
+            void totals.reload();
             router.refresh();
           }}
         />
@@ -359,7 +369,7 @@ export function FilesLibrary({ first, storage }: { first: Page; storage: Storage
           {assets.map((asset) => (
             <li key={asset.id} data-asset={asset.originalName} className="ka-panel ka-panel-lift flex min-w-0 flex-col gap-2.5 p-2.5">
               <span className="relative block">
-                {thumb(asset, "aspect-[8/5] w-full")}
+                {thumb(asset, "aspect-[8/5] w-full [&_.object-contain]:py-8")}
                 <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-base/75">
                   <Where asset={asset} />
                 </span>
@@ -427,7 +437,7 @@ export function FilesLibrary({ first, storage }: { first: Page; storage: Storage
               <span className="font-mono text-[11px] uppercase tracking-[.2em] text-mono">File details</span>
               <IconButton icon="close" label="Close" onClick={() => setOpenId(null)} />
             </div>
-            <AssetPreview src={open.url} kind={open.kind} ext={open.ext} className="aspect-video w-full flex-none rounded-2xl" />
+            <AssetPreview src={open.url} kind={open.kind} ext={open.ext} purpose={open.purpose} className="aspect-video w-full flex-none rounded-2xl" />
             {open.broken && <BrokenNote action={replace(open)} />}
             <h2 className="m-0 break-all font-anton text-[22px] font-normal uppercase leading-tight text-ink">{open.originalName}</h2>
             <dl className="m-0 text-[13.5px]">

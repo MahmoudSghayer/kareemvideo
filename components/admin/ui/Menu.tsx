@@ -127,7 +127,7 @@ export function DropdownMenu({ label, items, trigger }: { label: string; items: 
   );
 }
 
-export function Tooltip({ content, children, className }: { content: ReactNode; children: ReactElement; className?: string }) {
+export function Tooltip({ content, children, className }: { content: ReactNode; children: ReactElement<{ "aria-describedby"?: string }>; className?: string }) {
   const id = useId();
   const [dismissed, setDismissed] = useState(false);
   const [focused, setFocused] = useState(false);

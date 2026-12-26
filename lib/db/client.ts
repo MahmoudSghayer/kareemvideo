@@ -19,6 +19,9 @@ export function connectionOptions(url: string): postgres.Options<Record<string, 
   const options: postgres.Options<Record<string, never>> = {
     prepare: false,
     max: 5,
+    // Supabase's transaction pooler (Supavisor before 2.10) hangs on pipelined queries: one at a time.
+    // The driver does not apply this inside a transaction, so await its statements one by one.
+    max_pipeline: 1,
     idle_timeout: 20,
     connect_timeout: 10,
     onnotice: () => {},

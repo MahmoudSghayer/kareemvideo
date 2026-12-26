@@ -211,8 +211,9 @@ export function CutRow(props: CutRowProps) {
       </span>
       <Thumb item={item} className="h-[62px] w-[84px] rounded-2xl sm:h-[66px] sm:w-[104px] xl:h-[78px] xl:w-[136px]" />
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <Link href={`/admin/portfolio/${item.id}`} className="w-fit max-w-full break-words max-lg:line-clamp-2 max-lg:py-2.5 max-lg:-my-2.5 lg:truncate font-anton text-[19px] uppercase leading-tight text-ink hover:text-orange-light lg:text-[22px]">
-          {item.title}
+        <Link href={`/admin/portfolio/${item.id}`} className="w-fit max-w-full break-words max-lg:py-2.5 max-lg:-my-2.5 lg:truncate font-anton text-[19px] uppercase leading-tight text-ink hover:text-orange-light lg:text-[22px]">
+          {/* Clamped inside the link: on the link itself a third line would show in its padding. */}
+          <span className="max-lg:line-clamp-2">{item.title}</span>
         </Link>
         {item.metaLine && <span className="truncate font-mono text-[11px] uppercase tracking-[.14em] text-mono">{item.metaLine}</span>}
         {!item.hasPreview && <AddPreview onClick={props.onPickCover} uploading={uploading} title={item.title} />}
