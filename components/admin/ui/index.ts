@@ -24,6 +24,7 @@ export {
   MediaSkeleton,
   NewDownloadSkeleton,
   OverviewSkeleton,
+  ReviewsSkeleton,
   RowsSkeleton,
   SecuritySkeleton,
   SettingsSkeleton,

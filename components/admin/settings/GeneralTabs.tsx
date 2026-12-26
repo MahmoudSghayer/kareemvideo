@@ -1,6 +1,7 @@
 "use client";
 
 // General, Contact & social, and the About counters.
+import { useEffect, useState } from "react";
 import { Field, Input, Panel, Switch, Textarea } from "@/components/admin/ui";
 import { SITE_URL } from "@/lib/site";
 import type { SiteSettings } from "@/lib/content/types";
@@ -15,9 +16,41 @@ const Count = ({ value, max }: { value: string; max: number }) => (
   </span>
 );
 
+interface ReviewsSetting {
+  enabled: boolean;
+  autoApprove: boolean;
+}
+
+// Nothing saved yet: visitors may rate, and comments wait for the owner.
+const toReviews = (value: unknown): ReviewsSetting => ({ enabled: true, autoApprove: false, ...(value as Partial<ReviewsSetting> | undefined) });
+
 export function GeneralTab(props: TabProps) {
-  const state = useSettingsForm("general", props, same, same);
+  // Three settings keys share this tab and its one bar. Each is saved only if it changed, against
+  // its own version, so a change made elsewhere to one of them is still refused.
+  const [changed, setChanged] = useState({ general: false, reviews: false, mediaGuard: false });
+  const [report] = useState(() => {
+    const of = (key: "general" | "reviews" | "mediaGuard") => (value: boolean) =>
+      setChanged((now) => (now[key] === value ? now : { ...now, [key]: value }));
+    return { general: of("general"), reviews: of("reviews"), mediaGuard: of("mediaGuard") };
+  });
+  const { onDirty } = props;
+  useEffect(() => onDirty(Object.values(changed).some(Boolean)), [changed, onDirty]);
+
+  const state = useSettingsForm("general", { ...props, onDirty: report.general }, same, same);
+  const reviews = useSettingsForm("reviews", { ...props, onDirty: report.reviews }, toReviews, same);
+  const guard = useSettingsForm("mediaGuard", { ...props, onDirty: report.mediaGuard }, same, same);
   const { form, setForm, error } = state;
+  const parts = [state, reviews, guard];
+  const conflicting = parts.filter((part) => part.failure?.code === "conflict");
+  const all = {
+    dirty: parts.some((part) => part.dirty),
+    busy: parts.some((part) => part.busy),
+    loading: parts.some((part) => part.loading),
+    failure: conflicting[0]?.failure ?? state.failure ?? reviews.failure ?? guard.failure,
+    save: () => parts.forEach((part) => part.dirty && void part.save()),
+    discard: () => parts.forEach((part) => part.discard()),
+    loadLatest: () => conflicting.forEach((part) => void part.loadLatest()),
+  };
   const set = (change: Partial<SiteSettings["general"]>) => setForm((f) => ({ ...f, ...change }));
   return (
     <div className="flex flex-col gap-6">
@@ -37,6 +70,26 @@ export function GeneralTab(props: TabProps) {
           label="Show download counts on the site"
           description="Visitors see how often each item was downloaded"
         />
+        <Switch
+          checked={guard.form.enabled}
+          onChange={(enabled) => guard.setForm({ enabled })}
+          label="Protect pictures and videos from saving"
+          description="Stops right-click, drag and long-press saving. A determined visitor can still capture the screen."
+        />
+      </Panel>
+      <Panel eyebrow="On your cuts" title="Ratings and comments">
+        <Switch
+          checked={reviews.form.enabled}
+          onChange={(enabled) => reviews.setForm((f) => ({ ...f, enabled }))}
+          label="Let visitors rate and comment"
+          description="Visitors can give a cut one to five stars and leave a comment."
+        />
+        <Switch
+          checked={reviews.form.autoApprove}
+          onChange={(autoApprove) => reviews.setForm((f) => ({ ...f, autoApprove }))}
+          label="Show comments without my approval"
+          description="A comment or a name appears at once instead of waiting for you in Reviews."
+        />
       </Panel>
       <Panel eyebrow="Search engines" title="How you show up">
         <Field label="Search title" hint={<Count value={form.seoTitle} max={140} />} error={error("seoTitle")}>
@@ -52,7 +105,7 @@ export function GeneralTab(props: TabProps) {
           <span className="line-clamp-2 text-[13.5px] leading-relaxed text-body">{form.seoDescription}</span>
         </figure>
       </Panel>
-      <SaveBar state={state} />
+      <SaveBar state={all} />
     </div>
   );
 }

@@ -198,6 +198,39 @@ describe.skipIf(!enabled)("content HTTP contract", () => {
     expect((await call("DELETE", `/api/admin/assets/${asset.id}`)).status).toBe(404);
   });
 
+  it("two moods pictures", async () => {
+    const url = "/api/admin/site-media/grade";
+    for (const body of [{}, { beforeId: null }, { beforeId: "nope", afterId: null }]) {
+      expect((await call("PUT", url, body)).status).toBe(400);
+    }
+    const [before, after] = [await upload("grade-picture", "raw.png"), await upload("grade-picture", "done.png")];
+    expect((await call("PUT", url, { beforeId: before.id, afterId: before.id })).status).toBe(400);
+    await sql!`update media_assets set width = 40, height = 30 where id in (${before.id}, ${after.id})`;
+    const { grade } = await ok("PUT", url, { beforeId: before.id, afterId: after.id });
+    expect([grade.before.id, grade.after.id]).toEqual([before.id, after.id]);
+    expect((await ok("GET", url)).grade).toEqual(grade);
+    expect((await call("DELETE", `/api/admin/assets/${before.id}`)).status).toBe(409);
+    const stale = await call("PUT", url, { beforeId: null, afterId: null, baseUpdatedAt: null });
+    expect(stale.status).toBe(409);
+    const removed = await ok("PUT", url, { beforeId: null, afterId: null, baseUpdatedAt: grade.updatedAt });
+    expect([removed.grade.before, removed.grade.after]).toEqual([null, null]);
+    expect((await call("DELETE", `/api/admin/assets/${after.id}`)).status).toBe(404);
+  });
+
+  it("about picture", async () => {
+    const url = "/api/admin/site-media/about";
+    for (const body of [{}, { assetId: "nope" }]) expect((await call("PUT", url, body)).status).toBe(400);
+    const asset = await upload("about-picture", "me.png");
+    await sql!`update media_assets set width = 40, height = 50 where id = ${asset.id}`;
+    const { about } = await ok("PUT", url, { assetId: asset.id });
+    expect(about.asset.id).toBe(asset.id);
+    expect((await ok("GET", url)).about).toEqual(about);
+    expect((await call("DELETE", `/api/admin/assets/${asset.id}`)).status).toBe(409);
+    expect((await call("PUT", url, { assetId: null, baseUpdatedAt: null })).status).toBe(409);
+    expect((await ok("PUT", url, { assetId: null, baseUpdatedAt: about.updatedAt })).about.asset).toBeNull();
+    expect((await call("DELETE", `/api/admin/assets/${asset.id}`)).status).toBe(404);
+  });
+
   it("categories", async () => {
     const { category } = await ok("POST", "/api/admin/categories", {
       scope: "portfolio",
@@ -252,7 +285,9 @@ describe.skipIf(!enabled)("content HTTP contract", () => {
     const logo = await upload("client-logo", "l.png");
     const { client } = await ok("POST", "/api/admin/clients", { name: run, logoAssetId: logo.id });
     expect(client.logoUrl).toBe(logo.url);
-    await ok("PATCH", `/api/admin/clients/${client.id}`, { wallHeight: 40 });
+    expect(client.logoStyle).toBe("mono");
+    const patched = await ok("PATCH", `/api/admin/clients/${client.id}`, { wallHeight: 40, logoStyle: "original" });
+    expect(patched.client.logoStyle).toBe("original");
     await ok("POST", "/api/admin/clients/reorder", { ids: [client.id] });
     expect((await ok("GET", "/api/admin/clients")).clients.length).toBeGreaterThan(0);
     await ok("DELETE", `/api/admin/clients/${client.id}`);
@@ -396,6 +431,19 @@ describe.skipIf(!enabled)("content HTTP contract", () => {
       await put("social", settings.social);
       await put("general", settings.general);
     }
+  });
+
+  it("cut reviews", async () => {
+    const { item } = await ok("POST", "/api/admin/portfolio", { title: `Rated ${run}`, mediaType: "link", externalUrl: "https://example.com", status: "published" });
+    const url = `/api/cuts/${item.slug}/reviews`;
+    expect((await call("POST", url, { rating: 5, comment: "lovely" }, { cookie: "" })).json).toEqual({ ok: true, data: { status: "pending" } });
+    const { items } = await ok("GET", `/api/admin/reviews?status=pending&cut=${item.id}`);
+    expect(items).toHaveLength(1);
+    expect((await ok("PATCH", `/api/admin/reviews/${items[0].id}`, { status: "approved" })).status).toBe("approved");
+    expect((await call("GET", url, undefined, { cookie: "" })).json.data).toMatchObject({ enabled: true, average: 5, count: 1 });
+    expect((await ok("GET", "/api/admin/stats/overview")).pendingReviews).toEqual(expect.any(Number));
+    expect(await ok("POST", "/api/admin/reviews/bulk", { ids: [items[0].id], action: "delete" })).toEqual({ updated: 1, skipped: [] });
+    await ok("DELETE", `/api/admin/portfolio/${item.id}`);
   });
 
   it("files, settings and stats", async () => {

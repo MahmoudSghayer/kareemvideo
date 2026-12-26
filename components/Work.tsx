@@ -26,10 +26,13 @@ export function Work({
   items,
   categories,
   archiveHref,
+  reviewsOn,
 }: {
   items: PublicPortfolioItem[];
   categories: PublicCategory[];
   archiveHref: string;
+  /** Known with the page, so the viewer is laid out right from its first paint. */
+  reviewsOn: boolean;
 }) {
   const { t, lang } = useLang();
   const [filter, setFilter] = useState(ALL);
@@ -205,7 +208,7 @@ export function Work({
         <p data-work-empty>{t("work_empty")}</p>
       )}
 
-      {openSlug ? <Lightbox items={list} slug={openSlug} onStep={step} onClose={close} /> : null}
+      {openSlug ? <Lightbox items={list} slug={openSlug} reviewsOn={reviewsOn} onStep={step} onClose={close} /> : null}
     </section>
   );
 }

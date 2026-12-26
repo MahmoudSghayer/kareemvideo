@@ -28,7 +28,10 @@ function failure(status: number, code: string, message: string, extra: Record<st
   return NextResponse.json({ ok: false, error: { code, message, ...extra } }, { status, headers });
 }
 
-const RATE = { limit: 60, windowSeconds: 60, globalLimit: 600 };
+// Per address, by the minute and by the hour; the last figure is for everyone together.
+const RATE = { limit: 20, windowSeconds: 60, longer: { limit: 120, windowSeconds: 60 * 60 }, globalLimit: 600 };
+// The page's pre-checks have room to spare, so that the download's own budget is what refuses.
+const CHECK_RATE = { ...RATE, limit: 40, longer: { limit: 240, windowSeconds: 60 * 60 } };
 
 /** Why a download was refused, as the public page reads it from its address. */
 type Refusal = "rate" | "gone" | "down";
@@ -48,7 +51,7 @@ async function refuse(req: NextRequest, fileId: string, why: Refusal, json: Next
 
 /** Both budgets for a pre-check: its own, and whether the download after it would be let in. */
 async function checkRate(ip: string) {
-  const own = await takeRateLimit("download-check", ip, RATE);
+  const own = await takeRateLimit("download-check", ip, CHECK_RATE);
   return own.allowed ? peekRateLimit("download-file", ip, RATE) : own;
 }
 
@@ -73,7 +76,7 @@ async function serve(req: NextRequest, rawId: string, count: boolean): Promise<R
     // The public page asks with HEAD before it navigates, so the two have separate budgets.
     const rate = count ? await takeRateLimit("download-file", ip, RATE) : await checkRate(ip);
     if (!rate.allowed) {
-      const limited = failure(429, "rate_limited", "Too many downloads. Try again shortly.", {
+      const limited = failure(429, "rate_limited", "Too many downloads. Please try again later.", {
         retryAfterSeconds: rate.retryAfterSeconds,
       });
       return refuse(req, rawId, "rate", limited);

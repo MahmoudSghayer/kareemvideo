@@ -75,6 +75,8 @@ describe("validateUpload", () => {
       screenshot: limits.imageBytes,
       "client-logo": limits.imageBytes,
       "hero-picture": limits.imageBytes,
+      "grade-picture": limits.imageBytes,
+      "about-picture": limits.imageBytes,
       "download-file": limits.downloadBytes,
     };
     for (const purpose of UPLOAD_PURPOSES) {

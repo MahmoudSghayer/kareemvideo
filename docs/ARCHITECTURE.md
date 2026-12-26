@@ -15,7 +15,7 @@ A Next.js 15 App Router application, on React 19 (plus one Pages Router file, `p
 
 ## Data model
 
-The schema is `lib/db/schema.ts`; the SQL is in `drizzle/` (`0000` to `0003`). Primary keys are random UUIDs unless noted.
+The schema is `lib/db/schema.ts`; the SQL is in `drizzle/` (`0000` to `0004`). Primary keys are random UUIDs unless noted.
 
 | Table | What a row is | Relations | Indexes and constraints beyond the primary key |
 | --- | --- | --- | --- |
@@ -29,6 +29,7 @@ The schema is `lib/db/schema.ts`; the SQL is in `drizzle/` (`0000` to `0003`). P
 | `storage_tombstones` | An object of a deleted asset that a still-valid upload link could bring back; deleted again after `delete_after` (numeric id). | None: the asset row is already gone. | Unique `storage_key`. |
 | `portfolio_items` | A cut: video, image or link, draft or published, featured flag, order. | `media_asset_id`, `cover_asset_id`, `category_id` (all "set null"). | Unique `slug`; `(status, sort_order)`; `category_id`; unique `media_asset_id`; unique `cover_asset_id`. |
 | `services` | A service, English and optionally Arabic. | | |
+| `cut_reviews` | A visitor's rating of a cut, 1 to 5, with optional comment and name, waiting, approved or hidden. | `portfolio_item_id` (cascade). | Unique `(portfolio_item_id, visitor_hash)`; `(portfolio_item_id, status)`; `(status, created_at)`; checks on `rating`, `status`, `lang`. |
 | `clients` | A client with an uploaded logo or a built-in `logo_path`, and where it shows. | `logo_asset_id` ("set null"). | Unique `logo_asset_id`. |
 | `downloads` | A downloadable product: texts, links, cover, status, total count. | `category_id`, `cover_asset_id` ("set null"). | Unique `slug`; `(status, sort_order)`; `category_id`; unique `cover_asset_id`. |
 | `download_versions` | A version of a download. | `download_id` (cascade). | Unique `(download_id, version)`; unique `download_id` where current, so at most one is current. |
@@ -36,7 +37,7 @@ The schema is `lib/db/schema.ts`; the SQL is in `drizzle/` (`0000` to `0003`). P
 | `download_screenshots` | An ordered screenshot. | `download_id` (cascade), `asset_id` ("restrict"). | Unique `asset_id`. |
 | `download_events` | One counted download (numeric id). | `download_id` (cascade), `file_id` ("set null"). | `created_at`; `(download_id, created_at)`. |
 | `site_settings` | Key and JSON value. Also holds the `_seeded`, `_housekeeping` and `_cleanup` markers. | | |
-| `site_media` | A named place on the site that holds a picture, one row each; `hero` is the only one. `options` (JSON) holds its choices: `visual` and `style`. | `asset_id` ("set null"). | Primary key `slot`; check: `slot` is `hero`; unique `asset_id`. |
+| `site_media` | A named place on the site that holds a picture, one row each: `hero`, `about`, `grade-before` and `grade-after`. `options` (JSON) holds the hero's choices: `visual` and `style`. | `asset_id` ("set null"). | Primary key `slot`; check: `slot` is one of those four; unique `asset_id`. |
 
 `site_media` is a table of slots so that a later place for a picture needs no new table, only its name added to the check. "Set null" leaves the slot and its choices if the asset row goes, and the built-in picture takes over.
 
@@ -56,6 +57,8 @@ Each upload has a purpose, which fixes its bucket and folder (`lib/storage/file-
 | `screenshot` | public | `screenshots` | image |
 | `client-logo` | public | `clients` | image |
 | `hero-picture` | public | `hero` | image |
+| `grade-picture` | public | `grade` | image |
+| `about-picture` | public | `about` | image |
 | `download-file` | private | `downloads` | download |
 
 The object key is `<R2_KEY_PREFIX>/<folder>/<asset id>/<sanitised file name>`. The prefix part is omitted when unset. The asset ID is a random UUID. The full key is stored in the row, so changing the prefix affects only new uploads. A public address is `R2_PUBLIC_BASE_URL` followed by the key and is computed when read, so the base address can change without touching the database. The health check also writes and then deletes objects under `_health/` in the public bucket.
@@ -71,7 +74,7 @@ A `ready` asset can also be **broken** (`broken_at`): its stored object no longe
 ### Cleaning up
 
 - **Replaced or removed files.** The content services mark an asset `deleting` in the same transaction that removes the last reference to it, then delete the object immediately after the commit. Anything that fails stays `deleting`. If the asset's single upload link could still be alive, a `storage_tombstones` row schedules a second delete.
-- **What counts as used** is listed in `lib/content/admin/common.ts`: `referenced` (housekeeping and clean-up keep such a file) and `findUsage` (the Files page shows where, and refuses to delete it). The hero slot is in both.
+- **What counts as used** is listed in `lib/content/admin/common.ts`: `referenced` (housekeeping and clean-up keep such a file) and `findUsage` (the Files page shows where, and refuses to delete it). The `site_media` slots are in both.
 - **Housekeeping** (`lib/content/admin/housekeeping.ts`) retries old tombstones, discards uploads still `pending` after 24 hours, removes `ready` assets older than 48 hours that nothing references, performs due second deletes, looks once more at uploads whose link has died (a changed object is deleted and the asset marked broken) and prunes old log rows. It handles up to 25 files per step and runs at most once an hour. It does not run while a page is rendered: once the dashboard's Overview has loaded, the browser calls `POST /api/admin/system/housekeeping` (so it needs JavaScript) and, if files were removed, or if a file has been marked broken since the figures were counted (by this or any other request; the route returns a marker the page compares), fetches them again from `/api/admin/stats/overview` and draws them from state (`app/admin/(dashboard)/(overview)/LiveOverview.tsx`), without a route refresh. `GET /api/admin/stats/overview` also runs it. Both routes allow 60 seconds.
 - **Cleanup on other requests.** Any signed-in dashboard API request also runs the security part of this: due second deletes, another look at changed files, stale `pending` uploads and failed deletions, up to 10 per step. Each server instance asks at most once every 10 minutes, and the `_cleanup` marker lets one instance win each period, so with several instances the gap can approach 20 minutes. It holds the request for at most about 1.5 seconds; a file whose storage calls miss that limit is left for the next pass. Removing unused files and pruning old log rows are not part of it. **There is no scheduled job.**
 - **Public pages after a re-check.** When either kind of pass finds a changed file, it refreshes the cached public pages in the same request, so the file leaves them at once.
@@ -105,7 +108,7 @@ All these calls require a session and a same-origin request. Code: `lib/storage/
 
 `GET /api/downloads/file/[fileId]`, public:
 
-1. Rate limit: 60 requests per minute per address and 600 across the site. `HEAD` spends its own budget and then looks at the `GET` budget without spending it (`peekRateLimit`), so a download that would be refused is refused before the browser leaves the page. A refusal answers 429 with `Retry-After`.
+1. Rate limit: per address 20 requests a minute and 120 an hour, and 600 a minute across the site. Refused requests are not counted, so each budget frees as its counted requests age out. `HEAD` spends its own budget (40 a minute, 240 an hour) and then looks at the `GET` budget without spending it (`peekRateLimit`), so a download that would be refused is refused before the browser leaves the page. A refusal answers 429 with `Retry-After`.
 2. Look up the file. It must be ready, not broken, and belong to a publicly visible download, otherwise 404.
 3. Ask storage for the object, with a 3 second limit. `HEAD` always asks; `GET` asks when an ETag is recorded for the file, which every file verified by this code has. No answer in time, a missing object or a different ETag answers 503 and is logged. This check does not mark the asset broken.
 4. Sign a GET URL for the private bucket, valid 5 minutes, which forces a download with the original file name and answers `Cache-Control: private, no-store`.
@@ -135,6 +138,9 @@ Code: `lib/auth/`. Rules and lifetimes are listed in [Security](SECURITY.md).
 - Responses are `{"ok":true,"data":...}` or `{"ok":false,"error":{"code","message","fields?"}}`, with `Cache-Control: no-store`. `fields` maps a dotted path to messages. The wrapper enforces the same-origin rule on anything but GET and HEAD and maps validation errors to 400, a missing database or storage to 503, and unexpected errors to 500. Length and number limits are worded in one place (`lib/http/field-errors.ts`), for example "Keep this to 254 characters or fewer."; a message a schema sets itself is kept. JSON bodies are limited to 1 MiB, and reading stops there.
 - Site settings are versioned per group. `GET /api/admin/settings` and `GET /api/admin/settings/texts` return `versions`, derived from each row's update time (no extra column). `PUT /api/admin/settings/[key]` takes an optional `baseVersion` and answers 409 `conflict` ("This tab was changed somewhere else since you opened it.") if the group was written since. Without `baseVersion` it overwrites.
 - The hero's picture has its own route. `GET /api/admin/site-media/hero` returns `{ hero }`: `visual`, `style`, `asset` (null means the built-in picture, also when the stored file can no longer be shown) and `updatedAt` (null before the first save). `PUT` states the whole slot: `visual`, `style` and `assetId`. A new file must have the purpose `hero-picture` and be an image of known size. The file the slot stops holding is marked for deletion in the same transaction. `baseUpdatedAt` is the `updatedAt` the caller loaded; if the slot was written since, the answer is the same 409 `conflict` as for settings and nothing changes. Without it the save overwrites.
+- Cut reviews. Public: `GET` and `POST /api/cuts/[slug]/reviews` for a cut visitors can see; the post is same-origin, has a `website` honeypot and answers `approved` or `pending` (stars alone are approved at once, words wait unless the `reviews` setting has `autoApprove`). A second post from the same browser (its optional `visitorId`) at the same address replaces the first; without an id, the address alone decides. A replacement that changes only the stars of an approved review stays approved, one of a hidden review stays hidden whatever it says (the visitor is answered `pending`, and only the owner brings it back), and the rate limit counts the address whatever the id. The dashboard uses `GET /api/admin/reviews`, `PATCH` and `DELETE /api/admin/reviews/[id]`, and `POST /api/admin/reviews/bulk`.
+- The before/after pictures have `GET` and `PUT /api/admin/site-media/grade`, returning `{ grade }`: `before`, `after` (assets or null) and `updatedAt`. `PUT` states both slots, `beforeId` and `afterId`, with `baseUpdatedAt` as for the hero. A new file must have the purpose `grade-picture`, be an image of known size and not be in use, so the two cannot be swapped in one save.
+- The About picture has `GET` and `PUT /api/admin/site-media/about`, returning `{ about }`: `asset` and `updatedAt`. `PUT` states `assetId` (purpose `about-picture`), with `baseUpdatedAt` as for the hero.
 - Two categories of the same scope cannot share a name (letter case and extra spaces ignored); the field error on `name` is "Another category already has this name." It is checked in the service under a transaction lock, not by an index, so pairs already stored stay editable while their names are unchanged.
 - Validation lives on the server, in Zod schemas: `lib/content/schemas.ts`, `lib/storage/schemas.ts`, and the plain modules `lib/storage/file-rules.ts` and `lib/auth/pin-policy.ts`, which the browser shares.
 - **Never import Zod, or a module that imports it, into a dashboard client component.** Zod probes `new Function` when loaded, which the dashboard's content security policy refuses, and it adds weight to the bundle. Send the request and show the field errors the server returns. Where a rule is needed before sending, copy it into a plain module (as `components/admin/downloads/model.ts` does). Types may be imported with `import type`.
@@ -148,7 +154,7 @@ Code: `lib/auth/`. Rules and lifetimes are listed in [Security](SECURITY.md).
 - Dashboard screens are fetched fresh on every visit: Next.js 15 does not reuse a dynamic page from its client cache, so there is no setting for it. Back and Forward are the exception: they restore the router's copy (see the save flow above).
 - An unknown section (`/admin/nope`) answers 404. An unknown id inside a section answers 200 with the dashboard's not-found screen, because streaming has started by the time the lookup fails. Signed-out requests are redirected to sign-in.
 
-The Hero tab of Site settings does not take its data from the page: it reads and saves through the route above into state (`components/admin/settings/HeroTab.tsx`), as described under [Showing new data after an action](#showing-new-data-after-an-action).
+The Hero, About and Two moods tabs of Site settings do not take their data from the page: they read and save through the routes above into state (`components/admin/settings/HeroTab.tsx`, `AboutTab.tsx`, `GradeTab.tsx`), as described under [Showing new data after an action](#showing-new-data-after-an-action).
 
 ## How public pages get their data
 
@@ -172,6 +178,10 @@ Where the picture stands is decided in `app/globals.css` (`[data-hero-visual]` a
 - otherwise a band above the words. On phones (to 640px, or held sideways) CSS `order` draws the intro paragraph after the buttons (the DOM order is unchanged), so that the first screen holds the picture, headline and both buttons.
 
 On the home page a picture that cannot be loaded gives way to the built-in cut-out (`HeroPortrait.tsx`); the preview does not, so that the Hero tab can say what is wrong. Nothing detects a file deleted directly in the bucket.
+
+`HomeContent.about` is null for the built-in picture, or `url`, `width` and `height`. `components/about/AboutPortrait.tsx` draws the frame for the page and, with `preview`, for the dashboard; a file that fails to load gives way to the built-in picture.
+
+`HomeContent.grade` is null, or `{ before, after }` with `url`, `width` and `height` each; it is set only when both pictures can be shown. `components/GradeSlider.tsx` draws the built-in pair (one photo with CSS grading) for null, and otherwise the two files without the filters, tint and wash, both `object-fit: cover` in one frame. The frame takes the After picture's ratio between 4:3 and 21:9, else 16:10 (`lib/content/grade.ts`). If either file fails to load, the built-in pair replaces both. The dashboard's preview is the same `GradeFrame` with `preview`.
 
 | Situation | Result |
 | --- | --- |
@@ -213,7 +223,8 @@ Stored settings are repaired on read (`lib/content/settings-repair.ts`): fields 
 | --- | --- | --- |
 | Sign-in, setup and code change | `lib/auth/rate-limit.ts`, `login_attempts` | Lockout rules in [Security](SECURITY.md#lockout) |
 | Contact form | `lib/content/rate-limit.ts`, `rate_limit_events` | 5 per 10 minutes per address, 60 per hour in total |
-| Download links | same | 60 per minute per address and 600 in total, each separately for `GET` and `HEAD`; `HEAD` is also refused when the `GET` budget is full |
+| Download links | same | `GET`: 20 per minute and 120 per hour per address. `HEAD`: 40 and 240, and it is also refused when the `GET` budget is full. 600 per minute in total for each |
+| Cut reviews | same | 5 per hour per address and 100 per hour in total |
 | Download counting | same, and `lib/content/file-download.ts` | Once per hour per address and file; 600 per minute in total |
 
 All but the first fail open: without a database, or if the query fails, the request is allowed. The address is stored as a keyed hash that changes daily. When the address is unknown, per-address limits are skipped and only the totals apply.

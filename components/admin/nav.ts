@@ -25,6 +25,7 @@ export const NAV: NavGroup[] = [
       { href: "/admin/categories", label: "Categories", icon: "categories", number: "04" },
       { href: "/admin/services", label: "Services", icon: "services", number: "05" },
       { href: "/admin/clients", label: "Clients", icon: "clients", number: "06" },
+      { href: "/admin/reviews", label: "Reviews", icon: "star", number: "08" },
     ],
   },
   { label: "Downloads", items: [{ href: "/admin/downloads", label: "Downloads", icon: "downloads", number: "03" }] },

@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db/client";
 import {
   categories,
   clients,
+  cutReviews,
   downloadEvents,
   downloadFiles,
   downloads,
@@ -167,6 +168,7 @@ export async function getStatsOverview(now = new Date()): Promise<StatsOverview>
     .slice(0, RECENT);
 
   return {
+    pendingReviews: await db.$count(cutReviews, eq(cutReviews.status, "pending")),
     counts: {
       portfolioTotal: items?.total ?? 0,
       portfolioPublished: items?.published ?? 0,

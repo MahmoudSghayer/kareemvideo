@@ -417,6 +417,31 @@ export function NewDownloadSkeleton() {
   );
 }
 
+export function ReviewsSkeleton() {
+  return (
+    <Frame>
+      <Header title="w-36 lg:w-52" />
+      <div className="flex min-w-0 flex-col gap-5">
+        <div className="flex h-[45px] items-center gap-6 overflow-hidden border-b border-white/[.08]">
+          {["w-20", "w-24", "w-16", "w-10"].map((width, i) => (
+            <Skeleton key={i} className={cx("h-2.5 flex-none", width, i === 0 && "ka-load-cta")} />
+          ))}
+        </div>
+        <div className="flex flex-col gap-3">
+          {times(3, (i) => (
+            <Card key={i} className="h-[210px] justify-center gap-3 px-12 lg:px-16">
+              <Line box="h-6" bar="h-4 w-40" />
+              <Line box="h-6" bar="h-2.5 w-4/5" />
+              <Line box="h-4" bar="h-2 w-48" />
+              <Line box="h-11" bar="h-7 w-56" />
+            </Card>
+          ))}
+        </div>
+      </div>
+    </Frame>
+  );
+}
+
 export function SettingsSkeleton() {
   return (
     <Frame>

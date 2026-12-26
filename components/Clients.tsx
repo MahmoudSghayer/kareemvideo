@@ -7,6 +7,7 @@ import { Reveal } from "@/components/util/Reveal";
 import { SectionTag } from "@/components/util/SectionTag";
 import { SplitHeading } from "@/components/util/SplitHeading";
 import { Aurora } from "@/components/util/Aurora";
+import { logoStyle } from "@/lib/content/logo-style";
 import type { PublicClient } from "@/lib/content/types";
 
 const mono = { fontFamily: "var(--font-mono), monospace" } as const;
@@ -31,7 +32,7 @@ function CellInner({ c, row }: { c: PublicClient; row: number }) {
           width={c.logoWidth ?? 0}
           height={c.logoHeight ?? 0}
           sizes="160px"
-          style={{ maxHeight: c.wallHeight, maxWidth: "86%", width: "auto", height: "auto", opacity: 0.7 }}
+          style={{ maxHeight: c.wallHeight, maxWidth: "86%", width: "auto", height: "auto", ...logoStyle(c.logoStyle, c.logoUrl, 0.7) }}
         />
       </div>
       <div style={{ textAlign: "center" }}>

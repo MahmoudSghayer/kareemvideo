@@ -12,6 +12,7 @@ import {
   IconButton,
   Input,
   PageHeader,
+  SegmentedControl,
   SortableGrid,
   Switch,
   UploadField,
@@ -22,18 +23,24 @@ import {
 import { api, isApiError, type ApiError } from "@/lib/admin/api";
 import { BrokenNote } from "@/components/admin/ui/Broken";
 import type { AssetDTO } from "@/lib/admin/upload";
-import type { ClientDTO } from "@/lib/content/types";
+import { logoStyle } from "@/lib/content/logo-style";
+import type { ClientDTO, LogoStyle } from "@/lib/content/types";
 import { errorMessage } from "./cut-actions";
 import { applyOrder, plural } from "./model";
 
+const LOGO_STYLES: { value: LogoStyle; label: string }[] = [
+  { value: "mono", label: "Match the other logos" },
+  { value: "original", label: "Keep original colours" },
+];
+
 const WALL = "bg-[#08090C] bg-[radial-gradient(70%_60%_at_20%_0%,rgba(255,106,44,.12),transparent_60%),radial-gradient(60%_60%_at_90%_100%,rgba(51,207,214,.1),transparent_60%)]";
 
-function Logo({ src, height, opacity = 0.7 }: { src: string | null; height: number; opacity?: number }) {
+function Logo({ src, height, look, opacity = 0.7 }: { src: string | null; height: number; look: LogoStyle; opacity?: number }) {
   if (!src) return <span className="font-mono text-[11px] uppercase tracking-[.2em] text-faint">No logo</span>;
-  return <img src={src} alt="" draggable={false} style={{ maxHeight: height, opacity }} className="h-auto max-h-full w-auto max-w-[86%] object-contain" />;
+  return <img src={src} alt="" draggable={false} style={{ maxHeight: height, ...logoStyle(look, src, opacity) }} className="h-auto max-h-full w-auto max-w-[86%] object-contain" />;
 }
 
-function HeightSlider({ label, value, src, opacity, onChange }: { label: string; value: number; src: string | null; opacity: number; onChange: (value: number) => void }) {
+function HeightSlider({ label, value, src, look, opacity, onChange }: { label: string; value: number; src: string | null; look: LogoStyle; opacity: number; onChange: (value: number) => void }) {
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <label className="flex justify-between text-[13px] text-muted">
@@ -42,7 +49,7 @@ function HeightSlider({ label, value, src, opacity, onChange }: { label: string;
       </label>
       <input type="range" min={16} max={120} value={value} onChange={(e) => onChange(Number(e.target.value))} aria-label={label} className="h-11 w-full accent-[#FF6A2C]" />
       <div className={`flex h-[136px] items-center justify-center overflow-hidden rounded-2xl ${WALL}`}>
-        <Logo src={src} height={value} opacity={opacity} />
+        <Logo src={src} height={value} look={look} opacity={opacity} />
       </div>
     </div>
   );
@@ -55,6 +62,7 @@ function ClientDialog({ client, onClose, onSaved }: { client: ClientDTO | null; 
     name: client?.name ?? "",
     industry: client?.industry ?? "",
     url: client?.url ?? "",
+    logoStyle: client?.logoStyle ?? ("mono" as LogoStyle),
     wallHeight: client?.wallHeight ?? 48,
     marqueeHeight: client?.marqueeHeight ?? 32,
     showInWall: client?.showInWall ?? true,
@@ -135,12 +143,17 @@ function ClientDialog({ client, onClose, onSaved }: { client: ClientDTO | null; 
               ? "Using the built-in logo. Upload one to replace it."
               : client?.logoPath
                 ? "Removing this goes back to the built-in logo."
-                : "A light logo on a transparent PNG or WebP works best."
+                : "Use a logo on a transparent PNG or WebP."
           }
         />
+        <div className="flex flex-col gap-2">
+          <span className="text-[13px] text-muted">Logo colours</span>
+          <SegmentedControl label="Logo colours" value={form.logoStyle} onChange={(logoStyle) => set({ logoStyle })} options={LOGO_STYLES} className="flex-wrap" />
+          <p className="text-[12.5px] text-faint">Original colours suits logos that lose their meaning in one colour.</p>
+        </div>
         <div className="grid gap-4 md:grid-cols-2">
-          <HeightSlider label="Height in the logo wall" value={form.wallHeight} src={src} opacity={0.7} onChange={(wallHeight) => set({ wallHeight })} />
-          <HeightSlider label="Height in the moving strip" value={form.marqueeHeight} src={src} opacity={0.46} onChange={(marqueeHeight) => set({ marqueeHeight })} />
+          <HeightSlider label="Height in the logo wall" value={form.wallHeight} src={src} look={form.logoStyle} opacity={0.7} onChange={(wallHeight) => set({ wallHeight })} />
+          <HeightSlider label="Height in the moving strip" value={form.marqueeHeight} src={src} look={form.logoStyle} opacity={0.46} onChange={(marqueeHeight) => set({ marqueeHeight })} />
         </div>
         <div className="grid gap-x-8 gap-y-2 md:grid-cols-2">
           <Switch checked={form.showInWall} onChange={(showInWall) => set({ showInWall })} label="Show in the logo wall" />
@@ -223,7 +236,7 @@ export function ClientsScreen({ clients: initial }: { clients: ClientDTO[] }) {
                   </span>
                 </div>
                 <div className="flex h-[96px] w-full items-center justify-center overflow-hidden">
-                  <Logo src={client.logoUrl} height={Math.min(client.wallHeight, 96)} />
+                  <Logo src={client.logoUrl} height={Math.min(client.wallHeight, 96)} look={client.logoStyle} />
                 </div>
                 <span className="w-full break-words text-[14px] font-bold text-ink">{client.name}</span>
                 {client.industry && <span className="w-full break-words font-mono text-[10.5px] uppercase tracking-[.1em] text-mono">{client.industry}</span>}

@@ -18,6 +18,7 @@ import {
   portfolioItems,
   services,
   siteMedia,
+  type SiteMediaRow,
   type CategoryRow,
   type DownloadRow,
   type MediaAssetRow,
@@ -34,6 +35,8 @@ import {
   STATIC_LOGO_SIZES,
   type SiteSettings,
 } from "./defaults";
+import { cutRatings } from "./cut-reviews";
+import { GRADE_SLOTS } from "./grade";
 import { DEFAULT_HERO_OPTIONS, heroOptions } from "./hero";
 import { DEFAULT_PALETTE, isPaletteKey } from "./palettes";
 import { CONTENT_TAG } from "./revalidate";
@@ -46,7 +49,9 @@ import type {
   PublicDownloadCard,
   PublicDownloadDetail,
   PublicDownloadFile,
+  PublicGrade,
   PublicHero,
+  PublicPicture,
   PublicImage,
   PublicPortfolioItem,
   PublicService,
@@ -95,7 +100,7 @@ function usedCategories(rows: CategoryRow[], items: { categoryId: string | null 
   return rows.filter((c) => c.isVisible && used.has(c.id)).map(toCategory);
 }
 
-async function queryPortfolio(): Promise<HomeContent["portfolio"]> {
+async function queryPortfolio(showRatings: boolean): Promise<HomeContent["portfolio"]> {
   const cats = await categoryRows("portfolio");
   const byId = new Map(cats.map((c) => [c.id, c]));
   const rows = (
@@ -111,6 +116,7 @@ async function queryPortfolio(): Promise<HomeContent["portfolio"]> {
     isPubliclyVisible(row.status, row.categoryId ? (byId.get(row.categoryId) ?? null) : null),
   );
   const assets = await assetMap(rows.flatMap((r) => [r.mediaAssetId, r.coverAssetId]));
+  const ratings = await cutRatings(showRatings ? rows.map((r) => r.id) : []);
 
   const items = rows.map((row): PublicPortfolioItem => {
     const asset = row.mediaAssetId ? assets.get(row.mediaAssetId) : undefined;
@@ -140,6 +146,7 @@ async function queryPortfolio(): Promise<HomeContent["portfolio"]> {
       palette: isPaletteKey(row.palette) ? row.palette : DEFAULT_PALETTE,
       categoryId: row.categoryId,
       isFeatured: row.isFeatured,
+      rating: ratings.get(row.id) ?? null,
     };
   });
   return { categories: usedCategories(cats, items), items };
@@ -261,10 +268,28 @@ async function queryHero(): Promise<PublicHero> {
   };
 }
 
+/** The picture in each of these slots that can be shown, null for the others, in the order asked. */
+async function slotPictures(slots: SiteMediaRow["slot"][]): Promise<(PublicPicture | null)[]> {
+  const rows = await getDb().select().from(siteMedia).where(inArray(siteMedia.slot, slots));
+  const assets = await assetMap(rows.map((row) => row.assetId));
+  return slots.map((slot) => {
+    const id = rows.find((row) => row.slot === slot)?.assetId;
+    const asset = id ? assets.get(id) : undefined;
+    const url = asset ? publicUrlFor(asset) : null;
+    return url && asset?.width && asset.height ? { url, width: asset.width, height: asset.height } : null;
+  });
+}
+
+/** Both pictures or none: one of the owner's is never paired with a built-in one. */
+async function queryGrade(): Promise<PublicGrade | null> {
+  const [before, after] = await slotPictures([GRADE_SLOTS.before, GRADE_SLOTS.after]);
+  return before && after ? { before, after } : null;
+}
+
 async function queryHomeContent(): Promise<HomeContent> {
   const db = getDb();
   const settings = await getSiteSettings();
-  const portfolio = await queryPortfolio();
+  const portfolio = await queryPortfolio(settings.reviews.enabled);
   const serviceRows = await db
     .select()
     .from(services)
@@ -291,6 +316,7 @@ async function queryHomeContent(): Promise<HomeContent> {
       logoUrl,
       logoWidth: size?.width ?? null,
       logoHeight: size?.height ?? null,
+      logoStyle: row.logoStyle,
       wallHeight: row.wallHeight,
       marqueeHeight: row.marqueeHeight,
     };
@@ -320,6 +346,8 @@ async function queryHomeContent(): Promise<HomeContent> {
     featuredDownloads: [...featured, ...newest].slice(0, FEATURED_DOWNLOADS),
     hasDownloads: cards.length > 0,
     hero: await queryHero(),
+    grade: await queryGrade(),
+    about: (await slotPictures(["about"]))[0] ?? null,
   };
 }
 
@@ -374,6 +402,7 @@ export function defaultHomeContent(): HomeContent {
       palette: item.palette,
       categoryId: item.categorySlug,
       isFeatured: item.isFeatured,
+      rating: null,
     }),
   ).sort((a, b) => Number(b.isFeatured) - Number(a.isFeatured));
   const defaultClients = DEFAULT_CLIENTS.map((c) => {
@@ -386,6 +415,7 @@ export function defaultHomeContent(): HomeContent {
       logoUrl: c.logoPath,
       logoWidth: size?.width ?? null,
       logoHeight: size?.height ?? null,
+      logoStyle: "mono",
       wallHeight: c.wallHeight,
       marqueeHeight: c.marqueeHeight,
     };
@@ -415,6 +445,8 @@ export function defaultHomeContent(): HomeContent {
     featuredDownloads: [],
     hasDownloads: false,
     hero: DEFAULT_HERO,
+    grade: null,
+    about: null,
   };
 }
 

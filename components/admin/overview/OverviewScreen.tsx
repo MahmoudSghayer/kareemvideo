@@ -290,6 +290,7 @@ function RecentUploads({ assets }: { assets: StatsOverview["recentUploads"] }) {
 export function OverviewScreen({ stats, notice }: { stats: StatsOverview | null; notice?: React.ReactNode }) {
   const missing = stats?.counts.portfolioWithoutPreview ?? 0;
   const unavailable = stats?.counts.downloadsWithoutFiles ?? 0;
+  const waiting = (stats as (StatsOverview & { pendingReviews?: number }) | null)?.pendingReviews ?? 0;
   return (
     <>
       <PageHeader
@@ -315,6 +316,19 @@ export function OverviewScreen({ stats, notice }: { stats: StatsOverview | null;
       {stats && (
         <>
           <StatStrip counts={stats.counts} storage={stats.storage} />
+          {waiting > 0 && (
+            <Notice
+              icon="star"
+              title={`Comments waiting: ${waiting}`}
+              action={
+                <Button variant="secondary" size="sm" href="/admin/reviews?status=pending" iconRight="arrowRight">
+                  {waiting === 1 ? "Read it" : "Read them"}
+                </Button>
+              }
+            >
+              Visitors do not see {waiting === 1 ? "it" : "them"} until you approve.
+            </Notice>
+          )}
           {missing > 0 && (
             <Notice
               icon="images"

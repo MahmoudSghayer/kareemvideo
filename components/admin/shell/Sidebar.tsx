@@ -6,6 +6,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { cx } from "@/lib/admin/cx";
 import { Icon } from "../icons";
 import { activeNavItem, NAV } from "../nav";
+import { usePendingReviews } from "../reviews/pending";
 import { Button } from "../ui/Button";
 import { StudioLogo } from "./Logo";
 import { useLock } from "./use-lock";
@@ -20,6 +21,7 @@ export function SidebarContent({ onNavigate, header }: { onNavigate?: () => void
   const { lock, locking } = useLock();
   const [more, setMore] = useState(false);
   const router = useRouter();
+  const waiting = usePendingReviews(pathname);
   // Fetches a screen's loading state once a link is aimed at, so a click shows it with no round
   // trip. "auto" matters: the default would fetch the data too and serve it for five minutes.
   const warm = (href: string) => router.prefetch(href, { kind: "auto" } as PrefetchOptions);
@@ -95,6 +97,12 @@ export function SidebarContent({ onNavigate, header }: { onNavigate?: () => void
                 >
                   <Icon name={item.icon} className={current ? "text-orange-light" : undefined} />
                   {item.label}
+                  {item.href === "/admin/reviews" && waiting > 0 && (
+                    <span className="ml-auto min-w-6 rounded-full bg-orange/[.18] px-2 py-0.5 text-center font-mono text-[11px] font-medium text-orange-light">
+                      {waiting}
+                      <span className="sr-only"> waiting for approval</span>
+                    </span>
+                  )}
                 </Link>
               );
             })}

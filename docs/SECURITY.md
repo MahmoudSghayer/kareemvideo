@@ -121,7 +121,7 @@ For local work they are in `.env.local`, which `.gitignore` excludes. None is se
 They **can**:
 
 - read everything published, and any public-bucket file whose address they have, including files of drafts;
-- download published files, up to the rate limits (60 a minute per address and 600 a minute across the site, separately for `GET` and `HEAD`), and inflate download counts from many addresses (or download without being counted by using `HEAD`);
+- download published files, up to the rate limits (per address 20 a minute and 120 an hour for `GET`, twice that for `HEAD`; 600 a minute across the site, separately for each), and inflate download counts from many addresses (or download without being counted by using `HEAD`);
 - send the contact form up to the limits, and by flooding it use up the hourly total so that real messages are refused for a while;
 - try codes, and by failing on purpose lock out browsers that have never signed in, for 15 minutes;
 - see whether the setup token is currently configured.
@@ -136,6 +136,7 @@ They **cannot** read drafts' text or the list of files, obtain a private file th
 | `admin_sessions` | Address and user agent of the owner's sign-ins | Until expired or idle (removed at a later sign-in), or 30 days after expiry or revocation |
 | `rate_limit_events` | Which route or file, and a keyed hash of address plus date, for contact form and download requests | 24 hours |
 | `download_events` | Which file and when. No address, no user agent | 400 days |
+| `cut_reviews` | Rating, comment and name as typed, and a keyed hash of the address (with the browser's random id, when it sends one) that does not change daily, so a later rating replaces the earlier one | Until the owner deletes the review or its cut |
 
 There is no scheduled job, so these periods are applied when later activity triggers the pruning (a successful sign-in, a rate limited request, a counted download, or dashboard housekeeping). Rows can outlive them on a quiet site.
 

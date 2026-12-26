@@ -13,6 +13,7 @@ import { ContentSync } from "@/components/ContentSync";
 import { Nav } from "@/components/Nav";
 import { Footer } from "@/components/Footer";
 import { NoScript } from "@/components/NoScript";
+import { MediaGuard } from "@/components/MediaGuard";
 import { personJsonLd } from "@/lib/jsonld";
 import { SITE_URL } from "@/lib/site";
 
@@ -52,6 +53,8 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
     getCachedPublicSettings(),
     getCachedPublishedDownloadSlugs(),
   ]);
+  // Optional: a settings object cached before this key existed has none.
+  const guard = settings.mediaGuard?.enabled !== false;
   return (
     <>
       <script dangerouslySetInnerHTML={{ __html: LANG_SCRIPT }} />
@@ -64,7 +67,8 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         <LenisProvider>
           <MotionProvider>
             <PageTransitionProvider>
-              <div id="site" style={{ position: "relative", minHeight: "100vh" }}>
+              <div id="site" data-media-guard={guard || undefined} style={{ position: "relative", minHeight: "100vh" }}>
+                {guard ? <MediaGuard /> : null}
                 <Overlays />
                 <PointerFx />
                 <Parallax />

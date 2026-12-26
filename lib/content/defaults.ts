@@ -30,6 +30,7 @@ export type SiteSettings = {
     seoDescription: string;
     showDownloadCounts: boolean;
   };
+  mediaGuard: { enabled: boolean };
   social: {
     behance: string;
     instagram: string;
@@ -47,6 +48,7 @@ export type SiteSettings = {
   crafts: Localized[];
   experience: { scenes: ExperienceScene[] };
   textOverrides: Record<string, { en?: string; ar?: string }>;
+  reviews: { enabled: boolean; autoApprove: boolean };
 };
 
 const localized = (key: keyof typeof en): Localized => ({ en: en[key], ar: ar[key] ?? "" });
@@ -187,6 +189,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
       "Kareem Anis — Cairo-based video editor, colorist and motion designer. 4+ years turning footage into cinematic stories for automotive, food, medical and creator brands.",
     showDownloadCounts: false,
   },
+  mediaGuard: { enabled: true },
   social: {
     behance: social.behance,
     instagram: social.instagram,
@@ -246,6 +249,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
     ],
   },
   textOverrides: {},
+  reviews: { enabled: true, autoApprove: false },
 };
 
 /** Pixel sizes of the PNGs in public/assets/logos, so seeded logos reserve their space. */

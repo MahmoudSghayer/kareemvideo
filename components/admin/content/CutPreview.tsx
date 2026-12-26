@@ -104,6 +104,7 @@ export function CutPreview({
   const pad = (n: number) => String(n).padStart(2, "0");
   const card: LaidOutCard<ProjectCardData> = {
     item: {
+      rating: null,
       title: draft.title.trim() || "New cut",
       metaLine: draft.metaLine.trim() || null,
       badge: draft.badge.trim() || null,

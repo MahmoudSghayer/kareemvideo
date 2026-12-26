@@ -60,8 +60,8 @@ const tables: Table[] = [
   [
     "clientCreate",
     s.clientCreateSchema,
-    [{ name: "N" }, { name: "N", wallHeight: 16, marqueeHeight: 120, url: "https://a.example" }],
-    [{}, { name: "N", wallHeight: 15 }, { name: "N", marqueeHeight: 121 }, { name: "N", wallHeight: 20.5 }],
+    [{ name: "N" }, { name: "N", wallHeight: 16, marqueeHeight: 120, url: "https://a.example" }, { name: "N", logoStyle: "original" }],
+    [{}, { name: "N", logoStyle: "colour" }, { name: "N", wallHeight: 15 }, { name: "N", marqueeHeight: 121 }, { name: "N", wallHeight: 20.5 }],
   ],
   ["clientUpdate", s.clientUpdateSchema, [{ logoAssetId: null }], [{ name: "" }]],
   [

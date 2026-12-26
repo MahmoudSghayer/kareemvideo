@@ -6,7 +6,9 @@ import type { SettingsVersions } from "@/lib/content/settings";
 import type { TextCatalogGroup } from "@/lib/content/text-catalog";
 import type { SiteSettings } from "@/lib/content/types";
 import type { TabProps } from "./common";
+import { AboutTab } from "./AboutTab";
 import { ContactTab, GeneralTab, NumbersTab } from "./GeneralTabs";
+import { GradeTab } from "./GradeTab";
 import { HeroTab } from "./HeroTab";
 import { CraftsTab, ExperienceTab, SkillsTab } from "./ListTabs";
 import { TextsTab } from "./TextsTab";
@@ -14,6 +16,8 @@ import { TextsTab } from "./TextsTab";
 const TABS = [
   { id: "general", label: "General" },
   { id: "hero", label: "Hero" },
+  { id: "about", label: "About" },
+  { id: "grade", label: "Two moods" },
   { id: "contact", label: "Contact & social" },
   { id: "numbers", label: "Numbers" },
   { id: "skills", label: "Skills" },
@@ -64,6 +68,10 @@ export function SettingsScreen({
         return <GeneralTab {...props} />;
       case "hero":
         return <HeroTab onDirty={report.hero} uploads={uploads} />;
+      case "about":
+        return <AboutTab onDirty={report.about} uploads={uploads} />;
+      case "grade":
+        return <GradeTab onDirty={report.grade} uploads={uploads} />;
       case "contact":
         return <ContactTab {...props} />;
       case "numbers":

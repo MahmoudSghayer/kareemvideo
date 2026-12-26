@@ -91,6 +91,38 @@ const idList = (max: number) =>
 
 export const reorderSchema = z.object({ ids: idList(MAX_REORDER_IDS) });
 
+// Cut reviews
+/** Optional visitor text: trimmed, empty means none. */
+const visitorText = (max: number) =>
+  text(max)
+    .nullish()
+    .transform((value) => value || null);
+
+/** What a visitor posts. The `website` honeypot is read before this. */
+export const reviewSubmitSchema = z.object({
+  rating: z.number().int().min(1).max(5),
+  comment: visitorText(1000),
+  authorName: visitorText(60),
+  lang: z.enum(["en", "ar"]).default("en"),
+  /** Made once by the browser and kept there: tells two phones behind one address apart. */
+  visitorId: z.uuid().toLowerCase().optional(),
+});
+export type ReviewSubmit = z.output<typeof reviewSubmitSchema>;
+
+export const reviewListQuerySchema = z.object({
+  status: z.enum(["pending", "approved", "hidden", "all"]).default("all"),
+  cut: z.uuid().optional(),
+  page: z.coerce.number().int().min(1).max(100_000).default(1),
+});
+export type ReviewListQuery = z.output<typeof reviewListQuerySchema>;
+
+export const reviewPatchSchema = z.object({ status: z.enum(["approved", "hidden"]) });
+export const reviewBulkSchema = z.object({
+  ids: z.array(z.uuid()).min(1).max(100),
+  action: z.enum(["approve", "hide", "delete"]),
+});
+export type ReviewBulk = z.output<typeof reviewBulkSchema>;
+
 // Site media
 /** What `site_media.options` holds for the hero slot. */
 export const heroOptionsSchema = z.object({
@@ -104,6 +136,26 @@ export const heroUpdateSchema = heroOptionsSchema.extend({
 });
 export type HeroOptions = z.output<typeof heroOptionsSchema>;
 export type HeroUpdate = z.output<typeof heroUpdateSchema>;
+
+/** States both slots of the before/after section; `baseUpdatedAt` as for the hero. */
+export const gradeUpdateSchema = z
+  .object({
+    beforeId: id.nullable(),
+    afterId: id.nullable(),
+    baseUpdatedAt: z.string().max(40).nullable().optional(),
+  })
+  .refine((v) => v.beforeId === null || v.beforeId !== v.afterId, {
+    path: ["afterId"],
+    message: "Before and After cannot be the same file.",
+  });
+export type GradeUpdate = z.output<typeof gradeUpdateSchema>;
+
+/** States the About section's slot. */
+export const aboutUpdateSchema = z.object({
+  assetId: id.nullable(),
+  baseUpdatedAt: z.string().max(40).nullable().optional(),
+});
+export type AboutUpdate = z.output<typeof aboutUpdateSchema>;
 
 // Categories
 export const categoryCreateSchema = z.object({
@@ -171,6 +223,7 @@ export const clientCreateSchema = z.object({
   industry: optionalText(80),
   url: optionalUrl,
   logoAssetId: optionalId,
+  logoStyle: z.enum(["mono", "original"]).optional(),
   wallHeight: logoHeight.optional(),
   marqueeHeight: logoHeight.optional(),
   showInWall: z.boolean().optional(),
@@ -311,6 +364,7 @@ export const textOverridesSchema = z
   });
 
 export const settingsSchemas = {
+  reviews: z.object({ enabled: z.boolean(), autoApprove: z.boolean() }),
   general: z.object({
     availableForWork: z.boolean(),
     behanceProfileUrl: linkOrEmpty,
@@ -318,6 +372,7 @@ export const settingsSchemas = {
     seoDescription: requiredText(400),
     showDownloadCounts: z.boolean(),
   }),
+  mediaGuard: z.object({ enabled: z.boolean() }),
   social: z.object({
     behance: linkOrEmpty,
     instagram: linkOrEmpty,

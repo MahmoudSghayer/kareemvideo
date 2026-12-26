@@ -187,7 +187,7 @@ describe.skipIf(!enabled)("integration", () => {
     it("can run twice without duplicating or resurrecting anything", async () => {
       expect(await seed()).toBe(true);
       const first = await rowCounts();
-      expect(first).toEqual({ categories: 11, items: 8, services: 6, clients: 10, settings: 8 });
+      expect(first).toEqual({ categories: 11, items: 8, services: 6, clients: 10, settings: 10 });
 
       await runMigrations(process.env.DATABASE_URL as string);
       expect(await seed()).toBe(false);
@@ -1081,7 +1081,7 @@ describe.skipIf(!enabled)("integration", () => {
             .where(eq(schema.downloadFiles.id, fileId))
         )[0]!.downloadCount;
 
-      for (let i = 0; i < 60; i++) expect((await request("HEAD", "198.51.100.77")).status).toBe(302);
+      for (let i = 0; i < 40; i++) expect((await request("HEAD", "198.51.100.77")).status).toBe(302);
       expect((await request("HEAD", "198.51.100.77")).status).toBe(429);
       expect(await count()).toBe(0);
       expect((await request("GET", "198.51.100.77")).status).toBe(302);

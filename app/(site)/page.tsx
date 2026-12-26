@@ -14,17 +14,18 @@ import { getCachedHomeContent } from "@/lib/content/public";
 export const revalidate = 300;
 
 export default async function Page() {
-  const { settings, portfolio, services, clients, featuredDownloads, hero } = await getCachedHomeContent();
+  const { settings, portfolio, services, clients, featuredDownloads, hero, grade, about } = await getCachedHomeContent();
   return (
     <main>
       <Hero available={settings.general.availableForWork} hero={hero} />
       <LogoMarquee logos={clients.marquee} />
-      <About stats={settings.stats} available={settings.general.availableForWork} />
-      <GradeSlider />
+      <About stats={settings.stats} available={settings.general.availableForWork} picture={about ?? null} />
+      <GradeSlider pictures={grade ?? null} />
       <Work
         items={portfolio.items}
         categories={portfolio.categories}
         archiveHref={settings.general.behanceProfileUrl}
+        reviewsOn={settings.reviews.enabled}
       />
       <Skills meters={settings.skills.meters} crafts={settings.crafts} aiTools={settings.skills.aiTools} />
       <Timeline scenes={settings.experience.scenes} />

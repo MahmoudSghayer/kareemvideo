@@ -36,7 +36,7 @@ Where you leave an Arabic box empty for something you wrote, the Arabic page sho
 
 ## The first page: Overview
 
-**Overview** shows how many cuts, downloads and files you have, what was edited and uploaded lately, and how often things were downloaded. If something is wrong with the database or file storage it says so, with **Check in Security**. If cuts are missing a preview image it offers **Add it** or **Add them**. If published downloads have no files, it says so, and **Show it** or **Show them** lists exactly those.
+**Overview** shows how many cuts, downloads and files you have, what was edited and uploaded lately, and how often things were downloaded. If something is wrong with the database or file storage it says so, with **Check in Security**. If cuts are missing a preview image it offers **Add it** or **Add them**. If published downloads have no files, it says so, and **Show it** or **Show them** lists exactly those. **Comments waiting** takes you to the ones to approve.
 
 The buttons at the top are **New cut**, **New download** and **Upload video**.
 
@@ -93,7 +93,19 @@ The **Videos** and **Images** pages show the same cuts by their files. There you
 
 **Services**: press **New service**, fill in the title and description (English required, Arabic optional) and press **Add service**. Drag to reorder. **Shown on site** switches one off without deleting it.
 
-**Clients** are the logos on your home page. Press **New client**, give a **Name** (and if you like **Industry** and **Website**), upload a **Logo** (a light logo on a transparent PNG or WebP works best) and set its size with **Height in the logo wall** and **Height in the moving strip**. **Show in the logo wall** and **Show in the moving strip** choose where it appears. Press **Add client**.
+**Clients** are the logos on your home page. Press **New client**, give a **Name** (and if you like **Industry** and **Website**), upload a **Logo** (a transparent PNG or WebP works best), choose its **Logo colours** (**Match the other logos** paints it the same light grey as the rest; **Keep original colours** shows the file as it is, which suits logos that lose their meaning in one colour; a picture with its own background needs this one, or it shows as a plain block) and set its size with **Height in the logo wall** and **Height in the moving strip**. **Show in the logo wall** and **Show in the moving strip** choose where it appears. Press **Add client**. Logos you uploaded before this choice existed are set to **Keep original colours**; change one by editing that client.
+
+## Ratings and comments
+
+Visitors can rate a cut with one to five stars, and write a comment and their name if they like, where the cut opens on your site. Stars on their own count at once. Anything with a comment or a name waits until you approve it, unless you have switched that off.
+
+**Reviews** in the menu lists them: **Pending**, **Approved**, **Hidden** and **All**. The number beside it, and **Comments waiting** on the Overview, tell you when something needs you.
+
+- **Approve** shows it on your site. **Hide** takes it off and keeps it here. **Delete** removes it for good, and asks first.
+- Tick several, or **Select all on this page**, to do the same to all of them.
+- The cut's name opens that cut.
+
+Two switches under **Site settings**, **General**: **Let visitors rate and comment**, and **Show comments without my approval**.
 
 ## Downloads
 
@@ -130,11 +142,11 @@ The buttons above the list filter it: **All**, **Live**, **Drafts** and **Hidden
 
 ### When a visitor cannot download
 
-The visitor stays on your Downloads page and reads why: **Too many downloads right now, try again in a minute**, **This file is no longer available** or **Downloads are unavailable right now**. If the last one keeps appearing, tell your developer.
+The visitor stays on your Downloads page and reads why: **Too many downloads. Please try again later, it can take up to an hour**, **This file is no longer available** or **Downloads are unavailable right now**. The first one appears when one visitor's connection asks for more than 20 files in a minute or 120 in an hour. If the last one keeps appearing, tell your developer.
 
 ## Files
 
-**Files** lists everything stored for your site, and where each thing is used. You cannot delete a file that is in use; change the cut, download, client or **Hero** tab that uses it (the hero's picture is listed as used by **Hero picture**).
+**Files** lists everything stored for your site, and where each thing is used. You cannot delete a file that is in use; change the cut, download, client, **Hero** tab, **About** tab or **Two moods** tab that uses it (the hero's picture is listed as used by **Hero picture**, the others by **About picture**, **Two moods: Before** and **Two moods: After**).
 
 - **Unused** means nothing on the site uses it, for example an upload you did not save. **Delete unused** removes them (files uploaded in the last hour are kept). Unused files are also removed by themselves after two days, when you next open the Overview.
 - **Broken** means the stored file no longer matches what you uploaded, so it has been taken off the site. You will see **This file changed after it was uploaded and was taken off the site. Upload it again.** Press **Replace** and upload it again. If this happens and you did nothing, tell your developer.
@@ -153,14 +165,18 @@ To take a contact button or link off your site, empty its box and save. This wor
 
 | Tab | What you change there |
 | --- | --- |
-| **General** | **Available for work** (the green badge and the availability notices, including the words after your location in the contact section), the **Behance profile link** behind the view-archive link, **Show download counts on the site**, and the **Search title** and **Search description** that search engines show. |
+| **General** | **Available for work** (the green badge and the availability notices, including the words after your location in the contact section), the **Behance profile link** behind the view-archive link, **Show download counts on the site**, the two [ratings and comments](#ratings-and-comments) switches, and the **Search title** and **Search description** that search engines show. |
 | **Hero** | The picture of you, or the 3D rings, for the top of the home page. See below. |
+| **About** | The picture beside your story on the home page. See below. |
+| **Two moods** | The two pictures of the **Same frame. Two moods.** section on the home page. See below. |
 | **Contact & social** | The email address, WhatsApp link and number, and the Behance, Instagram, TikTok and LinkedIn buttons. Changing the email here changes what the page shows, not where the contact form's messages arrive. To change that, ask your developer: it is a hosting setting (`CONTACT_INBOX`), with no code change. The project type in those messages is in English, even from an Arabic visitor. |
 | **Numbers** | The four counters in the About section. |
 | **Skills** | The skill bars (**Add a skill**) and the list of AI tools. |
 | **Crafts** | The craft chips (**Add a craft**), in English and Arabic. |
 | **Experience** | The timeline scenes (**Add a scene**): period, colour, layout, titles and text. **Period** has an English and an Arabic box; an empty Arabic box shows the English period. Scenes you saved before the Arabic box existed show the English period until you type the Arabic one once and save. |
 | **Site texts** | Almost every other word on the site, in English and Arabic. Search for the words you want to change, type your version, and save. **Reset** goes back to the original. An empty Arabic box shows your English if you wrote one, or else the original Arabic. The words on the "Scene missing" page, shown for a wrong address, are fixed. |
+
+**Protect pictures and videos from saving** (General, on unless you switch it off) stops visitors saving your pictures and videos by right-click, dragging or a long press. It only discourages: a determined visitor can still capture the screen or find the file.
 
 ### The Hero tab
 
@@ -177,6 +193,26 @@ Visitors see you standing in the page's light, with thin rings behind you. On a 
 - Choosing **3D rings** deletes nothing: your picture is kept for when you switch back.
 
 If the tab was saved somewhere else since you opened it, the save is refused, as in the other tabs: press **Load the latest** and make your change again.
+
+### The About tab
+
+The picture beside **I don't just cut clips** on the home page. To start with it is a built-in one of you.
+
+- **Upload your own** with **Upload image**, or drop or paste it (JPG, PNG, WebP or AVIF). An upright photo from the chest up works best: it is cropped to the frame, keeping the upper part.
+- The frame's colour, lines and labels are drawn over your picture as they are over the built-in one. **Preview** shows it before you save.
+- **Replace** puts another picture in its place; **Remove** goes back to the built-in one. Both take effect when you press **Save changes**, and the old file is then deleted.
+
+### The Two moods tab
+
+The **Same frame. Two moods.** section of the home page lets visitors drag a handle across two pictures of one frame. To start with it shows a built-in pair.
+
+- **Upload your own** under **Before** (the raw frame) and **After** (the graded one), with **Upload image** or by dropping it (JPG, PNG, WebP or AVIF). Use the same frame, exported at the same size, so that the two line up.
+- **The site uses yours only when both are there.** With one, you can save it and add the other later; until then the built-in pair stays, and the tab says so.
+- Your pictures are shown as you made them: the colour effects on the built-in pair are not added to yours.
+- The studio tells you when the two are not the same shape (their edges will be cropped differently), or when the After picture is narrower than 4:3 or wider than 21:9 (both are then cropped to 16:10). You can still save.
+- **Preview** is the working slider, so you can drag it before you save.
+- **Replace** puts another picture in its place; **Remove** takes it away, and with either one removed the built-in pair returns. Both take effect when you press **Save changes**, and the old file is then deleted.
+- To swap the two, upload them again in the other places.
 
 ## Security
 

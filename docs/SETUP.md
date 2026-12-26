@@ -63,6 +63,7 @@ ALTER TABLE public.categories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.media_assets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.portfolio_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.services ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.cut_reviews ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.clients ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.downloads ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.download_versions ENABLE ROW LEVEL SECURITY;
@@ -305,7 +306,7 @@ Server messages appear in the Vercel function logs or the build log, mostly pref
 | --- | --- | --- |
 | **System status** reads **Needs attention** and **Visitor addresses** reads **Unknown**; attempts read `From unknown`; the health check shows `"clientAddress":"unknown"` | The app trusts proxy address headers only on Vercel (`VERCEL` present) or with `TRUST_PROXY_HEADERS=1`. Without an address, per-address limits are skipped: only the site-wide ones apply, browsers that have never signed in lock only at 20 failures in total, and every download is counted rather than once per hour. | On Vercel, turn on the system environment variables. Elsewhere, see [Self-hosting](#self-hosting). |
 | Attempts show an address that is not the person's own (a CDN's, say), and unrelated people hit lockouts or limits together | A proxy in front of the host, such as a proxied Cloudflare DNS record in front of Vercel. | Set the site's DNS record to DNS only, or accept the coarser limits. |
-| **Too many downloads right now, try again in a minute** | More than 60 requests a minute from one address, or 600 a minute across the site. | Wait. |
+| **Too many downloads. Please try again later, it can take up to an hour** | More than 20 downloads a minute or 120 an hour from one address, or 600 a minute across the site. | Wait. |
 | A change is not showing on the site | Pages are cached for up to five minutes. Saving in the dashboard refreshes them, and public pages open in the same browser update by themselves; editing the database or bucket by hand does neither. The first visit after expiry can still get the old copy. A visitor moving around the site may also see a page they already opened for up to five minutes. | After a save, reload the page on other devices and browsers. After a change made by hand, reload twice after five minutes, or save anything in the dashboard. Check the item is **Live**, not **Draft** or **Hidden**. |
 | Images fail through `/_next/image`, or the console reports a content security policy violation | `R2_PUBLIC_BASE_URL` or the endpoint changed after the last build. | Redeploy. |
 | **Downloads are unavailable right now** (the API says **Downloads are not available right now.**) | Database or storage is missing or failing, storage did not answer within 3 seconds, or the stored file is gone or has changed. | Read the logs. |

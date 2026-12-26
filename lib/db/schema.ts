@@ -206,6 +206,7 @@ export const clients = pgTable("clients", {
   url: text("url"),
   logoAssetId: uuid("logo_asset_id").references(() => mediaAssets.id, { onDelete: "set null" }),
   logoPath: text("logo_path"),
+  logoStyle: text("logo_style", { enum: ["mono", "original"] }).notNull().default("mono"),
   wallHeight: integer("wall_height").notNull().default(52),
   marqueeHeight: integer("marquee_height").notNull().default(44),
   showInWall: boolean("show_in_wall").notNull().default(true),
@@ -342,18 +343,46 @@ export const siteSettings = pgTable("site_settings", {
 export const siteMedia = pgTable(
   "site_media",
   {
-    slot: text("slot", { enum: ["hero"] }).primaryKey(),
+    slot: text("slot", { enum: ["hero", "grade-before", "grade-after", "about"] }).primaryKey(),
     assetId: uuid("asset_id").references(() => mediaAssets.id, { onDelete: "set null" }),
     options: jsonb("options").notNull().default(sql`'{}'::jsonb`),
     updatedAt: updatedAt(),
   },
   (t) => [
-    check("site_media_slot_check", sql`${t.slot} IN ('hero')`),
+    check("site_media_slot_check", sql`${t.slot} IN ('hero', 'grade-before', 'grade-after', 'about')`),
     uniqueIndex("site_media_asset_id_unique").on(t.assetId),
   ],
 );
 
 export type SiteMediaRow = typeof siteMedia.$inferSelect;
+export const cutReviews = pgTable(
+  "cut_reviews",
+  {
+    id: id(),
+    portfolioItemId: uuid("portfolio_item_id")
+      .notNull()
+      .references(() => portfolioItems.id, { onDelete: "cascade" }),
+    rating: smallint("rating").notNull(),
+    comment: text("comment"),
+    authorName: text("author_name"),
+    status: text("status", { enum: ["pending", "approved", "hidden"] }).notNull(),
+    /** A salted hash of the visitor's address, never the address. */
+    visitorHash: text("visitor_hash").notNull(),
+    lang: text("lang", { enum: ["en", "ar"] }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check("cut_reviews_rating_check", sql`${t.rating} BETWEEN 1 AND 5`),
+    check("cut_reviews_status_check", sql`${t.status} IN ('pending','approved','hidden')`),
+    check("cut_reviews_lang_check", sql`${t.lang} IN ('en','ar')`),
+    unique("cut_reviews_portfolio_item_id_visitor_hash_unique").on(t.portfolioItemId, t.visitorHash),
+    index("cut_reviews_portfolio_item_id_status_idx").on(t.portfolioItemId, t.status),
+    index("cut_reviews_status_created_at_idx").on(t.status, t.createdAt),
+  ],
+);
+
+export type CutReviewRow = typeof cutReviews.$inferSelect;
 export type AdminSessionRow = typeof adminSessions.$inferSelect;
 export type CategoryRow = typeof categories.$inferSelect;
 export type MediaAssetRow = typeof mediaAssets.$inferSelect;

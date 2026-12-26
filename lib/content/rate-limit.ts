@@ -10,6 +10,8 @@ import { addressKey, UNKNOWN_ADDRESS } from "@/lib/http/request";
 export interface RateLimitOptions {
   limit: number;
   windowSeconds: number;
+  /** A second cap for one subject over a longer window, at most the 24 hours that rows are kept. */
+  longer?: { limit: number; windowSeconds: number };
   /** Cap across all subjects. */
   globalLimit?: number;
   /** Defaults to `windowSeconds`. */
@@ -72,7 +74,7 @@ export async function takeRateLimit(
 ): Promise<RateLimitResult> {
   const open = { allowed: true, retryAfterSeconds: 0 };
   if (!isDbConfigured()) return open;
-  const { limit, windowSeconds, globalLimit, globalWindowSeconds = windowSeconds } = options;
+  const { limit, windowSeconds, longer, globalLimit, globalWindowSeconds = windowSeconds } = options;
   try {
     const db = getDb();
     await db
@@ -85,6 +87,12 @@ export async function takeRateLimit(
       .returning({ id: rateLimitEvents.id });
     let retryAfterSeconds =
       ip === UNKNOWN_ADDRESS ? 0 : await overLimit(bucket, subject, limit, windowSeconds);
+    if (longer && ip !== UNKNOWN_ADDRESS) {
+      retryAfterSeconds = Math.max(
+        retryAfterSeconds,
+        await overLimit(bucket, subject, longer.limit, longer.windowSeconds),
+      );
+    }
     if (globalLimit !== undefined) {
       retryAfterSeconds = Math.max(
         retryAfterSeconds,
@@ -105,7 +113,7 @@ export async function takeRateLimit(
 export async function peekRateLimit(
   bucket: string,
   ip: string,
-  { limit, windowSeconds, globalLimit, globalWindowSeconds = windowSeconds }: RateLimitOptions,
+  { limit, windowSeconds, longer, globalLimit, globalWindowSeconds = windowSeconds }: RateLimitOptions,
 ): Promise<RateLimitResult> {
   const open = { allowed: true, retryAfterSeconds: 0 };
   if (!isDbConfigured()) return open;
@@ -115,6 +123,12 @@ export async function peekRateLimit(
       ip === UNKNOWN_ADDRESS
         ? 0
         : await overLimit(bucket, rateLimitSubject(ip), limit - 1, windowSeconds);
+    if (longer && ip !== UNKNOWN_ADDRESS) {
+      retryAfterSeconds = Math.max(
+        retryAfterSeconds,
+        await overLimit(bucket, rateLimitSubject(ip), longer.limit - 1, longer.windowSeconds),
+      );
+    }
     if (globalLimit !== undefined) {
       retryAfterSeconds = Math.max(
         retryAfterSeconds,

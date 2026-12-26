@@ -16,6 +16,7 @@ import {
   siteMedia,
   type MediaAssetRow,
 } from "@/lib/db/schema";
+import { GRADE_SLOTS } from "../grade";
 import { describeError } from "@/lib/http/describe-error";
 import { HttpError } from "@/lib/http/errors";
 import { markAssetsDeleting, purgeDeletingAssets } from "@/lib/storage/assets";
@@ -131,6 +132,10 @@ export async function findUsage(db: Db | Tx, ids: string[]): Promise<Map<string,
         ? "/admin/clients"
         : type === "site-hero"
           ? "/admin/settings?tab=hero"
+          : type === "site-grade"
+            ? "/admin/settings?tab=grade"
+            : type === "site-about"
+              ? "/admin/settings?tab=about"
           : `/admin/${type.startsWith("portfolio") ? "portfolio" : "downloads"}/${id}`;
     const list = usage.get(assetId) ?? [];
     list.push({ type, entityId: id, title, adminPath });
@@ -184,7 +189,9 @@ export async function findUsage(db: Db | Tx, ids: string[]): Promise<Map<string,
     .select({ id: siteMedia.slot, asset: siteMedia.assetId })
     .from(siteMedia)
     .where(inArray(siteMedia.assetId, ids))) {
-    add(row.asset, "site-hero", row.id, "Hero picture");
+    if (row.id === "hero") add(row.asset, "site-hero", row.id, "Hero picture");
+    else if (row.id === "about") add(row.asset, "site-about", row.id, "About picture");
+    else add(row.asset, "site-grade", row.id, `Two moods: ${row.id === GRADE_SLOTS.before ? "Before" : "After"}`);
   }
   return usage;
 }

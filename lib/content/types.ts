@@ -58,6 +58,9 @@ export type ServiceDTO = {
   sortOrder: number;
 };
 
+/** "mono" matches the other logos; "original" shows the file as uploaded. */
+export type LogoStyle = "mono" | "original";
+
 export type ClientDTO = {
   id: string;
   name: string;
@@ -66,6 +69,7 @@ export type ClientDTO = {
   logo: AssetDTO | null;
   logoPath: string | null;
   logoUrl: string | null;
+  logoStyle: LogoStyle;
   wallHeight: number;
   marqueeHeight: number;
   showInWall: boolean;
@@ -136,7 +140,9 @@ export type AssetUsage = {
     | "download-cover"
     | "download-file"
     | "download-screenshot"
-    | "site-hero";
+    | "site-hero"
+    | "site-grade"
+    | "site-about";
   entityId: string;
   title: string;
   adminPath: string;
@@ -155,9 +161,44 @@ export interface HeroSettingsDTO {
   updatedAt: string | null;
 }
 
+export type ReviewStatus = "pending" | "approved" | "hidden";
+
+export interface AdminReviewDTO {
+  id: string;
+  rating: number;
+  comment: string | null;
+  authorName: string | null;
+  status: ReviewStatus;
+  lang: "en" | "ar";
+  createdAt: string;
+  cut: { id: string; title: string; slug: string };
+}
+
+export interface AdminReviewPage {
+  items: AdminReviewDTO[];
+  total: number;
+  page: number;
+  pageSize: number;
+  counts: Record<ReviewStatus, number>;
+}
+
+/** The dashboard's view of the before/after section. The site uses these only when both are set. */
+export interface GradeSettingsDTO {
+  before: AssetDTO | null;
+  after: AssetDTO | null;
+  updatedAt: string | null;
+}
+
+/** The dashboard's view of the About section's picture. `asset` null = the built-in one. */
+export interface AboutSettingsDTO {
+  asset: AssetDTO | null;
+  updatedAt: string | null;
+}
+
 export type BulkResult = { updated: number; skipped: { id: string; reason: string }[] };
 
 export type StatsOverview = {
+  pendingReviews: number;
   counts: {
     portfolioTotal: number;
     portfolioPublished: number;
@@ -215,6 +256,19 @@ export interface PublicHeroPicture {
   style: HeroPictureStyle;
 }
 
+/** A picture of the owner's own, as the page lays it out. */
+export interface PublicPicture {
+  url: string;
+  width: number;
+  height: number;
+}
+
+/** The owner's before/after pair; never one without the other. */
+export interface PublicGrade {
+  before: PublicPicture;
+  after: PublicPicture;
+}
+
 /** `picture` null = the built-in picture. */
 export interface PublicHero {
   visual: HeroVisual;
@@ -257,7 +311,25 @@ export type PublicPortfolioItem = {
   palette: PaletteKey;
   categoryId: string | null;
   isFeatured: boolean;
+  /** Over approved reviews; null when there are none or reviews are off. */
+  rating: { average: number; count: number } | null;
 };
+
+export interface PublicReview {
+  id: string;
+  rating: number;
+  comment: string;
+  authorName: string | null;
+  createdAt: string;
+}
+
+export interface PublicCutReviews {
+  enabled: boolean;
+  average: number | null;
+  count: number;
+  /** Approved reviews that have a comment, newest first. */
+  reviews: PublicReview[];
+}
 
 export type PublicService = { id: string; title: Localized; description: Localized };
 
@@ -269,6 +341,7 @@ export type PublicClient = {
   logoUrl: string;
   logoWidth: number | null;
   logoHeight: number | null;
+  logoStyle: LogoStyle;
   wallHeight: number;
   marqueeHeight: number;
 };
@@ -329,4 +402,8 @@ export type HomeContent = {
   featuredDownloads: PublicDownloadCard[];
   hasDownloads: boolean;
   hero: PublicHero;
+  /** Null = the built-in pair. */
+  grade: PublicGrade | null;
+  /** The About section's picture; null = the built-in one. */
+  about: PublicPicture | null;
 };

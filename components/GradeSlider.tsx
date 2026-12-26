@@ -2,12 +2,15 @@
 
 import Image from "next/image";
 import { m } from "framer-motion";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLang } from "@/providers/LangProvider";
 import { Reveal } from "@/components/util/Reveal";
 import { SplitHeading } from "@/components/util/SplitHeading";
 import { Aurora } from "@/components/util/Aurora";
 import { usePrefersReducedMotion } from "@/lib/motion/useReducedMotion";
+import { frameRatio } from "@/lib/content/grade";
+import type { PublicGrade } from "@/lib/content/types";
+import type { I18nKey } from "@/lib/i18n";
 import portrait from "@/public/assets/kareem.webp";
 
 const EASE = [0.16, 1, 0.3, 1] as const;
@@ -17,8 +20,11 @@ const MAX = 98;
 const STEP = 5;
 const SLOP = 6; // px a finger travels before we know which way it is going
 
-export function GradeSlider() {
-  const { t } = useLang();
+/**
+ * The two pictures and the handle: the home page's frame and the dashboard's preview of it.
+ * `pictures` null is the built-in pair.
+ */
+export function GradeFrame({ pictures, t, preview }: { pictures: PublicGrade | null; t: (key: I18nKey) => string; preview?: boolean }) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const topRef = useRef<HTMLDivElement | null>(null);
   const divRef = useRef<HTMLDivElement | null>(null);
@@ -172,6 +178,165 @@ export function GradeSlider() {
     };
   }, [reduced]);
 
+  // On the home page, if either of the owner's files cannot be loaded, both give way to the built-in pair.
+  const rawImg = useRef<HTMLImageElement>(null);
+  const gradedImg = useRef<HTMLImageElement>(null);
+  const [broken, setBroken] = useState<string | null>(null);
+  const pair = pictures ? `${pictures.before.url} ${pictures.after.url}` : null;
+  const own = !preview && pair === broken ? null : pictures;
+  const fail = preview ? undefined : () => setBroken(pair);
+  // A request may have failed before React was there to hear it.
+  useEffect(() => {
+    if (preview || !pair) return;
+    if ([rawImg, gradedImg].some(({ current }) => current?.complete && current.naturalWidth === 0)) setBroken(pair);
+  }, [preview, pair]);
+
+  const sizes = preview ? "(min-width: 1280px) 600px, 90vw" : "(max-width: 1330px) 90vw, 1200px";
+  // The dashboard has no motion features loaded, so its preview is a plain box.
+  const Box = (preview ? "div" : m.div) as typeof m.div;
+  const motion = preview
+    ? null
+    : ({
+        initial: { opacity: 0, y: 30 },
+        whileInView: { opacity: 1, y: 0 },
+        viewport: { once: true, amount: 0.12, margin: "0px 0px -8% 0px" },
+        transition: { duration: 0.95, ease: EASE },
+      } as const);
+
+  return (
+    <Box
+      data-reveal
+      ref={wrapRef}
+      data-grade-wrap
+      data-cursor="drag"
+      {...motion}
+      style={{
+        position: "relative",
+        width: "100%",
+        aspectRatio: own ? String(frameRatio(own.after)) : "16 / 10",
+        borderRadius: 20,
+        overflow: "hidden",
+        border: "1px solid rgba(255,255,255,.1)",
+        boxShadow: "0 40px 90px -40px rgba(0,0,0,.9),0 0 80px -30px rgba(255,106,44,.25)",
+        touchAction: "pan-y",
+        userSelect: "none",
+      }}
+    >
+      {own ? (
+        <Image
+          key={own.after.url}
+          ref={gradedImg}
+          onError={fail}
+          src={own.after.url}
+          alt={t("grade_alt_graded")}
+          fill
+          draggable={false}
+          sizes={sizes}
+          style={{ objectFit: "cover" }}
+        />
+      ) : (
+        <Image
+          src={portrait}
+          placeholder="blur"
+          alt={t("grade_alt_graded")}
+          fill
+          draggable={false}
+          sizes={sizes}
+          style={{
+            objectFit: "cover",
+            objectPosition: "50% 20%",
+            filter: "contrast(1.2) saturate(1.38) brightness(1.0)",
+          }}
+        />
+      )}
+      {/* The tint, wash and filters make the built-in pair from one photo: the owner's own stay as they are. */}
+      {own ? null : (
+        <div
+          aria-hidden="true"
+          data-grade-tint
+        />
+      )}
+      <div aria-hidden="true" data-grade-vignette />
+      <div ref={topRef} data-grade-top style={{ position: "absolute", inset: 0, clipPath: "inset(0 50% 0 0)" }}>
+        {own ? (
+          <Image
+            key={own.before.url}
+            ref={rawImg}
+            onError={fail}
+            src={own.before.url}
+            alt={t("grade_alt_raw")}
+            fill
+            draggable={false}
+            sizes={sizes}
+            style={{ objectFit: "cover" }}
+          />
+        ) : (
+          <Image
+            src={portrait}
+            placeholder="blur"
+            alt={t("grade_alt_raw")}
+            fill
+            draggable={false}
+            sizes={sizes}
+            style={{
+              objectFit: "cover",
+              objectPosition: "50% 20%",
+              filter: "saturate(.36) contrast(.84) brightness(1.09)",
+            }}
+          />
+        )}
+        {own ? null : <div aria-hidden="true" data-grade-wash />}
+      </div>
+      <span dir="ltr" data-grade-pill="raw">
+        {t("grade_raw")} · LOG
+      </span>
+      <span dir="ltr" data-grade-pill="graded">
+        {t("grade_graded")} · REC.709
+      </span>
+      {/* full-width carrier so the handle moves by transform, not layout */}
+      <div
+        ref={divRef}
+        data-grade-div
+        style={{ position: "absolute", inset: 0, transform: "translateX(50%)", pointerEvents: "none" }}
+      >
+        <div
+          data-grade-line
+        >
+          <div
+            ref={knobRef}
+            data-grade-knob
+            role="slider"
+            tabIndex={0}
+            aria-label={t("grade_slider")}
+            aria-orientation="horizontal"
+            aria-valuemin={MIN}
+            aria-valuemax={MAX}
+            aria-valuenow={50}
+            aria-valuetext={valueText(50)}
+          >
+            <svg width="22" height="12" viewBox="0 0 22 12" fill="none">
+              <path
+                d="M7 1L2 6L7 11M15 1L20 6L15 11"
+                stroke="#08090C"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </div>
+        </div>
+      </div>
+      <span dir="ltr" data-grade-hint>
+        {t("grade_hint")}
+      </span>
+    </Box>
+  );
+}
+
+/** `pictures` comes from the home page's content; null is the built-in pair. */
+export function GradeSlider({ pictures }: { pictures: PublicGrade | null }) {
+  const { t } = useLang();
+
   return (
     <section
       style={{
@@ -215,104 +380,7 @@ export function GradeSlider() {
           </p>
         </Reveal>
 
-        <m.div
-          data-reveal
-          ref={wrapRef}
-          data-grade-wrap
-          data-cursor="drag"
-          initial={{ opacity: 0, y: 30 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.12, margin: "0px 0px -8% 0px" }}
-          transition={{ duration: 0.95, ease: EASE }}
-          style={{
-            position: "relative",
-            width: "100%",
-            aspectRatio: "16 / 10",
-            borderRadius: 20,
-            overflow: "hidden",
-            border: "1px solid rgba(255,255,255,.1)",
-            boxShadow: "0 40px 90px -40px rgba(0,0,0,.9),0 0 80px -30px rgba(255,106,44,.25)",
-            touchAction: "pan-y",
-            userSelect: "none",
-          }}
-        >
-          <Image
-            src={portrait}
-            placeholder="blur"
-            alt={t("grade_alt_graded")}
-            fill
-            draggable={false}
-            sizes="(max-width: 1330px) 90vw, 1200px"
-            style={{
-              objectFit: "cover",
-              objectPosition: "50% 20%",
-              filter: "contrast(1.2) saturate(1.38) brightness(1.0)",
-            }}
-          />
-          <div
-            aria-hidden="true"
-            data-grade-tint
-          />
-          <div aria-hidden="true" data-grade-vignette />
-          <div ref={topRef} data-grade-top style={{ position: "absolute", inset: 0, clipPath: "inset(0 50% 0 0)" }}>
-            <Image
-              src={portrait}
-            placeholder="blur"
-              alt={t("grade_alt_raw")}
-              fill
-              draggable={false}
-              sizes="(max-width: 1330px) 90vw, 1200px"
-              style={{
-                objectFit: "cover",
-                objectPosition: "50% 20%",
-                filter: "saturate(.36) contrast(.84) brightness(1.09)",
-              }}
-            />
-            <div aria-hidden="true" data-grade-wash />
-          </div>
-          <span dir="ltr" data-grade-pill="raw">
-            {t("grade_raw")} · LOG
-          </span>
-          <span dir="ltr" data-grade-pill="graded">
-            {t("grade_graded")} · REC.709
-          </span>
-          {/* full-width carrier so the handle moves by transform, not layout */}
-          <div
-            ref={divRef}
-            data-grade-div
-            style={{ position: "absolute", inset: 0, transform: "translateX(50%)", pointerEvents: "none" }}
-          >
-            <div
-              data-grade-line
-            >
-              <div
-                ref={knobRef}
-                data-grade-knob
-                role="slider"
-                tabIndex={0}
-                aria-label={t("grade_slider")}
-                aria-orientation="horizontal"
-                aria-valuemin={MIN}
-                aria-valuemax={MAX}
-                aria-valuenow={50}
-                aria-valuetext={valueText(50)}
-              >
-                <svg width="22" height="12" viewBox="0 0 22 12" fill="none">
-                  <path
-                    d="M7 1L2 6L7 11M15 1L20 6L15 11"
-                    stroke="#08090C"
-                    strokeWidth="1.7"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </div>
-            </div>
-          </div>
-          <span dir="ltr" data-grade-hint>
-            {t("grade_hint")}
-          </span>
-        </m.div>
+        <GradeFrame pictures={pictures} t={t} />
       </div>
     </section>
   );

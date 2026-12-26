@@ -23,6 +23,7 @@ const GROUP_LABELS: Record<string, string> = {
   clients: "Clients",
   contact: "Contact",
   form: "Contact form",
+  rev: "Ratings",
   foot: "Footer",
   sec: "Section labels",
 };

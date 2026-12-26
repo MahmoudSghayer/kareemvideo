@@ -7,6 +7,8 @@ import type { LaidOutCard } from "@/lib/content/layout";
 import { PALETTES } from "@/lib/content/palettes";
 import type { PublicPortfolioItem } from "@/lib/content/types";
 import { tieMarks, type I18nKey } from "@/lib/i18n";
+import { countText } from "@/lib/reviews";
+import { Star } from "./Stars";
 
 export type ProjectCardData = Pick<
   PublicPortfolioItem,
@@ -20,6 +22,7 @@ export type ProjectCardData = Pick<
   | "cover"
   | "externalUrl"
   | "isFeatured"
+  | "rating"
 >;
 
 const mono = { fontFamily: "var(--font-mono), monospace" } as const;
@@ -129,7 +132,7 @@ export function ProjectCard({
   /** Set for cuts that open the viewer. */
   onOpen?: () => void;
 }) {
-  const { t } = useOptionalLang();
+  const { t, lang } = useOptionalLang();
   const { item, variant, colSpan, aspect, revealDelay, indexLabel, showCta } = card;
   const feature = variant === "feature";
   const small = variant === "small";
@@ -151,6 +154,15 @@ export function ProjectCard({
   const tags = item.tags.join("\u00a0· ");
   const chip = tieMarks(item.badge || tags);
   const lift = picture ? { textShadow: "0 2px 18px rgba(0,0,0,.55)" } : null;
+
+  const rating = item.rating ? (
+    <span data-proj-rating>
+      {item.metaLine ? <span aria-hidden="true">{"\u00a0· "}</span> : null}
+      <Star lit />
+      <bdi>{item.rating.average.toFixed(1)}</bdi>
+      <span data-sr>, {countText(t, lang, "rev_count", item.rating.count)}</span>
+    </span>
+  ) : null;
 
   const inner = (
     <>
@@ -309,9 +321,10 @@ export function ProjectCard({
               ) : null}
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 20, flexWrap: "wrap" }}>
                 <div>
-                  {item.metaLine ? (
+                  {item.metaLine || rating ? (
                     <div style={{ ...mono, fontSize: 12, letterSpacing: ".14em", color: palette.accent, marginBottom: 8, ...lift }}>
-                      <bdi>{tieMarks(item.metaLine)}</bdi>
+                      {item.metaLine ? <bdi>{tieMarks(item.metaLine)}</bdi> : null}
+                      {rating}
                     </div>
                   ) : null}
                   <h3
@@ -369,7 +382,7 @@ export function ProjectCard({
                   <Duration seconds={seconds} />
                 </div>
               ) : null}
-              {item.metaLine ? (
+              {item.metaLine || rating ? (
                 <div
                   style={{
                     ...mono,
@@ -380,7 +393,8 @@ export function ProjectCard({
                     ...lift,
                   }}
                 >
-                  <bdi>{tieMarks(item.metaLine)}</bdi>
+                  {item.metaLine ? <bdi>{tieMarks(item.metaLine)}</bdi> : null}
+                  {rating}
                 </div>
               ) : null}
               <h3

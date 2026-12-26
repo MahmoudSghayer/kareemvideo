@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { logoStyle } from "@/lib/content/logo-style";
 import type { PublicClient } from "@/lib/content/types";
 
 // A group narrower than the screen would show a gap when the loop wraps.
@@ -22,7 +23,7 @@ function Group({ logos, hidden }: { logos: PublicClient[]; hidden?: boolean }) {
             width={width ?? l.marqueeHeight * 2}
             height={l.marqueeHeight}
             data-marq-logo
-            style={{ height: l.marqueeHeight, width: width ?? "auto", opacity: 0.46 }}
+            style={{ height: l.marqueeHeight, width: width ?? "auto", ...logoStyle(l.logoStyle, l.logoUrl, 0.46) }}
           />
         );
       })}

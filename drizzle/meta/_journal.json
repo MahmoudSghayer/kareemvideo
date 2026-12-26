@@ -29,6 +29,27 @@
       "when": 1798114023438,
       "tag": "0003_site_media",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798310788561,
+      "tag": "0004_cut_reviews",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798310947702,
+      "tag": "0005_client_logo_style",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798311331264,
+      "tag": "0006_site_media_grade",
+      "breakpoints": true
     }
   ]
 }

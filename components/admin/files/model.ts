@@ -52,6 +52,8 @@ export const USAGE_LABEL: Record<AssetAdminDTO["usage"][number]["type"], string>
   "download-file": "Download file",
   "download-screenshot": "Download screenshot",
   "site-hero": "Hero picture",
+  "site-grade": "Two moods picture",
+  "site-about": "About picture",
 };
 
 export const usedIn = (asset: AssetAdminDTO) => [...new Set(asset.usage.map((u) => u.title))].join(", ");

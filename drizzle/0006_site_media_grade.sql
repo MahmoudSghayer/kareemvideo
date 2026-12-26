@@ -1,0 +1,2 @@
+ALTER TABLE "site_media" DROP CONSTRAINT "site_media_slot_check";--> statement-breakpoint
+ALTER TABLE "site_media" ADD CONSTRAINT "site_media_slot_check" CHECK ("site_media"."slot" IN ('hero', 'grade-before', 'grade-after', 'about'));

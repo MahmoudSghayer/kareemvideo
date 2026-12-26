@@ -8,6 +8,9 @@ import { inLang } from "@/components/util/inLang";
 import { useLang } from "@/providers/LangProvider";
 import { useSmoothScroll } from "@/providers/LenisProvider";
 import { cutAction, linkLabelKey } from "./ProjectCard";
+import { Reviews } from "./Reviews";
+import { Star } from "./Stars";
+import { countText } from "@/lib/reviews";
 import { PALETTES } from "@/lib/content/palettes";
 import type { PublicPortfolioItem } from "@/lib/content/types";
 import { hasFinePointer } from "@/lib/motion/env";
@@ -84,6 +87,8 @@ function Player({ item, onRatio }: { item: PublicPortfolioItem; onRatio: (ratio:
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const target = e.target as HTMLElement;
       const inside = rootRef.current?.contains(target);
+      // Letters and spaces belong to whoever is writing.
+      if (target.closest("textarea,input:not([type=range])")) return;
       if (e.code === "KeyK" || (e.code === "Space" && !target.closest("a,button,input"))) {
         e.preventDefault();
         toggle();
@@ -100,7 +105,7 @@ function Player({ item, onRatio }: { item: PublicPortfolioItem; onRatio: (ratio:
   const share = (value: number) => `${duration ? Math.min(100, (value / duration) * 100) : 0}%`;
 
   return (
-    <div ref={rootRef} data-lb-player tabIndex={custom ? 0 : undefined} aria-label={item.title}>
+    <div ref={rootRef} data-lb-player role="group" tabIndex={custom ? 0 : undefined} aria-label={item.title}>
       <video
         ref={videoRef}
         src={media.url}
@@ -226,11 +231,13 @@ function Media({ item, onSwipe }: { item: PublicPortfolioItem; onSwipe: (dx: num
 export function Lightbox({
   items,
   slug,
+  reviewsOn,
   onStep,
   onClose,
 }: {
   items: PublicPortfolioItem[];
   slug: string;
+  reviewsOn: boolean;
   onStep: (slug: string) => void;
   onClose: () => void;
 }) {
@@ -241,6 +248,21 @@ export function Lightbox({
   const index = Math.max(0, items.findIndex((i) => i.slug === slug));
   const item = items[index];
   const rtl = lang === "ar";
+  // What the viewer has since heard about this cut's ratings, newer than what came with the page.
+  const [heard, setHeard] = useState<{ slug: string; enabled: boolean; average: number | null; count: number } | null>(null);
+  const live = heard?.slug === slug ? heard : null;
+  const rateable = reviewsOn && live?.enabled !== false;
+  const rating = live ? (live.average !== null && live.count ? { average: live.average, count: live.count } : null) : item?.rating;
+
+  const jumpToRatings = () => {
+    const section = rootRef.current?.querySelector<HTMLElement>("[data-rev]");
+    if (!section) return;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    section.scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" });
+    section
+      .querySelector<HTMLElement>("input[type=radio]:checked, input[type=radio], [data-rev-done]")
+      ?.focus({ preventScroll: true });
+  };
 
   const go = (delta: number) => {
     const next = items[(index + delta + items.length) % items.length];
@@ -279,15 +301,26 @@ export function Lightbox({
       if (!root || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === "Escape") {
         e.preventDefault();
-        onClose();
+        if (e.isComposing) return;
+        // With something typed and not sent, the first press only leaves the form.
+        const field = e.target as HTMLElement;
+        if (field.closest?.("[data-rev-unsent]")) field.blur();
+        else onClose();
       } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-        if ((e.target as Element).closest?.("[data-lb-player]")) return;
+        if ((e.target as Element).closest?.("[data-lb-player], input, textarea")) return;
         e.preventDefault();
         go((e.key === "ArrowRight") !== rtl ? 1 : -1);
       } else if (e.key === "Tab") {
         const stops = Array.from(
-          root.querySelectorAll<HTMLElement>("a[href], button, input, video[controls], [tabindex='0']")
-        ).filter((el) => el.tabIndex >= 0 && el.getClientRects().length > 0);
+          root.querySelectorAll<HTMLElement>("a[href], button, input, textarea, video[controls], [tabindex='0']")
+        )
+          .filter((el) => el.tabIndex >= 0 && el.getClientRects().length > 0)
+          // A radio group is one stop, at its chosen member; the arrows move inside it.
+          .filter((el, _, all) => {
+            if (!(el instanceof HTMLInputElement) || el.type !== "radio") return true;
+            const group = all.filter((o): o is HTMLInputElement => o instanceof HTMLInputElement && o.name === el.name);
+            return el === (group.find((o) => o.checked) ?? group[0]);
+          });
         if (!stops.length) return;
         e.preventDefault();
         const at = stops.indexOf(document.activeElement as HTMLElement);
@@ -331,9 +364,23 @@ export function Lightbox({
         ) : null}
         <div data-lb-info>
           <div>
-            {item.metaLine ? (
+            {item.metaLine || rateable ? (
               <div data-lb-meta style={{ color: PALETTES[item.palette].accent }}>
-                <bdi>{tieMarks(item.metaLine)}</bdi>
+                {item.metaLine ? <bdi>{tieMarks(item.metaLine)}</bdi> : null}
+                {rateable ? (
+                  <button type="button" data-lb-rate onClick={jumpToRatings}>
+                    <Star lit={Boolean(rating)} />
+                    {rating ? (
+                      <>
+                        <bdi>{rating.average.toFixed(1)}</bdi>
+                        <span data-sr>, {countText(t, lang, "rev_count", rating.count)}. </span>
+                        <span aria-hidden="true">·</span>
+                      </>
+                    ) : null}
+                    <span>{t("rev_jump")}</span>
+                    <span aria-hidden="true">↓</span>
+                  </button>
+                ) : null}
               </div>
             ) : null}
             <h2 id="lb-title">{inLang(item.title, lang)}</h2>
@@ -356,6 +403,9 @@ export function Lightbox({
                 </a>
               ) : null}
             </div>
+          ) : null}
+          {reviewsOn ? (
+            <Reviews key={item.slug} slug={item.slug} onData={(data) => setHeard({ slug: item.slug, ...data })} />
           ) : null}
         </div>
       </div>

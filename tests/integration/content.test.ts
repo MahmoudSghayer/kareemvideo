@@ -10,8 +10,9 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { NextRequest } from "next/server";
 import postgres from "postgres";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as contact } from "@/app/api/contact/route";
+import { GET as reviewsGet, POST as reviewsPost } from "@/app/api/cuts/[slug]/reviews/route";
 import { GET as fileRoute, HEAD as fileHead } from "@/app/api/downloads/file/[fileId]/route";
 import * as assetsSvc from "@/lib/content/admin/assets";
 import * as categoriesSvc from "@/lib/content/admin/categories";
@@ -19,6 +20,7 @@ import * as clientsSvc from "@/lib/content/admin/clients";
 import * as downloadsSvc from "@/lib/content/admin/downloads";
 import { brokenFilesMarker, HOUSEKEEPING_KEY, runHousekeeping } from "@/lib/content/admin/housekeeping";
 import * as portfolioSvc from "@/lib/content/admin/portfolio";
+import * as reviewsSvc from "@/lib/content/admin/reviews";
 import * as servicesSvc from "@/lib/content/admin/services";
 import * as siteMediaSvc from "@/lib/content/admin/site-media";
 import { getStatsOverview } from "@/lib/content/admin/stats";
@@ -36,7 +38,7 @@ import {
   getPublicSettings,
   getPublishedDownloadSlugs,
 } from "@/lib/content/public";
-import { takeRateLimit } from "@/lib/content/rate-limit";
+import { rateLimitSubject, takeRateLimit } from "@/lib/content/rate-limit";
 import { SETTINGS_KEYS, type SettingsKey } from "@/lib/content/schemas";
 import { getSiteSettings, getSiteSettingsWithVersions, updateSetting } from "@/lib/content/settings";
 import { closeDb, getDb } from "@/lib/db/client";
@@ -183,6 +185,11 @@ describe.skipIf(!enabled)("content migration", () => {
         insert into clients (name, logo_path) values ('C','/assets/logos/wans.png');
         insert into downloads (slug, title) values ('d','D');
         insert into site_settings (key, value) values ('_seeded','{}'), ('general','{}');
+        with logo as (
+          insert into media_assets (bucket, storage_key, purpose, kind, original_name, mime_type, ext, size_bytes)
+          values ('public','k','client-logo','image','l.png','image/png','png',1) returning id
+        )
+        insert into clients (name, logo_asset_id) select 'Uploaded', id from logo;
       `);
       const tables = [
         "categories",
@@ -202,6 +209,14 @@ describe.skipIf(!enabled)("content migration", () => {
       expect(await counts()).toEqual(before);
       const [column] = await sqlClient`select name_ar from categories limit 1`;
       expect(column).toEqual({ name_ar: null });
+      // An uploaded logo keeps its own colours; a built-in one is matched, which leaves it as it was.
+      expect(await sqlClient`select name, logo_style from clients order by name`).toEqual([
+        { name: "C", logo_style: "mono" },
+        { name: "Uploaded", logo_style: "original" },
+      ]);
+      // A client added afterwards is matched unless the owner says otherwise.
+      const [added] = await sqlClient`insert into clients (name) values ('New') returning logo_style`;
+      expect(added).toEqual({ logo_style: "mono" });
     } finally {
       await sqlClient.end();
       await rm(folder, { recursive: true, force: true });
@@ -641,6 +656,13 @@ describe.skipIf(!enabled)("content services", () => {
         logoAssetId: logo3.id,
         showInMarquee: false,
       });
+      expect(added.logoStyle).toBe("mono");
+      await clientsSvc.updateClient(added.id, { logoStyle: "original" });
+      // A later edit that leaves the choice out keeps it.
+      await clientsSvc.updateClient(added.id, { wallHeight: 40 });
+      const drawn = (await getHomeContent()).clients.wall;
+      expect(drawn.find((c) => c.id === added.id)!.logoStyle).toBe("original");
+      expect(drawn.find((c) => c.id === seeded.id)!.logoStyle).toBe("mono");
       await clientsSvc.reorderClients([added.id, seeded.id]);
       expect((await clientsSvc.listClients())[0]!.id).toBe(added.id);
       await clientsSvc.reorderClients([seeded.id, added.id]);
@@ -961,6 +983,7 @@ describe.skipIf(!enabled)("content services", () => {
         headers: { "x-forwarded-for": ip, ...headers },
       });
     const events = () => getDb().$count(schema.downloadEvents);
+    const downloadSlug = async () => (await downloadsSvc.getDownload(downloadId)).slug;
     let fileId = "";
     let downloadId = "";
 
@@ -1006,8 +1029,8 @@ describe.skipIf(!enabled)("content services", () => {
       expect(detail.versions[0]!.files[0]!.downloadCount).toBe(1);
     });
 
-    it("limits one visitor to 60 a minute", async () => {
-      for (let i = 0; i < 60; i++) {
+    it("limits one visitor to 20 a minute", async () => {
+      for (let i = 0; i < 20; i++) {
         expect((await get("10.0.0.3", { "user-agent": "bot/1" })).status).toBe(302);
       }
       const limited = await get("10.0.0.3");
@@ -1016,6 +1039,43 @@ describe.skipIf(!enabled)("content services", () => {
       expect((await get("10.0.0.4", { "user-agent": "bot/1" })).status).toBe(302);
       const [row] = await getDb().select().from(schema.rateLimitEvents).limit(1);
       expect(row?.subject).toMatch(/^[0-9a-f]{32}$/);
+    });
+
+    /** As if this address had already had `count` downloads, `minutesAgo` ago. */
+    const spent = (ip: string, count: number, minutesAgo: number) =>
+      getDb()
+        .insert(schema.rateLimitEvents)
+        .values(
+          Array.from({ length: count }, () => ({
+            bucket: "download-file",
+            subject: rateLimitSubject(ip),
+            createdAt: new Date(Date.now() - minutesAgo * 60_000),
+          })),
+        );
+
+    it("limits one visitor to 120 an hour, says for how long, and frees the budget", async () => {
+      const bot = { "user-agent": "bot/1" };
+      await spent("10.0.2.1", 119, 30);
+      expect((await get("10.0.2.1", bot)).status).toBe(302);
+      for (let i = 0; i < 3; i++) {
+        const refused = await get("10.0.2.1", bot);
+        expect(refused.status).toBe(429);
+        expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(29 * 60);
+        expect(Number(refused.headers.get("retry-after"))).toBeLessThanOrEqual(30 * 60);
+      }
+      const page = await get("10.0.2.1", { accept: "text/html" });
+      expect([page.status, page.headers.get("location")]).toEqual([303, `/downloads/${await downloadSlug()}?refused=rate`]);
+      expect((await fileHead(request("10.0.2.1", {}, "HEAD"), { params: Promise.resolve({ fileId }) })).status).toBe(429);
+      // Once the hour has passed, the refused tries above do not hold the block.
+      await spent("10.0.2.2", 120, 61);
+      expect((await get("10.0.2.2", bot)).status).toBe(302);
+    });
+
+    it("lets a visitor take every file of a ten file download", async () => {
+      for (let i = 0; i < 10; i++) {
+        const head = await fileHead(request("10.0.2.3", {}, "HEAD"), { params: Promise.resolve({ fileId }) });
+        expect([head.status, (await get("10.0.2.3", { "user-agent": "bot/1" })).status]).toEqual([302, 302]);
+      }
     });
 
     it("keeps serving but stops counting during a flood", async () => {
@@ -1033,10 +1093,10 @@ describe.skipIf(!enabled)("content services", () => {
 
     const navigate = (ip: string, id = fileId) =>
       get(ip, { accept: "text/html,application/xhtml+xml,*/*;q=0.8" }, id);
-    const slug = async () => (await downloadsSvc.getDownload(downloadId)).slug;
+    const slug = () => downloadSlug();
 
     it("refuses the pre-check when the download itself would be refused, spending nothing", async () => {
-      for (let i = 0; i < 59; i++) await get("10.0.1.1", { "user-agent": "bot/1" });
+      for (let i = 0; i < 19; i++) await get("10.0.1.1", { "user-agent": "bot/1" });
       const spent = () =>
         getDb().$count(schema.rateLimitEvents, eq(schema.rateLimitEvents.bucket, "download-file"));
       const before = await spent();
@@ -1050,7 +1110,7 @@ describe.skipIf(!enabled)("content services", () => {
     });
 
     it("sends a refused navigation back to the download's page, and answers JSON otherwise", async () => {
-      for (let i = 0; i < 60; i++) await get("10.0.1.3", { "user-agent": "bot/1" });
+      for (let i = 0; i < 20; i++) await get("10.0.1.3", { "user-agent": "bot/1" });
       const page = await navigate("10.0.1.3");
       expect([page.status, page.headers.get("location")]).toEqual([
         303,
@@ -1647,6 +1707,287 @@ describe.skipIf(!enabled)("content services", () => {
       ]);
       await expect(assetsSvc.deleteAsset(file.id)).rejects.toEqual(rejection(409, "asset_in_use"));
       await expectKept(file);
+      await set(null);
+      await expectGone(file);
+    });
+  });
+
+  describe("cut reviews", () => {
+    const context = (slug: string) => ({ params: Promise.resolve({ slug }) });
+    const post = (slug: string, body: object, ip = "10.9.0.1", origin = "http://localhost") =>
+      reviewsPost(
+        new Request(`http://localhost/api/cuts/${slug}/reviews`, {
+          method: "POST",
+          headers: { "x-forwarded-for": ip, host: "localhost", origin },
+          body: JSON.stringify(body),
+        }),
+        context(slug),
+      );
+    const get = async (slug: string) => {
+      const res = await reviewsGet(new Request(`http://localhost/api/cuts/${slug}/reviews`), context(slug));
+      return { status: res.status, ...(await res.json()) };
+    };
+    const rows = () => getDb().select().from(schema.cutReviews);
+    const rating = async (id: string) => (await getHomeContent()).portfolio.items.find((i) => i.id === id)?.rating;
+    const cut = async (title: string, status: "published" | "draft" = "published") =>
+      (
+        await getDb()
+          .insert(schema.portfolioItems)
+          .values({ slug: title, title, status, externalUrl: "https://example.com" })
+          .returning()
+      )[0]!;
+
+    beforeAll(() => {
+      vi.stubEnv("TRUST_PROXY_HEADERS", "1");
+    });
+    beforeEach(async () => {
+      await getDb().delete(schema.cutReviews);
+      await getDb().delete(schema.rateLimitEvents);
+      await updateSetting("reviews", DEFAULT_SETTINGS.reviews);
+    });
+    afterAll(async () => {
+      await updateSetting("reviews", DEFAULT_SETTINGS.reviews);
+      await getDb().delete(schema.portfolioItems).where(inArray(schema.portfolioItems.slug, ["rated", "unrated", "unseen"]));
+    });
+
+    it("stores, replaces per visitor, and never shows what is not approved", async () => {
+      const rated = await cut("rated");
+      const res = await post("rated", { rating: 5 });
+      expect([res.status, await res.json()]).toEqual([200, { ok: true, data: { status: "approved" } }]);
+      expect(await rating(rated.id)).toEqual({ average: 5, count: 1 });
+
+      expect(await (await post("rated", { rating: 2, comment: "secret words", lang: "ar" })).json()).toEqual({ ok: true, data: { status: "pending" } });
+      expect(await rows()).toHaveLength(1);
+      expect((await rows())[0]!.visitorHash).not.toContain("10.9");
+      expect(await rating(rated.id)).toBeNull();
+      expect(JSON.stringify(await get("rated"))).not.toContain("secret");
+
+      await post("rated", { rating: 4, comment: "<b>good</b>", authorName: "Mo" }, "10.9.0.2");
+      await post("rated", { rating: 3 }, "10.9.0.3");
+      await post("rated", { rating: 4 }, "10.9.0.4");
+      const listed = await reviewsSvc.listReviews({ status: "pending", page: 1 });
+      expect([listed.total, listed.pageSize, listed.counts]).toEqual([2, 25, { pending: 2, approved: 2, hidden: 0 }]);
+      expect((await getStatsOverview()).pendingReviews).toBe(2);
+
+      const good = listed.items.find((i) => i.comment === "<b>good</b>")!;
+      expect(good.cut).toEqual({ id: rated.id, title: "rated", slug: "rated" });
+      expect((await reviewsSvc.setReviewStatus(good.id, "approved")).status).toBe("approved");
+      expect(await get("rated")).toMatchObject({
+        status: 200,
+        data: { enabled: true, average: 3.7, count: 3, reviews: [{ rating: 4, comment: "<b>good</b>", authorName: "Mo" }] },
+      });
+      expect((await get("rated")).data.reviews).toHaveLength(1);
+      expect(await rating(rated.id)).toEqual({ average: 3.7, count: 3 });
+
+      await reviewsSvc.setReviewStatus(good.id, "hidden");
+      expect((await get("rated")).data.reviews).toEqual([]);
+      expect(await rating(rated.id)).toEqual({ average: 3.5, count: 2 });
+
+      const ids = (await rows()).map((r) => r.id);
+      const gone = "4b6f3c1e-8a1a-4a0e-9c59-0b1f0a5d9f11";
+      expect(await reviewsSvc.bulkReviews({ ids: [...ids, gone], action: "approve" })).toEqual({ updated: 4, skipped: [{ id: gone, reason: "not_found" }] });
+      await reviewsSvc.deleteReview(good.id);
+      await expect(reviewsSvc.deleteReview(good.id)).rejects.toEqual(rejection(404, "not_found"));
+      expect((await reviewsSvc.bulkReviews({ ids, action: "delete" })).updated).toBe(3);
+      expect(await rows()).toEqual([]);
+    });
+
+    it.each([false, true])("keeps a hidden review hidden through any edit (automatic approval: %s)", async (autoApprove) => {
+      await cut("rated").catch(() => {});
+      await updateSetting("reviews", { enabled: true, autoApprove });
+      const send = async (body: object) => (await (await post("rated", body, "10.9.3.1")).json()).data.status;
+      await send({ rating: 5 });
+      const [row] = await rows();
+      await reviewsSvc.setReviewStatus(row!.id, "hidden");
+
+      for (const body of [{ rating: 4 }, { rating: 3, comment: "new words", authorName: "Mo" }]) {
+        expect(await send(body)).toBe("pending");
+        expect((await rows()).map((r) => [r.status, r.rating])).toEqual([["hidden", body.rating]]);
+        expect((await get("rated")).data).toMatchObject({ count: 0, reviews: [] });
+      }
+      expect((await rows())[0]).toMatchObject({ comment: "new words", authorName: "Mo" });
+      await reviewsSvc.setReviewStatus(row!.id, "approved");
+      expect((await get("rated")).data.count).toBe(1);
+    });
+
+    it("keeps one review per browser at an address, while the limit counts the address", async () => {
+      await cut("rated").catch(() => {});
+      const one = "11111111-1111-4111-8111-111111111111";
+      const two = "22222222-2222-4222-8222-222222222222";
+      const send = async (body: object, ip = "10.9.2.1") => (await (await post("rated", body, ip)).json()).data?.status;
+      expect(await send({ rating: 5, comment: "mine", visitorId: one })).toBe("pending");
+      await send({ rating: 4, visitorId: two });
+      expect(await rows()).toHaveLength(2);
+
+      const [first] = (await rows()).filter((r) => r.comment === "mine");
+      await reviewsSvc.setReviewStatus(first!.id, "approved");
+      expect(await send({ rating: 2, comment: " mine ", visitorId: one.toUpperCase() })).toBe("approved");
+      expect((await rows()).map((r) => r.rating).sort()).toEqual([2, 4]);
+      expect(await send({ rating: 2, comment: "other words", visitorId: one })).toBe("pending");
+      expect(await rows()).toHaveLength(2);
+
+      // Without an id the address alone decides, apart from the browsers that sent one.
+      await send({ rating: 3 });
+      expect((await post("rated", { rating: 5, visitorId: "33333333-3333-4333-8333-333333333333" }, "10.9.2.1")).status).toBe(429);
+      await getDb().delete(schema.rateLimitEvents);
+      await send({ rating: 1 });
+      expect((await rows()).map((r) => r.rating).sort()).toEqual([1, 2, 4]);
+      expect((await post("rated", { rating: 5, visitorId: "nope" }, "10.9.2.2")).status).toBe(400);
+    });
+
+    it("approves words at once when the owner allows it, and keeps unknown addresses apart", async () => {
+      await cut("unrated");
+      await updateSetting("reviews", { enabled: true, autoApprove: true });
+      expect((await (await post("unrated", { rating: 5, comment: "hi" })).json()).data.status).toBe("approved");
+      vi.stubEnv("TRUST_PROXY_HEADERS", "");
+      await post("unrated", { rating: 1 });
+      await post("unrated", { rating: 2 });
+      vi.stubEnv("TRUST_PROXY_HEADERS", "1");
+      expect(await rows()).toHaveLength(3);
+    });
+
+    it("refuses bad origin, bad input, honeypot, drafts, off and a sixth try", async () => {
+      await cut("unseen", "draft");
+      expect((await post("rated", { rating: 5 }, "10.9.1.1", "https://evil.example")).status).toBe(403);
+      const bad = await post("rated", { rating: 9 });
+      expect([bad.status, await bad.json()]).toEqual([400, { ok: false, error: expect.any(String), field: "rating" }]);
+      const trap = await post("rated", { rating: 5, website: "http://spam" });
+      expect(await trap.json()).toEqual({ ok: true, data: { status: "pending" } });
+      expect((await post("unseen", { rating: 5 })).status).toBe(404);
+      expect((await get("unseen")).status).toBe(404);
+      expect((await get("no-such-cut")).status).toBe(404);
+      expect(await rows()).toEqual([]);
+
+      for (let i = 0; i < 5; i++) expect((await post("rated", { rating: 5 }, "10.9.1.2")).status).toBe(200);
+      const limited = await post("rated", { rating: 5 }, "10.9.1.2");
+      expect([limited.status, limited.headers.has("Retry-After")]).toEqual([429, true]);
+
+      await updateSetting("reviews", { enabled: false, autoApprove: false });
+      expect((await post("rated", { rating: 5 }, "10.9.1.3")).status).toBe(403);
+      expect((await get("rated")).data).toEqual({ enabled: false, average: null, count: 0, reviews: [] });
+      expect((await getHomeContent()).portfolio.items.every((i) => i.rating === null)).toBe(true);
+    });
+  });
+
+  describe("two moods pictures", () => {
+    const publicGrade = async () => (await getHomeContent()).grade;
+    const set = (beforeId: string | null, afterId: string | null, baseUpdatedAt?: string | null) =>
+      siteMediaSvc.updateGrade({ beforeId, afterId, baseUpdatedAt });
+    const ids = async () => {
+      const { before, after } = await siteMediaSvc.getGradeSettings();
+      return [before?.id ?? null, after?.id ?? null];
+    };
+
+    it("starts as the built-in pair", async () => {
+      expect(await siteMediaSvc.getGradeSettings()).toEqual({ before: null, after: null, updatedAt: null });
+      expect(await publicGrade()).toBeNull();
+      expect(defaultHomeContent().grade).toBeNull();
+    });
+
+    it("shows the owner's pictures only as a pair, and leaves no files behind", async () => {
+      const before = await upload("grade-picture");
+      await set(before.id, null);
+      expect(await publicGrade()).toBeNull();
+      const after = await upload("grade-picture");
+      await set(before.id, after.id);
+      const shown = (await publicGrade())!;
+      expect(shown.before).toMatchObject({ width: 40, height: 30 });
+      expect(shown.before.url).toContain("/grade/");
+      expect(shown.after.url).not.toBe(shown.before.url);
+      await expectKept(before, after);
+
+      const newer = await upload("grade-picture");
+      await set(before.id, newer.id);
+      await expectGone(after);
+      await expectKept(before, newer);
+
+      await set(null, newer.id);
+      await expectGone(before);
+      expect(await publicGrade()).toBeNull();
+      await set(null, null);
+      await expectGone(newer);
+      expect(await ids()).toEqual([null, null]);
+    });
+
+    it("takes only ready, unused pictures of its own purpose, and not one twice or swapped", async () => {
+      const wrong = await upload("hero-picture");
+      await expect(set(wrong.id, null)).rejects.toEqual(rejection(422, "invalid_asset"));
+      const [a, b] = [await upload("grade-picture"), await upload("grade-picture")];
+      await expect(set(a.id, a.id)).rejects.toEqual(rejection(409, "asset_in_use"));
+      await set(a.id, b.id);
+      await expect(set(b.id, a.id)).rejects.toEqual(rejection(409, "asset_in_use"));
+      expect(await ids()).toEqual([a.id, b.id]);
+      expect((await assetsSvc.getAsset(b.id)).usage).toEqual([
+        { type: "site-grade", entityId: "grade-after", title: "Two moods: After", adminPath: "/admin/settings?tab=grade" },
+      ]);
+      await expect(assetsSvc.deleteAsset(b.id)).rejects.toEqual(rejection(409, "asset_in_use"));
+      await set(null, null);
+      await expectGone(a, b);
+      await assetsSvc.deleteAsset(wrong.id);
+    });
+
+    it("refuses a save from a copy that is out of date, deleting nothing", async () => {
+      await getDb().delete(schema.siteMedia);
+      const first = await set(null, null, null);
+      await expect(set(null, null, null)).rejects.toEqual(rejection(409, "conflict"));
+      const file = await upload("grade-picture");
+      const tabA = await set(file.id, null, first.updatedAt);
+      await expect(set(null, null, first.updatedAt)).rejects.toEqual(rejection(409, "conflict"));
+      await expectKept(file);
+      await set(null, null, tabA.updatedAt);
+      await expectGone(file);
+    });
+
+    it("counts a broken file as none, so the built-in pair returns", async () => {
+      const [a, b] = [await upload("grade-picture"), await upload("grade-picture")];
+      await set(a.id, b.id);
+      await getDb().update(schema.mediaAssets).set({ brokenAt: new Date() }).where(eq(schema.mediaAssets.id, a.id));
+      expect(await publicGrade()).toBeNull();
+      expect(await ids()).toEqual([null, b.id]);
+      await set(null, null);
+      await expectGone(a, b);
+    });
+  });
+
+  describe("about picture", () => {
+    const publicAbout = async () => (await getHomeContent()).about;
+    const set = (assetId: string | null, baseUpdatedAt?: string | null) => siteMediaSvc.updateAbout({ assetId, baseUpdatedAt });
+
+    it("starts as the built-in picture, then sets, replaces and removes without orphans", async () => {
+      expect(await siteMediaSvc.getAboutSettings()).toEqual({ asset: null, updatedAt: null });
+      expect(await publicAbout()).toBeNull();
+      expect(defaultHomeContent().about).toBeNull();
+
+      const first = await upload("about-picture");
+      const saved = await set(first.id, null);
+      expect(saved.asset?.id).toBe(first.id);
+      expect(await publicAbout()).toMatchObject({ width: 40, height: 30 });
+      expect((await publicAbout())?.url).toContain("/about/");
+      expect((await assetsSvc.getAsset(first.id)).usage).toEqual([
+        { type: "site-about", entityId: "about", title: "About picture", adminPath: "/admin/settings?tab=about" },
+      ]);
+      await expect(assetsSvc.deleteAsset(first.id)).rejects.toEqual(rejection(409, "asset_in_use"));
+
+      const second = await upload("about-picture");
+      await expect(set(second.id, null)).rejects.toEqual(rejection(409, "conflict"));
+      await set(second.id, saved.updatedAt);
+      await expectGone(first);
+      await expectKept(second);
+
+      await set(null);
+      await expectGone(second);
+      expect(await publicAbout()).toBeNull();
+    });
+
+    it("takes only a picture of its own purpose, and drops a broken one from the page", async () => {
+      const wrong = await upload("hero-picture");
+      await expect(set(wrong.id)).rejects.toEqual(rejection(422, "invalid_asset"));
+      await assetsSvc.deleteAsset(wrong.id);
+      const file = await upload("about-picture");
+      await set(file.id);
+      await getDb().update(schema.mediaAssets).set({ brokenAt: new Date() }).where(eq(schema.mediaAssets.id, file.id));
+      expect(await publicAbout()).toBeNull();
+      expect((await siteMediaSvc.getAboutSettings()).asset).toBeNull();
       await set(null);
       await expectGone(file);
     });

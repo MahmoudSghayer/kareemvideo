@@ -35,6 +35,7 @@ async function toDTOs(db: Db | Tx, rows: ClientRow[]): Promise<ClientDTO[]> {
       logo,
       logoPath: row.logoPath,
       logoUrl: logo?.url ?? row.logoPath,
+      logoStyle: row.logoStyle,
       wallHeight: row.wallHeight,
       marqueeHeight: row.marqueeHeight,
       showInWall: row.showInWall,

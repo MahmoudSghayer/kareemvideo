@@ -101,9 +101,12 @@ export type Prepare = false | ((file: File) => Promise<File>);
 
 const DEFAULTS: Partial<Record<UploadPurpose, DownscaleOptions>> = {
   cover: { maxEdge: 2560 },
+  "about-picture": { maxEdge: 2560 },
   screenshot: { maxEdge: 2560 },
   "client-logo": { maxEdge: 800 },
   "hero-picture": { maxEdge: 2560 },
+  // Higher quality than usual: these two are on the site to show colour.
+  "grade-picture": { maxEdge: 2560, quality: 0.92 },
   "portfolio-image": { maxEdge: 3840, quality: 0.9 },
 };
 
