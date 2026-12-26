@@ -25,7 +25,7 @@ Any hosted or self-run Postgres of version 14 or newer will do; the app was deve
 - `DATABASE_URL` is what the running site uses. Migrations and the seed use it too, unless the next variable is set.
 - `DIRECT_DATABASE_URL` is optional. Set it when `DATABASE_URL` points at a connection pooler that cannot run schema changes. Only migrate and seed read it. `npm run admin:set-pin` and the site itself always use `DATABASE_URL`.
 
-The app turns prepared statements off and opens at most five connections per server instance. The database role must be able to create tables in `public` and to create a schema named `drizzle`, where the list of applied migrations is kept.
+The app turns prepared statements off, opens at most five connections per server instance and sends one query at a time on each connection. The database role must be able to create tables in `public` and to create a schema named `drizzle`, where the list of applied migrations is kept.
 
 ### Certificates
 
@@ -39,11 +39,17 @@ base64 -w0 provider-ca.crt
 
 On macOS use `base64 -i provider-ca.crt`.
 
+On Windows no command is needed: paste the whole text of the certificate file into the variable, which takes PEM text as well as base64. For the base64 form in Windows PowerShell:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("provider-ca.crt"))
+```
+
 ### If you use Supabase
 
 This section is written from general knowledge of the service and has not been tested against it, so check each point against Supabase's own documentation.
 
-- Use the **transaction pooler** string for `DATABASE_URL`. It suits serverless hosts, and the app already disables prepared statements.
+- Use the **transaction pooler** string for `DATABASE_URL`. It suits serverless hosts. The app already disables prepared statements and sends one query at a time on each connection, which this pooler needs.
 - Use the **session pooler** or **direct connection** string for `DIRECT_DATABASE_URL`, so migrations run over a connection that supports schema changes. A direct connection may only be reachable over IPv6; if the build cannot connect, use the session pooler.
 - Both the direct and the pooled endpoints use Supabase's own certificate authority, so set `DATABASE_CA_CERT` to the certificate offered in the project's database settings.
 - Close the Data API for these tables. Supabase can expose tables in `public` through an HTTP API. This app never uses it, and the tables hold the access code hash, session token hashes and visitor addresses. After the first deploy has created them, run this in the SQL editor:
@@ -142,6 +148,12 @@ The setup token must be at least 24 characters; shorter counts as unset. To make
 openssl rand -base64 32
 ```
 
+In Windows PowerShell:
+
+```powershell
+$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
+```
+
 Also turn on **Automatically expose System Environment Variables** in the project settings. The app relies on `VERCEL` to trust visitor addresses and on `VERCEL_ENV` to keep preview builds from migrating your database.
 
 **Preview deployments.** Do not give the Preview environment the production database or buckets. Preview builds skip migrations, but a preview site still reads and writes whatever database it is given. Leave the database variables out (the preview shows built-in content), or give it its own database and buckets and set `MIGRATE_ON_PREVIEW=1`.
@@ -231,6 +243,12 @@ Large files are uploaded in parts, and an interrupted upload leaves parts in the
 
    ```bash
    curl -I https://example.com/
+   ```
+
+   In Windows PowerShell `curl` is a different command, so use:
+
+   ```powershell
+   curl.exe -I https://example.com/
    ```
 
    The `Cache-Control` line must not contain `stale-while-revalidate`. Then keep the home page open in one tab, save a visible change in the dashboard in another tab of the same browser, and go back: the page should follow within a couple of seconds. Undo the change.
