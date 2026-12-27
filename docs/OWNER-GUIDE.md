@@ -209,7 +209,8 @@ The **Same frame. Two moods.** section of the home page lets visitors drag a han
 - **Upload your own** under **Before** (the raw frame) and **After** (the graded one), with **Upload image** or by dropping it (JPG, PNG, WebP or AVIF). Use the same frame, exported at the same size, so that the two line up.
 - **The site uses yours only when both are there.** With one, you can save it and add the other later; until then the built-in pair stays, and the tab says so.
 - Your pictures are shown as you made them: the colour effects on the built-in pair are not added to yours.
-- The studio tells you when the two are not the same shape (their edges will be cropped differently), or when the After picture is narrower than 4:3 or wider than 21:9 (both are then cropped to 16:10). You can still save.
+- The studio tells you when the two are not the same shape (their edges will be cropped differently), or when the After picture is narrower than 9:16 or wider than 21:9 (both are then cropped to 16:10). You can still save.
+- An upright picture gets an upright frame, in the middle of the page and no taller than the screen. Your pictures are never shown larger than their own size, and the site sends the files as you uploaded them, without compressing them again: export them at the size you want seen (about 600 KB to 1 MB each is a good weight).
 - **Preview** is the working slider, so you can drag it before you save.
 - **Replace** puts another picture in its place; **Remove** takes it away, and with either one removed the built-in pair returns. Both take effect when you press **Save changes**, and the old file is then deleted.
 - To swap the two, upload them again in the other places.

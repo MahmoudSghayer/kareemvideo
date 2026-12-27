@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { gradeChoice, gradeNotice, gradePictures, gradeWarnings } from "@/components/admin/settings/grade-model";
-import { fitsFrame, frameRatio, ratiosDiffer } from "@/lib/content/grade";
+import { fitsFrame, frameRatio, frameWidth, ratiosDiffer } from "@/lib/content/grade";
 import { gradeUpdateSchema } from "@/lib/content/schemas";
 import type { AssetDTO } from "@/lib/storage/assets";
 
@@ -26,14 +26,22 @@ describe("the two moods tab", () => {
     expect(ratiosDiffer(size(1600, 900), size(1600, 930))).toBe(true);
     expect(gradeWarnings({ before: asset("a"), after: asset("b") })).toEqual([]);
     expect(gradeWarnings({ before: asset("a", 1600, 1200), after: asset("b") })).toHaveLength(1);
-    expect(gradeWarnings({ before: asset("a", 900, 1600), after: asset("b", 900, 1600) })).toHaveLength(1);
+    expect(gradeWarnings({ before: asset("a", 900, 1600), after: asset("b", 900, 1600) })).toEqual([]);
+    expect(gradeWarnings({ before: asset("a", 900, 2400), after: asset("b", 900, 2400) })).toHaveLength(1);
   });
 
-  it("gives the frame the After picture's shape within 4:3 and 21:9", () => {
+  it("gives the frame the After picture's shape within 9:16 and 21:9", () => {
     expect(frameRatio(size(1920, 1080))).toBeCloseTo(16 / 9);
     expect(fitsFrame(size(2560, 1097))).toBe(true);
-    expect(frameRatio(size(1080, 1920))).toBe(1.6);
+    expect(frameRatio(size(1080, 1920))).toBeCloseTo(9 / 16);
+    expect(frameRatio(size(1440, 2558))).toBeCloseTo(1440 / 2558);
+    expect(frameRatio(size(1000, 2400))).toBe(1.6);
     expect(frameRatio(size(3000, 1000))).toBe(1.6);
+  });
+
+  it("keeps the frame within the screen's height and the picture's own pixels", () => {
+    expect(frameWidth(size(1440, 2558))).toBe("min(100%, calc(84svh * 0.5629), 1440px)");
+    expect(frameWidth(size(1920, 1080))).toBe("min(100%, calc(84svh * 1.7778), 1920px)");
   });
 
   it("validates a save", () => {
