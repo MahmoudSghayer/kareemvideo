@@ -42,6 +42,6 @@ export function gradeWarnings(form: GradeForm): string[] {
   return [
     ratiosDiffer(pair.before, pair.after) &&
       "The two pictures are not the same shape, so their edges are cropped differently and they may not line up. Export both at the same size.",
-    !fitsFrame(pair.after) && "The After picture is narrower than 4:3 or wider than 21:9, so both are cropped to 16:10.",
+    !fitsFrame(pair.after) && "The After picture is narrower than 9:16 or wider than 21:9, so both are cropped to 16:10.",
   ].filter((text): text is string => Boolean(text));
 }

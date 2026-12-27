@@ -181,7 +181,7 @@ On the home page a picture that cannot be loaded gives way to the built-in cut-o
 
 `HomeContent.about` is null for the built-in picture, or `url`, `width` and `height`. `components/about/AboutPortrait.tsx` draws the frame for the page and, with `preview`, for the dashboard; a file that fails to load gives way to the built-in picture.
 
-`HomeContent.grade` is null, or `{ before, after }` with `url`, `width` and `height` each; it is set only when both pictures can be shown. `components/GradeSlider.tsx` draws the built-in pair (one photo with CSS grading) for null, and otherwise the two files without the filters, tint and wash, both `object-fit: cover` in one frame. The frame takes the After picture's ratio between 4:3 and 21:9, else 16:10 (`lib/content/grade.ts`). If either file fails to load, the built-in pair replaces both. The dashboard's preview is the same `GradeFrame` with `preview`.
+`HomeContent.grade` is null, or `{ before, after }` with `url`, `width` and `height` each; it is set only when both pictures can be shown. `components/GradeSlider.tsx` draws the built-in pair (one photo with CSS grading) for null, and otherwise the two files without the filters, tint and wash, both `object-fit: cover` in one frame. The frame takes the After picture's ratio between 9:16 and 21:9, else 16:10, and `frameWidth` keeps it within its column, 84% of the screen's height and the After picture's own pixel width, centred (`lib/content/grade.ts`). The owner's two files are `unoptimized`: a colourist's frames are sent as uploaded, not re-encoded by `/_next/image`. If either file fails to load, the built-in pair replaces both. The dashboard's preview is the same `GradeFrame` with `preview`.
 
 | Situation | Result |
 | --- | --- |

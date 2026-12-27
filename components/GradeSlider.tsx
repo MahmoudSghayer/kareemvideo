@@ -8,7 +8,7 @@ import { Reveal } from "@/components/util/Reveal";
 import { SplitHeading } from "@/components/util/SplitHeading";
 import { Aurora } from "@/components/util/Aurora";
 import { usePrefersReducedMotion } from "@/lib/motion/useReducedMotion";
-import { frameRatio } from "@/lib/content/grade";
+import { frameRatio, frameWidth } from "@/lib/content/grade";
 import type { PublicGrade } from "@/lib/content/types";
 import type { I18nKey } from "@/lib/i18n";
 import portrait from "@/public/assets/kareem.webp";
@@ -178,6 +178,7 @@ export function GradeFrame({ pictures, t, preview }: { pictures: PublicGrade | n
     };
   }, [reduced]);
 
+  // The owner's two files are `unoptimized`: a colourist's frames go out as uploaded, not re-encoded.
   // On the home page, if either of the owner's files cannot be loaded, both give way to the built-in pair.
   const rawImg = useRef<HTMLImageElement>(null);
   const gradedImg = useRef<HTMLImageElement>(null);
@@ -212,7 +213,8 @@ export function GradeFrame({ pictures, t, preview }: { pictures: PublicGrade | n
       {...motion}
       style={{
         position: "relative",
-        width: "100%",
+        width: own ? frameWidth(own.after) : "100%",
+        marginInline: "auto",
         aspectRatio: own ? String(frameRatio(own.after)) : "16 / 10",
         borderRadius: 20,
         overflow: "hidden",
@@ -230,8 +232,8 @@ export function GradeFrame({ pictures, t, preview }: { pictures: PublicGrade | n
           src={own.after.url}
           alt={t("grade_alt_graded")}
           fill
+          unoptimized
           draggable={false}
-          sizes={sizes}
           style={{ objectFit: "cover" }}
         />
       ) : (
